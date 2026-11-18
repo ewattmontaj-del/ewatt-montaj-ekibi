@@ -1,0 +1,7 @@
+# Sürüm dosyası ve ana HTML önbelleğe alınmasın; güncelleme hemen görülsün.
+/version.json
+  Cache-Control: no-cache, no-store, must-revalidate
+  Content-Type: application/json; charset=utf-8
+
+/index.html
+  Cache-Control: no-cache, must-revalidate

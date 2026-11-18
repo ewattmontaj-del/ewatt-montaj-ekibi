@@ -1,0 +1,233 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Lacivert (Dark) Mod için Zemin & Yazı */
+body {
+  font-family: var(--font-sans);
+  background-color: #0B132B;
+  color: #E2E8F0;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+/* Beyaz (Light) Mod için Zemin & Yazı */
+html[data-theme="light"] body {
+  background-color: #F1F5F9;
+  color: #0F172A;
+}
+
+/* Düz ve Temiz Kartlar - Gölge ve Kutu Animasyonları Kaldırıldı */
+.neon-glow-card {
+  background-color: #13233F;
+  border: 1px solid #1E3A5F;
+  box-shadow: none !important;
+  animation: none !important;
+  transition: transform 0.2s ease, background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.neon-border-pulse {
+  border: 1px solid #1E3A5F;
+  box-shadow: none !important;
+  animation: none !important;
+}
+
+/* ================= BEYAZ (LIGHT) MOD STİLLERİ ================= */
+html[data-theme="light"] .neon-glow-card {
+  background-color: #FFFFFF !important;
+  border: 1px solid #CBD5E1 !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+
+html[data-theme="light"] .neon-border-pulse {
+  border: 1px solid #CBD5E1 !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+
+html[data-theme="light"] .theme-header-bg {
+  background-color: rgba(255, 255, 255, 0.95) !important;
+  border-bottom: 1px solid rgba(226, 232, 240, 0.9) !important;
+}
+
+html[data-theme="light"] .theme-text-primary {
+  color: #0F172A !important;
+}
+
+/* Beyaz Modda Başlık ve Yazı Renkleri (Siyah ve Koyu Gri, Okunabilir) */
+html[data-theme="light"] h1,
+html[data-theme="light"] h2,
+html[data-theme="light"] h3,
+html[data-theme="light"] h4,
+html[data-theme="light"] h5,
+html[data-theme="light"] .neon-glow-card .text-white,
+html[data-theme="light"] main .text-white {
+  color: #0F172A !important;
+}
+
+html[data-theme="light"] .neon-glow-card .text-gray-200,
+html[data-theme="light"] main .text-gray-200 {
+  color: #1E293B !important;
+}
+
+html[data-theme="light"] .neon-glow-card .text-gray-300,
+html[data-theme="light"] main .text-gray-300 {
+  color: #334155 !important;
+}
+
+html[data-theme="light"] .neon-glow-card .text-gray-400,
+html[data-theme="light"] main .text-gray-400 {
+  color: #64748B !important;
+}
+
+/* Beyaz Modda İç Kutu ve Rozet Zeminleri */
+html[data-theme="light"] .bg-\[\#0e1b33\] {
+  background-color: #F1F5F9 !important;
+  color: #0F172A !important;
+}
+
+html[data-theme="light"] .bg-\[\#13233F\] {
+  background-color: #FFFFFF !important;
+  color: #0F172A !important;
+}
+
+html[data-theme="light"] .bg-\[\#0B132B\] {
+  background-color: #F8FAFC !important;
+}
+
+/* Beyaz Modda Renkli Uyarı / Durum Kutuları (Pastel & Net Okunur) */
+html[data-theme="light"] .bg-red-950\/40,
+html[data-theme="light"] .bg-red-950\/30 {
+  background-color: #FEF2F2 !important;
+  border-color: #FECACA !important;
+}
+
+html[data-theme="light"] .bg-amber-950\/30,
+html[data-theme="light"] .bg-amber-950\/40,
+html[data-theme="light"] .bg-amber-950\/60 {
+  background-color: #FFFBEB !important;
+  border-color: #FDE68A !important;
+}
+
+html[data-theme="light"] .bg-emerald-950\/40,
+html[data-theme="light"] .bg-emerald-950\/60 {
+  background-color: #ECFDF5 !important;
+  border-color: #A7F3D0 !important;
+}
+
+/* Beyaz Modda Renkli Metin Kontrastları */
+html[data-theme="light"] .text-amber-300 {
+  color: #B45309 !important;
+}
+
+html[data-theme="light"] .text-amber-400 {
+  color: #D97706 !important;
+}
+
+html[data-theme="light"] .text-red-400 {
+  color: #DC2626 !important;
+}
+
+/* Beyaz Modda Form Elemanları */
+html[data-theme="light"] input,
+html[data-theme="light"] select,
+html[data-theme="light"] textarea {
+  background-color: #FFFFFF !important;
+  color: #0F172A !important;
+  border-color: #CBD5E1 !important;
+}
+
+html[data-theme="light"] input::placeholder,
+html[data-theme="light"] textarea::placeholder {
+  color: #94A3B8 !important;
+}
+
+/* Beyaz Modda Çizgiler ve Ayırıcılar */
+html[data-theme="light"] .divide-gray-800\/80 > :not([hidden]) ~ :not([hidden]),
+html[data-theme="light"] .divide-gray-800 > :not([hidden]) ~ :not([hidden]),
+html[data-theme="light"] .border-gray-800 {
+  border-color: #E2E8F0 !important;
+}
+
+html[data-theme="light"] .border-slate-700 {
+  border-color: #CBD5E1 !important;
+}
+
+/* Beyaz Modda Hover Durumları */
+html[data-theme="light"] .hover\:bg-\[\#0e1b33\]\/60:hover,
+html[data-theme="light"] .hover\:bg-\[\#0e1b33\]:hover,
+html[data-theme="light"] .hover\:bg-\[\#152a4e\]:hover,
+html[data-theme="light"] .hover\:bg-\[\#1a3158\]\/50:hover {
+  background-color: #F1F5F9 !important;
+}
+
+/* Beyaz Modda Buton Metin Koruması (Yeşil, Kırmızı, Mavi butonların yazısı beyaz kalmalı) */
+html[data-theme="light"] button.bg-\[\#5EBE2F\],
+html[data-theme="light"] button.bg-\[\#5EBE2F\] span,
+html[data-theme="light"] button.bg-red-600,
+html[data-theme="light"] button.bg-red-600 span,
+html[data-theme="light"] button.bg-\[\#0090D9\],
+html[data-theme="light"] button.bg-\[\#0090D9\] span,
+html[data-theme="light"] .bg-red-600,
+html[data-theme="light"] .bg-red-600 span {
+  color: #FFFFFF !important;
+}
+
+/* Beyaz Modda Navigasyon Sekmeleri */
+html[data-theme="light"] nav button:not(.bg-\[\#2ED9A0\]) {
+  color: #475569 !important;
+}
+html[data-theme="light"] nav button:not(.bg-\[\#2ED9A0\]):hover {
+  background-color: #F1F5F9 !important;
+  color: #0F172A !important;
+}
+
+/* Beyaz Modda Footer */
+html[data-theme="light"] footer {
+  background-color: #FFFFFF !important;
+  border-color: #E2E8F0 !important;
+  color: #64748B !important;
+}
+html[data-theme="light"] footer .text-gray-300 {
+  color: #1E293B !important;
+}
+
+.logo-wave-ring-1,
+.logo-wave-ring-2 {
+  display: none !important;
+}
+
+@media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+  }
+  body {
+    background: white !important;
+    color: #2B2B2B !important;
+  }
+  header, footer, nav, .print\:hidden {
+    display: none !important;
+  }
+}
+
+/* ================= 1. LOGO KENAR PARLAMASI (YUMUŞAK & HAFİF) ================= */
+@keyframes logoEdgeGlow {
+  0%, 100% {
+    border-color: rgba(45, 156, 219, 0.55);
+    box-shadow: 0 0 4px rgba(45, 156, 219, 0.22), 0 0 8px rgba(45, 156, 219, 0.1);
+  }
+  50% {
+    border-color: rgba(46, 217, 160, 0.65);
+    box-shadow: 0 0 5px rgba(46, 217, 160, 0.26), 0 0 10px rgba(46, 217, 160, 0.12);
+  }
+}
+
+/* Normal Logo - Işık efekti kaldırıldı */
+.logo-glow {
+  animation: none !important;
+  filter: none !important;
+}

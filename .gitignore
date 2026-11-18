@@ -1,0 +1,17 @@
+node_modules/
+build/
+dist/
+release/
+coverage/
+.DS_Store
+*.log
+.env
+.env.*
+!.env.example
+# Masaüstü paketleme sırasında üretilen sunucu paketi
+server.cjs
+# Çalışma zamanı verileri (kullanıcı/şifre/sipariş içerebilir)
+data/
+# Yerel araç durumları (AI Studio / Netlify CLI)
+.aistudio/
+.netlify/

@@ -1,0 +1,774 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { DeviceRecord, DeviceStatus, ActiveTab, AppUser, UserTheme } from './types';
+import { 
+  loadDevices, 
+  saveDevices, 
+  loadDevicesFromSupabase,
+  getTodayDateString
+} from './storage';
+import { 
+  createDeviceSupabase, 
+  updateDeviceSupabase, 
+  updateDeviceStatusSupabase, 
+  deleteDeviceSupabase,
+  supabase
+} from './supabaseClient';
+import { getCurrentUser, setCurrentUser } from './authService';
+import { restoreSession, signOutSupabase, saveOwnProfileFields } from './authSupabase';
+import { initPushForUser, logoutPush, setupAutoPermissionPrompt } from './notifications';
+import { Header } from './components/Header';
+import { TeknikServis } from './components/TeknikServis';
+import { Customers } from './components/Customers';
+import { DeviceTracking } from './components/DeviceTracking';
+import { CustomerModal } from './components/CustomerModal';
+import { ShippingModal } from './components/ShippingModal';
+import { CustomerTrackingPage } from './components/CustomerTrackingPage';
+import { ServiceReceiptModal } from './components/ServiceReceiptModal';
+import { Siparisler } from './components/Siparisler';
+import { AuthScreen } from './components/AuthScreen';
+import { PendingApprovalScreen } from './components/PendingApprovalScreen';
+import { ProfileModal } from './components/ProfileModal';
+import { ApprovalManagement } from './components/ApprovalManagement';
+import { Toast, ToastMessage } from './components/Toast';
+import { BrandLogo } from './components/BrandLogo';
+import { DevicePriceTable } from './components/DevicePriceTable';
+import { AuditLog } from './components/AuditLog';
+import { StokModule } from './stok/StokModule';
+import { WifiOff, RefreshCw } from 'lucide-react';
+
+export default function App() {
+  // Authentication & Persistent User Session
+  const [user, setUser] = useState<AppUser | null>(() => getCurrentUser());
+  // Sayfa yenilenince Supabase oturumu doğrulanana kadar splash gösterilir
+  const [isRestoringSession, setIsRestoringSession] = useState<boolean>(true);
+  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [pendingApprovalsCount, setPendingApprovalsCount] = useState<number>(0);
+
+  // App Data State - Supabase Canlı Bağlantı
+  const [devices, setDevices] = useState<DeviceRecord[]>(() => loadDevices());
+  const [isDevicesLoading, setIsDevicesLoading] = useState(false);
+  const [devicesError, setDevicesError] = useState<string | null>(null);
+  const [devicesLastChecked, setDevicesLastChecked] = useState<string>(() => new Date().toLocaleTimeString('tr-TR'));
+
+  const [activeTab, setActiveTab] = useState<ActiveTab>('panel');
+  useEffect(() => { const t = new URLSearchParams(location.search).get("tab"); if (t) { setActiveTab(t as ActiveTab); history.replaceState({}, "", "/"); } }, []);
+
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  // Kargo -> teslim geçiş bildirimi için önceki durum haritası.
+  // İlk yüklemede null olduğundan bildirim tetiklenmez; yalnızca
+  // gerçek bir "Kargoda" -> "Teslim Edildi" geçişinde bildirim gösterilir.
+  const prevStatusesRef = useRef<Map<string, string> | null>(null);
+  // Aynı cihaz için art arda gelen yenilemelerde bildirimin tekrarlanmasını önler.
+  const deliveredToastRef = useRef<Map<string, number>>(new Map());
+  // Teslim bildirimine tıklanınca cihaz takibi sekmesinde ilgili kartı vurgular.
+  const [focusDeviceId, setFocusDeviceId] = useState<string | null>(null);
+
+  // Modal State
+  const [isRecordModalOpen, setIsRecordModalOpen] = useState(false);
+  const [deviceToEdit, setDeviceToEdit] = useState<DeviceRecord | null>(null);
+  // "Kargoya Ver" / sevkiyat modalı için seçilen cihaz
+  const [shippingDevice, setShippingDevice] = useState<DeviceRecord | null>(null);
+
+  // Online / Offline durumu (İnternet kesilince uygulama çökmesin, "Bağlantı yok, tekrar dene" göstersin)
+  const [isOnline, setIsOnline] = useState<boolean>(() => typeof navigator !== 'undefined' ? navigator.onLine : true);
+
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  // Oturum geri yükleme (Supabase Auth):
+  // Sayfa yenilendiğinde geçerli oturum varsa rol / onay durumu profiles
+  // tablosundan tekrar okunur. Oturum yoksa yerel ayna temizlenir.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const restored = await restoreSession();
+        if (cancelled) return;
+        if (restored) {
+          setUser(restored);
+          setCurrentUser(restored);
+        } else {
+          if (getCurrentUser()) setCurrentUser(null);
+          setUser(null);
+        }
+      } catch (err) {
+        // Geçici ağ hatası: mevcut durum korunur, veri yüklemeleri hatayı gösterir.
+        console.warn('Oturum geri yüklenemedi:', err);
+      } finally {
+        if (!cancelled) setIsRestoringSession(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Kişiye özel, kalıcı tema: 'dark' (Lacivert) | 'light' (Beyaz)
+  // NOT: Bu hook'lar erken return'lerden ÖNCE tanımlanır (React kuralı —
+  // koşullu render'larda hook sayısı değişmemeli).
+  const userTheme: UserTheme = user?.theme || 'dark';
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', userTheme);
+  }, [userTheme]);
+
+  // OneSignal push: giriş yapan kullanıcıyı bu cihaza bağla; çıkışta bağı kaldır.
+  // (OneSignal yapılandırılmamışsa yardımcılar sessizce hiçbir şey yapmaz.)
+  useEffect(() => {
+    if (user) {
+      void initPushForUser(user.id, {
+        role: user.role,
+        fullName: user.fullName,
+        isFounder: user.isFounder,
+      });
+    } else {
+      void logoutPush();
+    }
+  }, [user?.id, user?.role, user?.fullName, user?.isFounder]);
+
+  // Uygulama açılınca OTOMATİK bildirim izni iste.
+  useEffect(() => {
+    setupAutoPermissionPrompt();
+  }, []);
+
+  // Fiş Modal State
+  const [receiptDevice, setReceiptDevice] = useState<DeviceRecord | null>(null);
+
+  // Toast Helper
+  // durationMs: varsayılan 4000 ms. onClick: bildirime tıklanınca çalışır.
+  const showToast = useCallback(
+    (
+      text: string,
+      type: 'success' | 'info' | 'error' = 'info',
+      options?: { durationMs?: number; onClick?: () => void }
+    ) => {
+      const id = `toast-${Date.now()}-${Math.random()}`;
+      setToasts((prev) => [
+        ...prev,
+        { id, text, type, durationMs: options?.durationMs, onClick: options?.onClick },
+      ]);
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, options?.durationMs ?? 4000);
+    },
+    []
+  );
+
+  const dismissToast = (id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  };
+
+  const handleDeviceFocusHandled = useCallback(() => {
+    setFocusDeviceId(null);
+  }, []);
+
+  // Müşteri Linki İzolasyonu:
+  // Link ile gelen kullanıcı (URL'de ?track= olan) müşteridir ve sessionStorage ile kilitlenir.
+  // Giriş şifresi sormaz, adres satırını silse bile asla yönetim paneline giremez, sadece kendi ekranını görür.
+  const [isDirectCustomer] = useState<boolean>(() => {
+    try {
+      const searchParams = new URLSearchParams(window.location.search);
+      const trackParam = searchParams.get('track') || searchParams.get('musteri') || searchParams.get('takip');
+      if (trackParam) {
+        sessionStorage.setItem('ewatt_customer_lock', 'true');
+        sessionStorage.setItem('ewatt_customer_code', trackParam.trim().toUpperCase());
+        return true;
+      }
+      return sessionStorage.getItem('ewatt_customer_lock') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const [customerCode, setCustomerCode] = useState<string | null>(() => {
+    try {
+      const searchParams = new URLSearchParams(window.location.search);
+      const trackParam = searchParams.get('track') || searchParams.get('musteri') || searchParams.get('takip');
+      if (trackParam) return trackParam.trim().toUpperCase();
+      return sessionStorage.getItem('ewatt_customer_code');
+    } catch {
+      return null;
+    }
+  });
+
+  // Admin İçeriden Önizleme Durumu
+  const [adminPreviewDevice, setAdminPreviewDevice] = useState<DeviceRecord | null>(null);
+
+  // Dinamik popstate / url takibi
+  const handleUrlChange = useCallback(() => {
+    const searchParams = new URLSearchParams(window.location.search);
+    const trackParam = searchParams.get('track') || searchParams.get('musteri') || searchParams.get('takip');
+    if (trackParam) {
+      setCustomerCode(trackParam.trim().toUpperCase());
+    }
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener('popstate', handleUrlChange);
+    return () => window.removeEventListener('popstate', handleUrlChange);
+  }, [handleUrlChange]);
+
+  // Supabase'den cihaz kayıtlarını canlı yükle (Mock ve örnek veri kaldırıldı)
+  const reloadDevices = useCallback(async (silent = false) => {
+    if (!silent) setIsDevicesLoading(true);
+    setDevicesError(null);
+    try {
+      const liveDevices = await loadDevicesFromSupabase();
+
+      // ---- Kargoda -> Teslim Edildi geçiş tespiti ----
+      // prevStatusesRef ilk yüklemede null olduğu için sayfa açılışında
+      // bildirim gösterilmez. Yalnızca gerçek geçişte tetiklenir.
+      const previousStatuses = prevStatusesRef.current;
+      if (previousStatuses) {
+        const now = Date.now();
+        for (const device of liveDevices) {
+          const wasInTransit = previousStatuses.get(device.id) === 'Kargoda';
+          const isNowDelivered = device.status === 'Teslim Edildi';
+          if (!wasInTransit || !isNowDelivered) continue;
+
+          const lastNotified = deliveredToastRef.current.get(device.id) ?? 0;
+          if (now - lastNotified < 10000) continue;
+          deliveredToastRef.current.set(device.id, now);
+
+          showToast(
+            `${device.trackingCode} müşteri tarafından teslim alındı`,
+            'success',
+            {
+              durationMs: 5000,
+              onClick: () => {
+                setActiveTab('cihaz_takip');
+                setFocusDeviceId(device.id);
+              },
+            }
+          );
+        }
+      }
+      prevStatusesRef.current = new Map(liveDevices.map((d) => [d.id, d.status]));
+
+      setDevices(liveDevices);
+
+      // Açık detay/modal varsa aynı kaydın güncel haliyle senkronize et.
+      const syncWithLive = (current: DeviceRecord | null): DeviceRecord | null =>
+        current ? liveDevices.find((d) => d.id === current.id) ?? current : current;
+      setReceiptDevice(syncWithLive);
+      setAdminPreviewDevice(syncWithLive);
+      setShippingDevice(syncWithLive);
+
+      setDevicesLastChecked(new Date().toLocaleTimeString('tr-TR'));
+    } catch (err: any) {
+      console.error('Supabase load devices error:', err);
+      setDevicesError('Supabase veri tabanına bağlanılamadı.');
+    } finally {
+      if (!silent) setIsDevicesLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    reloadDevices(false);
+    const interval = setInterval(() => {
+      reloadDevices(true);
+    }, 4000);
+    return () => clearInterval(interval);
+  }, [reloadDevices]);
+
+  // Supabase Realtime: müşteri "Teslim Aldım" dediğinde admin paneli
+  // sayfa yenilenmeden güncellensin. (4 sn'lik yenileme yedek olarak kalır.)
+  useEffect(() => {
+    // Benzersiz kanal adı: StrictMode / yeniden bağlanmalarda çakışmayı önler.
+    const channelName = `ewatt-devices-realtime-${Date.now()}-${Math.random()
+      .toString(36)
+      .slice(2, 8)}`;
+
+    const channel = supabase
+      .channel(channelName)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'devices' },
+        () => {
+          reloadDevices(true);
+        }
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          console.log('devices realtime aboneliği aktif.');
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.warn('devices realtime aboneliği kurulamadı:', status);
+        }
+      });
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [reloadDevices]);
+
+  // Handle Device Record Add / Edit -> Supabase
+  const handleSaveRecord = async (savedRecord: DeviceRecord) => {
+    const isEdit = deviceToEdit !== null;
+    try {
+      if (isEdit) {
+        await updateDeviceSupabase(savedRecord.id, {
+          fullName: savedRecord.fullName,
+          phone: savedRecord.phone,
+          device: savedRecord.device,
+          brandModel: savedRecord.brandModel,
+          complaint: savedRecord.complaint,
+          replacedParts: savedRecord.replacedParts,
+          technician: savedRecord.technician,
+          warrantyStatus: savedRecord.warrantyStatus,
+          status: savedRecord.status,
+          deliveredDate: savedRecord.deliveredDate,
+          cargoCompany: savedRecord.cargoCompany,
+          cargoTrackingNo: savedRecord.cargoTrackingNo,
+        });
+        showToast(`${savedRecord.fullName} kaydı Supabase'de güncellendi.`, 'success');
+      } else {
+        await createDeviceSupabase({
+          trackingCode: savedRecord.trackingCode,
+          fullName: savedRecord.fullName,
+          phone: savedRecord.phone,
+          device: savedRecord.device,
+          brandModel: savedRecord.brandModel,
+          complaint: savedRecord.complaint,
+          replacedParts: savedRecord.replacedParts,
+          technician: savedRecord.technician,
+          warrantyStatus: savedRecord.warrantyStatus,
+          // Yeni kayıtlar her zaman "Teslim Alındı" olarak açılır; kargo bilgisi kaydedilmez.
+          status: 'Teslim Alındı',
+          deliveredDate: '',
+          createdBy: savedRecord.createdBy || user?.id || 'anonymous',
+          createdByName: savedRecord.createdByName || user?.fullName || user?.email || 'Bilinmiyor',
+          created_by: savedRecord.created_by || user?.fullName || 'Bilinmiyor',
+        });
+        showToast(`Yeni cihaz & müşteri Supabase'e kaydedildi: ${savedRecord.fullName}`, 'success');
+      }
+      reloadDevices(true);
+    } catch (err: any) {
+      console.error('Save to Supabase error:', err);
+      showToast('Kayıt oluşturulurken bir hata oluştu: ' + (err?.message || ''), 'error');
+    }
+    setDeviceToEdit(null);
+  };
+
+  // Handle Delete Device -> Supabase
+  const handleDeleteRecord = async (deviceId: string) => {
+    const deleted = devices.find((d) => d.id === deviceId);
+    try {
+      await deleteDeviceSupabase(deviceId);
+      setDevices((prev) => prev.filter((d) => d.id !== deviceId));
+      showToast(`${deleted ? deleted.fullName : 'Cihaz'} Supabase'den silindi.`, 'info');
+    } catch (err: any) {
+      console.error('Delete from Supabase error:', err);
+      showToast('Silme işlemi başarısız: ' + (err?.message || ''), 'error');
+    }
+  };
+
+  // Handle Device Status Update -> Supabase
+  const handleUpdateStatus = async (deviceId: string, newStatus: DeviceStatus) => {
+    // "Kargoda" durumuna yalnızca "Kargoya Ver" modalı ile geçilebilir.
+    if (newStatus === 'Kargoda') {
+      showToast('Kargoda durumuna yalnızca "Kargoya Ver" butonu ile geçilebilir.', 'error');
+      return;
+    }
+
+    const targetDevice = devices.find((d) => d.id === deviceId) || null;
+    const isNowDelivered = newStatus === 'Teslim Edildi';
+    const deliveredDate = isNowDelivered ? getTodayDateString() : undefined;
+
+    // "Teslime Hazır" seçildiğinde kargo modalı Supabase yanıtını beklemeden
+    // hemen açılır. Böylece ağ gecikmesi/hatası modalın açılmasını engellemez.
+    if (newStatus === 'Teslime Hazır' && targetDevice) {
+      setShippingDevice({ ...targetDevice, status: 'Teslime Hazır' });
+    }
+
+    // Optimistic local update
+    setDevices((prev) =>
+      prev.map((d) => {
+        if (d.id === deviceId) {
+          return {
+            ...d,
+            status: newStatus,
+            deliveredDate: isNowDelivered
+              ? (d.deliveredDate || getTodayDateString())
+              : d.deliveredDate,
+            updatedAt: new Date().toISOString(),
+          };
+        }
+        return d;
+      })
+    );
+
+    // Admin kendi eliyle durum değiştirdiğinde "müşteri teslim aldı"
+    // bildirimi tetiklenmesin diye geçiş haritasını da güncelle.
+    prevStatusesRef.current?.set(deviceId, newStatus);
+
+    // Save to Supabase
+    try {
+      await updateDeviceStatusSupabase(deviceId, newStatus, deliveredDate);
+      showToast(`Durum "${newStatus}" olarak Supabase'e yazıldı.`, 'success');
+      reloadDevices(true);
+    } catch (err: any) {
+      console.error('Supabase update status error:', err);
+      showToast('Durum Supabase\'e kaydedilemedi: ' + (err?.message || ''), 'error');
+    }
+  };
+
+  // Sevkiyat modalı sunucuda başarıyla kaydedildiğinde listeyi tazele.
+  const handleShippingSaved = () => {
+    const device = shippingDevice;
+    showToast(
+      device ? `${device.fullName} kargoya verildi.` : 'Cihaz kargoya verildi.',
+      'success'
+    );
+    reloadDevices(true);
+  };
+
+  // Admin panelinden "Müşteri Linki"ne tıklandığında önizleme aç
+  const handleOpenCustomerPreview = (device: DeviceRecord) => {
+    setAdminPreviewDevice(device);
+  };
+
+  // Open Service Slip / Receipt Modal
+  const handleOpenReceipt = (device: DeviceRecord) => {
+    setReceiptDevice(device);
+  };
+
+  // Sipariş Sayısı
+  const [newOrdersCount, setNewOrdersCount] = useState<number>(0);
+
+  // Active in-shop repairs count (not yet delivered)
+  const activeRepairsCount = devices.filter((d) => d.status !== 'Teslim Edildi').length;
+
+  // 0. İNTERNET BAĞLANTISI KESİLİNCE ÇÖKMESİN - 'Bağlantı yok, tekrar dene' EKRANI
+  if (!isOnline) {
+    return (
+      <div className="min-h-screen bg-[#0B132B] text-slate-100 flex items-center justify-center p-4">
+        <div className="neon-glow-card max-w-md w-full p-8 rounded-3xl text-center space-y-6 shadow-2xl border border-red-500/30">
+          <div className="flex justify-center">
+            <BrandLogo size="md" showSubtitle={true} />
+          </div>
+
+          <div className="w-16 h-16 rounded-2xl bg-red-950/40 border border-red-500/40 flex items-center justify-center mx-auto text-red-400">
+            <WifiOff className="w-8 h-8" />
+          </div>
+
+          <div className="space-y-2">
+            <h2 className="text-xl sm:text-2xl font-black text-white">
+              Bağlantı yok, tekrar dene
+            </h2>
+            <p className="text-sm text-gray-300">
+              İnternet bağlantınız koptu veya erişilemiyor. Oturumunuz ve verileriniz korunmaktadır.
+            </p>
+          </div>
+
+          <button
+            onClick={() => {
+              if (typeof navigator !== 'undefined' && navigator.onLine) {
+                setIsOnline(true);
+              } else {
+                window.location.reload();
+              }
+            }}
+            className="w-full py-3.5 px-6 rounded-xl bg-[#5EBE2F] hover:bg-[#4fa327] text-white font-black text-sm flex items-center justify-center gap-2 transition-all shadow-lg shadow-[#5EBE2F]/20 cursor-pointer"
+          >
+            <RefreshCw className="w-4 h-4" />
+            <span>Tekrar Dene</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // 1. GERÇEK MÜŞTERİ EKRANI (Link ile giren müşteri: Asla yönetim paneline giremez, menü görmez, geri tuşuyla gidemez)
+  if (isDirectCustomer) {
+    const trackedCustomer = devices.find(
+      (d) => d.trackingCode.toUpperCase() === (customerCode || '').toUpperCase()
+    ) || null;
+
+    return (
+      <CustomerTrackingPage
+        customer={trackedCustomer}
+        isAdminPreview={false}
+        onRefresh={() => reloadDevices(false)}
+      />
+    );
+  }
+
+  // 2. ADMİN İÇERİDEN ÖNİZLEME (Admin paneli kullanıcısının müşteri ekranını kontrol etmesi için)
+  if (adminPreviewDevice) {
+    return (
+      <CustomerTrackingPage
+        customer={adminPreviewDevice}
+        isAdminPreview={true}
+        onClosePreview={() => setAdminPreviewDevice(null)}
+        onRefresh={() => reloadDevices(false)}
+      />
+    );
+  }
+
+  // 2.5 OTURUM GERİ YÜKLEME SPLASH (Supabase oturumu kontrol edilirken kısa bekleme ekranı)
+  if (isRestoringSession) {
+    return (
+      <div className="min-h-screen bg-[#0B132B] text-slate-100 flex items-center justify-center p-4">
+        <div className="neon-glow-card max-w-md w-full p-8 rounded-3xl text-center space-y-6 shadow-2xl">
+          <div className="flex justify-center">
+            <BrandLogo size="md" showSubtitle={true} />
+          </div>
+          <div className="flex items-center justify-center gap-3 text-sm font-bold text-[#2ED9A0]">
+            <RefreshCw className="w-4 h-4 animate-spin" />
+            <span>Oturum kontrol ediliyor...</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 3. GİRİŞ VE KAYIT KONTROLÜ (Giriş yapılmamışsa Kayıt Ol / Giriş Yap Ekranı)
+  if (!user) {
+    return (
+      <>
+        <AuthScreen
+          onAuthSuccess={(authenticatedUser, status) => {
+            setUser(authenticatedUser);
+            setCurrentUser(authenticatedUser);
+            if (status === 'approved') {
+              showToast(`Hoş geldiniz, ${authenticatedUser.fullName}`, 'success');
+            }
+          }}
+        />
+        <Toast toasts={toasts} onDismiss={dismissToast} />
+      </>
+    );
+  }
+
+  // 4. YÖNETİCİ ONAYI BEKLEME EKRANI (Onay bekleyen kişi içeri giremez, sayfa yenilense de beklemede kalır)
+  if (user.approvalStatus !== 'approved') {
+    return (
+      <>
+        <PendingApprovalScreen
+          user={user}
+          onApproved={(approvedUser) => {
+            setUser(approvedUser);
+            setCurrentUser(approvedUser);
+            showToast('Yöneticiniz hesabınızı onayladı! Giriş yapıldı.', 'success');
+          }}
+          onLogout={async () => {
+            await signOutSupabase();
+            setCurrentUser(null);
+            setUser(null);
+            showToast('Çıkış yapıldı.', 'info');
+          }}
+        />
+        <Toast toasts={toasts} onDismiss={dismissToast} />
+      </>
+    );
+  }
+
+  const handleToggleTheme = async () => {
+    if (!user) return;
+    const nextTheme: UserTheme = userTheme === 'light' ? 'dark' : 'light';
+
+    // 1. Arayüzde anında güncelle
+    const updatedUser: AppUser = { ...user, theme: nextTheme };
+    setUser(updatedUser);
+    setCurrentUser(updatedUser);
+    document.documentElement.setAttribute('data-theme', nextTheme);
+    showToast(nextTheme === 'light' ? 'Açık / Beyaz tema seçildi.' : 'Koyu / Lacivert tema seçildi.', 'info');
+
+    // 2. Kişinin profiles satırına kalıcı kaydet (Supabase)
+    try {
+      await saveOwnProfileFields(user.id, { theme: nextTheme });
+    } catch (err) {
+      console.error('Tema tercihi kaydedilemedi:', err);
+      showToast('Tema tercihi veri tabanına kaydedilemedi.', 'error');
+    }
+  };
+
+  // 5. ONAYLANMIŞ ANA UYGULAMA (PANEL, MÜŞTERİLER, CİHAZ TAKİBİ, SİPARİŞLER, ONAYLAR)
+  return (
+    <div 
+      data-theme={userTheme}
+      className={`min-h-screen flex flex-col font-sans transition-colors duration-200 overflow-x-hidden ${
+        userTheme === 'light' ? 'theme-light bg-[#F1F5F9] text-slate-900' : 'theme-dark bg-[#0B132B] text-slate-100'
+      }`}
+    >
+      <Header
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        onOpenNewRecordModal={() => {
+          setDeviceToEdit(null);
+          setIsRecordModalOpen(true);
+        }}
+        activeCount={activeRepairsCount}
+        newOrdersCount={newOrdersCount}
+        currentUser={user}
+        onOpenProfile={() => setIsProfileModalOpen(true)}
+        pendingApprovalsCount={pendingApprovalsCount}
+        theme={userTheme}
+        onToggleTheme={handleToggleTheme}
+      />
+
+      {/* Main Content Area */}
+      <main className="flex-1 max-w-7xl mx-auto w-full px-3 sm:px-6 lg:px-8 pt-4 sm:pt-8 min-w-0">
+        {activeTab === 'panel' && <TeknikServis />}
+
+        {activeTab === 'musteriler' && (
+          <Customers
+            devices={devices}
+            onOpenNewRecordModal={() => {
+              setDeviceToEdit(null);
+              setIsRecordModalOpen(true);
+            }}
+            onEditDevice={(d) => {
+              setDeviceToEdit(d);
+              setIsRecordModalOpen(true);
+            }}
+            onDeleteDevice={handleDeleteRecord}
+            onOpenCustomerPreview={handleOpenCustomerPreview}
+            onOpenReceipt={handleOpenReceipt}
+            onOpenCargoModal={setShippingDevice}
+            onShowToast={showToast}
+            isLoading={isDevicesLoading}
+            error={devicesError}
+            lastChecked={devicesLastChecked}
+            onRefresh={() => reloadDevices(false)}
+          />
+        )}
+
+        {activeTab === 'cihaz_takip' && (
+          <DeviceTracking
+            devices={devices}
+            onUpdateStatus={handleUpdateStatus}
+            onOpenCustomerPreview={handleOpenCustomerPreview}
+            onOpenReceipt={handleOpenReceipt}
+            onOpenCargoModal={setShippingDevice}
+            onShowToast={showToast}
+            isLoading={isDevicesLoading}
+            error={devicesError}
+            lastChecked={devicesLastChecked}
+            onRefresh={() => reloadDevices(false)}
+            focusDeviceId={focusDeviceId}
+            onFocusHandled={handleDeviceFocusHandled}
+          />
+        )}
+
+        {activeTab === 'fiyat_tablosu' && (
+          <DevicePriceTable
+            currentUser={user}
+            onShowToast={showToast}
+          />
+        )}
+
+        {activeTab === 'stok' && (
+          <StokModule
+            currentUser={user}
+            onShowToast={showToast}
+          />
+        )}
+
+        {activeTab === 'siparisler' && (
+          <Siparisler
+            currentUser={user}
+            onShowToast={showToast}
+            onOrderCountChange={setNewOrdersCount}
+          />
+        )}
+
+        {activeTab === 'onaylar' && (
+          <ApprovalManagement
+            currentUser={user}
+            onShowToast={showToast}
+            onPendingCountChange={setPendingApprovalsCount}
+          />
+        )}
+
+        {activeTab === 'gecmis' && <AuditLog />}
+      </main>
+
+      {/* Cihaz Kayıt / Düzenleme Modalı */}
+      <CustomerModal
+        isOpen={isRecordModalOpen}
+        onClose={() => {
+          setIsRecordModalOpen(false);
+          setDeviceToEdit(null);
+        }}
+        onSave={handleSaveRecord}
+        deviceToEdit={deviceToEdit}
+        currentUser={user}
+      />
+
+      {/* "Kargoya Ver" / Sevkiyat Modalı - yalnızca Teslime Hazır kayıtlar için açılır */}
+      <ShippingModal
+        deviceId={shippingDevice ? shippingDevice.id : null}
+        deviceLabel={shippingDevice?.fullName}
+        deviceTrackingCode={shippingDevice?.trackingCode}
+        initialCarrier={shippingDevice?.cargoCompany}
+        initialTrackingNumber={shippingDevice?.cargoTrackingNo}
+        onClose={() => setShippingDevice(null)}
+        onSaved={handleShippingSaved}
+      />
+
+      {/* Teknik Servis Teslim Fişi Modalı */}
+      <ServiceReceiptModal
+        isOpen={!!receiptDevice}
+        onClose={() => setReceiptDevice(null)}
+        device={receiptDevice}
+      />
+
+      {/* Kullanıcı Profil Modalı */}
+      <ProfileModal
+        isOpen={isProfileModalOpen}
+        onClose={() => setIsProfileModalOpen(false)}
+        user={user}
+        onUserUpdated={(updated) => {
+          setUser(updated);
+          setCurrentUser(updated);
+        }}
+        onLogout={async () => {
+          await signOutSupabase();
+          setCurrentUser(null);
+          setUser(null);
+          setIsProfileModalOpen(false);
+          showToast('Başarıyla çıkış yapıldı.', 'info');
+        }}
+        onShowToast={showToast}
+      />
+
+      {/* Toast Notifications */}
+      <Toast toasts={toasts} onDismiss={dismissToast} />
+
+      {/* Footer */}
+      <footer className="bg-[#0e1b33] border-t border-[#2D9CDB]/30 text-gray-400 py-6 px-4 sm:px-6 lg:px-8 mt-auto">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
+          <div className="flex items-center gap-3">
+            <BrandLogo size="sm" showSubtitle={false} />
+            <span className="text-[#2D9CDB]/40">·</span>
+            <span className="font-bold text-gray-300">EWatt Montaj Ekibi · Cihaz & Sipariş Servis Takip Sistemi</span>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <span className="flex items-center gap-1.5 text-[#2ED9A0] font-bold">
+              <span className="w-2 h-2 rounded-full bg-[#2ED9A0] animate-pulse"></span>
+              <span>Supabase Canlı Veri Tabanı Bağlı</span>
+            </span>
+            <span className="text-gray-600">|</span>
+            <span className="text-gray-400">Kalıcı Oturum</span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}

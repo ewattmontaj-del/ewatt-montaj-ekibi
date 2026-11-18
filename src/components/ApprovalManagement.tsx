@@ -1,0 +1,368 @@
+import React, { useState, useEffect } from 'react';
+import { AppUser } from '../types';
+import {
+  fetchAllUsersSupabase,
+  approveUserSupabase,
+  rejectUserSupabase,
+  deleteUserSupabase,
+} from '../authSupabase';
+import { UserAvatar } from './UserAvatar';
+import { 
+  ShieldCheck, 
+  UserCheck, 
+  UserX, 
+  Clock, 
+  Trash2, 
+  Mail, 
+  Briefcase, 
+  RefreshCw, 
+  CheckCircle2,
+  Users
+} from 'lucide-react';
+
+interface ApprovalManagementProps {
+  currentUser: AppUser;
+  onShowToast: (message: string, type?: 'success' | 'error' | 'info') => void;
+  onPendingCountChange?: (count: number) => void;
+}
+
+export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
+  currentUser,
+  onShowToast,
+  onPendingCountChange,
+}) => {
+  const [users, setUsers] = useState<AppUser[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [lastCheckedTime, setLastCheckedTime] = useState<string>(() => new Date().toLocaleTimeString('tr-TR'));
+  const [actionInProgress, setActionInProgress] = useState<string | null>(null);
+
+  const isManager =
+    currentUser.role === 'Müdür' ||
+    currentUser.role === 'Yönetici' ||
+    currentUser.role === 'admin' ||
+    currentUser.isFounder;
+
+  const loadUsers = async (silent = false) => {
+    if (!silent) setIsLoading(true);
+    setError(null);
+    try {
+      const data = await fetchAllUsersSupabase();
+      setUsers(data);
+      setLastCheckedTime(new Date().toLocaleTimeString('tr-TR'));
+      const pendingCount = data.filter((u) => u.approvalStatus === 'pending').length;
+      if (onPendingCountChange) onPendingCountChange(pendingCount);
+    } catch (err: any) {
+      console.error(err);
+      setError(err?.message || 'Kullanıcı listesi yüklenemedi.');
+    } finally {
+      if (!silent) setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadUsers();
+    const interval = setInterval(() => loadUsers(true), 3000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const handleApprove = async (user: AppUser) => {
+    if (!isManager) {
+      onShowToast('Sadece Müdür veya Yönetici onay verebilir.', 'error');
+      return;
+    }
+    setActionInProgress(user.id);
+    try {
+      const updated = await approveUserSupabase(user.id);
+      setUsers((prev) => prev.map((u) => (u.id === user.id ? updated : u)));
+      onShowToast(`${user.fullName} (${user.role}) onaylandı, artık giriş yapabilir.`, 'success');
+      loadUsers(true);
+    } catch (err: any) {
+      onShowToast(err?.message || 'Onaylama işlemi başarısız', 'error');
+    } finally {
+      setActionInProgress(null);
+    }
+  };
+
+  const handleReject = async (user: AppUser) => {
+    if (!isManager) {
+      onShowToast('Sadece Müdür veya Yönetici işlem yapabilir.', 'error');
+      return;
+    }
+    if (!window.confirm(`${user.fullName} kullanıcısının kaydını reddetmek istediğinize emin misiniz?`)) {
+      return;
+    }
+    setActionInProgress(user.id);
+    try {
+      const updated = await rejectUserSupabase(user.id);
+      setUsers((prev) => prev.map((u) => (u.id === user.id ? updated : u)));
+      onShowToast(`${user.fullName} başvurusu reddedildi.`, 'info');
+      loadUsers(true);
+    } catch (err: any) {
+      onShowToast(err?.message || 'Reddetme işlemi başarısız', 'error');
+    } finally {
+      setActionInProgress(null);
+    }
+  };
+
+  // NOT: Kullanıcı e-postası Supabase Auth tarafında tutulur ve tarayıcıdan
+  // (anonim anahtarla) değiştirilemez. E-posta değişikliği gerekiyorsa
+  // Supabase Dashboard > Authentication > Users ekranından yapılmalıdır.
+
+  const handleDelete = async (user: AppUser) => {
+    if (!isManager) return;
+    if (!window.confirm('Emin misin? Bu işlem geri alınamaz')) {
+      return;
+    }
+    try {
+      await deleteUserSupabase(user.id);
+      setUsers((prev) => prev.filter((u) => u.id !== user.id));
+      onShowToast(`${user.fullName} listeden kaldırıldı ve bir daha giriş yapamaz.`, 'info');
+      loadUsers(true);
+    } catch (err: any) {
+      onShowToast(err?.message || 'Silinemedi', 'error');
+    }
+  };
+
+  const pendingUsers = users.filter((u) => u.approvalStatus === 'pending');
+  const approvedUsers = users.filter((u) => u.approvalStatus === 'approved');
+  const rejectedUsers = users.filter((u) => u.approvalStatus === 'rejected');
+
+  return (
+    <div className="space-y-6 pb-12 text-slate-100">
+      {/* Header with Neon Frame */}
+      <div className="neon-glow-card rounded-2xl p-5 sm:p-6 shadow-xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#2ED9A0]"></span>
+            <span className="text-xs font-bold text-[#2ED9A0] uppercase tracking-wider">
+              Yetkilendirme ve Üyelik Kontrolü
+            </span>
+          </div>
+          <h2 className="text-2xl font-black text-white flex items-center gap-2">
+            <span>ONAY BEKLEYENLER VE EKİP LİSTESİ</span>
+          </h2>
+          <p className="text-xs text-gray-400 mt-1 flex flex-wrap items-center gap-2">
+            <span>Yeni kayıt olan montaj personelleri buradan onaylanır veya reddedilir.</span>
+            <span className="text-gray-600">•</span>
+            <span className="text-gray-300 font-medium">Son Kontrol: {lastCheckedTime}</span>
+          </p>
+        </div>
+
+        <button
+          onClick={() => loadUsers(false)}
+          className="self-start sm:self-auto px-4 py-2.5 rounded-xl border border-[#2D9CDB]/40 bg-[#0e1b33] hover:bg-[#1a3158] text-xs font-bold text-[#2ED9A0] flex items-center gap-2 cursor-pointer transition-colors"
+        >
+          <RefreshCw className={`w-4 h-4 text-[#2D9CDB] ${isLoading ? 'animate-spin' : ''}`} />
+          <span>Yenile</span>
+        </button>
+      </div>
+
+      {/* Hata Mesajı Banner'ı */}
+      {error && (
+        <div className="p-4 rounded-xl bg-red-950/40 border border-red-500/40 text-red-300 text-sm flex items-center justify-between gap-3">
+          <span>{error}</span>
+          <button
+            onClick={() => loadUsers(false)}
+            className="px-3 py-1 bg-red-600 hover:bg-red-500 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
+          >
+            Tekrar Dene
+          </button>
+        </div>
+      )}
+
+      {/* KPI Stats (All with neon-glow-card) */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="neon-glow-card rounded-2xl p-4 flex items-center justify-between shadow-lg">
+          <div>
+            <span className="text-xs font-bold text-amber-400 uppercase tracking-wider block">
+              ONAY BEKLEYENLER
+            </span>
+            <div className="text-3xl font-black text-amber-300 mt-1">{pendingUsers.length}</div>
+            <span className="text-[11px] text-gray-400 font-medium">İçeri giremeyen personel</span>
+          </div>
+          <div className="w-12 h-12 rounded-xl bg-amber-950/60 border border-amber-500/40 text-amber-400 flex items-center justify-center font-bold">
+            <Clock className="w-6 h-6 animate-pulse" />
+          </div>
+        </div>
+
+        <div className="neon-glow-card rounded-2xl p-4 flex items-center justify-between shadow-lg">
+          <div>
+            <span className="text-xs font-bold text-[#2ED9A0] uppercase tracking-wider block">
+              ONAYLI EKİP ÜYELERİ
+            </span>
+            <div className="text-3xl font-black text-white mt-1">{approvedUsers.length}</div>
+            <span className="text-[11px] text-gray-400 font-medium">Aktif çalışan kullanıcılar</span>
+          </div>
+          <div className="w-12 h-12 rounded-xl bg-emerald-950/60 border border-[#2ED9A0]/40 text-[#2ED9A0] flex items-center justify-center font-bold">
+            <CheckCircle2 className="w-6 h-6" />
+          </div>
+        </div>
+
+        <div className="neon-glow-card rounded-2xl p-4 flex items-center justify-between shadow-lg">
+          <div>
+            <span className="text-xs font-bold text-gray-400 uppercase tracking-wider block">
+              REDDEDİLENLER
+            </span>
+            <div className="text-3xl font-black text-gray-300 mt-1">{rejectedUsers.length}</div>
+            <span className="text-[11px] text-gray-500 font-medium">Girişi engellenen kayıtlar</span>
+          </div>
+          <div className="w-12 h-12 rounded-xl bg-gray-900 border border-gray-700 text-gray-400 flex items-center justify-center font-bold">
+            <UserX className="w-6 h-6" />
+          </div>
+        </div>
+      </div>
+
+      {/* SECTION 1: ONAY BEKLEYEN KULLANICILAR */}
+      <div className="space-y-3">
+        <div className="flex items-center gap-2">
+          <Clock className="w-5 h-5 text-amber-400" />
+          <h3 className="text-lg font-black text-white">
+            ONAY BEKLEYEN BAŞVURULAR ({pendingUsers.length})
+          </h3>
+        </div>
+
+        {pendingUsers.length === 0 ? (
+          <div className="neon-glow-card rounded-2xl p-8 border border-gray-800 text-center">
+            <CheckCircle2 className="w-10 h-10 text-[#2ED9A0] mx-auto mb-2" />
+            <h4 className="font-bold text-white text-base">Onay bekleyen başvuru yok</h4>
+            <p className="text-xs text-gray-400 mt-1">
+              Yeni personel kayıt olduğunda bildirimle birlikte burada görüntülenecektir.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {pendingUsers.map((user) => (
+              <div
+                key={user.id}
+                className="neon-glow-card rounded-2xl border-2 border-amber-400 p-5 shadow-xl flex flex-col md:flex-row md:items-center md:justify-between gap-4 animate-in fade-in"
+              >
+                {/* User Info */}
+                <div className="flex items-start sm:items-center gap-4">
+                  <UserAvatar
+                    avatar={user.avatar}
+                    name={user.fullName}
+                    email={user.email}
+                    className="w-14 h-14 rounded-full border-2 border-amber-400 shadow-md shrink-0"
+                    textClassName="text-lg"
+                  />
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="px-2.5 py-0.5 rounded-md bg-amber-500 text-[#0B132B] font-black text-[11px] tracking-wide uppercase">
+                        YENİ KAYIT VAR - ONAY BEKLİYOR
+                      </span>
+                    </div>
+                    <h4 className="text-lg font-black text-white">
+                      {user.fullName}
+                    </h4>
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-gray-300">
+                      <span className="flex items-center gap-1 font-medium">
+                        <Mail className="w-3.5 h-3.5 text-[#2D9CDB]" />
+                        {user.email}
+                      </span>
+                      <span>•</span>
+                      <span className="flex items-center gap-1 font-bold text-white">
+                        <Briefcase className="w-3.5 h-3.5 text-[#2ED9A0]" />
+                        Talep Edilen Görev: <strong className="text-[#2ED9A0]">{user.role}</strong>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Manager Action Buttons */}
+                {isManager && (
+                  <div className="flex items-center gap-2.5 self-end md:self-center shrink-0">
+                    <button
+                      onClick={() => handleReject(user)}
+                      disabled={actionInProgress === user.id}
+                      className="px-4 py-2.5 rounded-xl border border-red-500/40 bg-red-950/30 text-red-300 hover:bg-red-900/50 font-bold text-xs sm:text-sm transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <UserX className="w-4 h-4" />
+                      <span>REDDET</span>
+                    </button>
+
+                    <button
+                      onClick={() => handleApprove(user)}
+                      disabled={actionInProgress === user.id}
+                      className="px-6 py-2.5 bg-gradient-to-r from-[#2D9CDB] to-[#2ED9A0] hover:opacity-95 text-[#0B132B] font-black text-xs sm:text-sm rounded-xl shadow-lg transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <UserCheck className="w-4 h-4 stroke-[3]" />
+                      <span>ONAYLA (GİRİŞE İZİN VER)</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* SECTION 2: ONAYLI KULLANICILAR */}
+      <div className="space-y-3 pt-4">
+        <div className="flex items-center gap-2">
+          <Users className="w-5 h-5 text-[#2ED9A0]" />
+          <h3 className="text-lg font-black text-white">
+            ONAYLI EKİP LİSTESİ ({approvedUsers.length})
+          </h3>
+        </div>
+
+        <div className="neon-glow-card rounded-2xl overflow-hidden divide-y divide-gray-800/80 shadow-xl">
+          {approvedUsers.map((user) => (
+            <div
+              key={user.id}
+              className="p-3.5 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 hover:bg-[#1a3158]/50 transition-colors"
+            >
+              {/* Avatar + İsim + Etiket + E-posta (Üstte, taşmaz) */}
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <UserAvatar
+                  avatar={user.avatar}
+                  name={user.fullName}
+                  email={user.email}
+                  className="w-10 h-10 sm:w-11 sm:h-11 rounded-full border-2 border-[#2ED9A0] shrink-0"
+                  textClassName="text-sm"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                    <h5 className="font-bold text-sm text-white truncate max-w-[200px] sm:max-w-none">
+                      {user.fullName}
+                    </h5>
+                    {user.isFounder && (
+                      <span className="px-2 py-0.5 rounded text-[10px] font-black bg-[#2D9CDB] text-[#0B132B] shrink-0">
+                        Kalıcı Yönetici
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs text-gray-400 mt-0.5">
+                    <span className="text-[#2ED9A0] font-mono break-all sm:truncate max-w-full">{user.email}</span>
+                    <span className="hidden sm:inline">•</span>
+                    <span className="font-semibold text-gray-300 shrink-0">{user.role}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Butonlar (Mobilde alt satırda, masaüstünde sağda) */}
+              <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto shrink-0 pt-2 sm:pt-0 border-t border-gray-800/40 sm:border-t-0 w-full sm:w-auto">
+                {/* SİL BUTONU (Kırmızı - Bütün onaylı kişilerde) */}
+                {isManager && (
+                  <button
+                    onClick={() => handleDelete(user)}
+                    className="px-3 py-1.5 rounded-lg border border-red-500 bg-red-600 hover:bg-red-700 active:bg-red-800 text-xs font-black text-white flex items-center gap-1.5 transition-all cursor-pointer"
+                    title="Kullanıcıyı Sil"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 text-white" />
+                    <span>Sil</span>
+                  </button>
+                )}
+
+                <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-950/40 text-[#2ED9A0] border border-[#2ED9A0]/40 flex items-center gap-1">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Onaylı</span>
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};

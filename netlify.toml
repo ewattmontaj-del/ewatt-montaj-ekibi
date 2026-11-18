@@ -1,0 +1,27 @@
+# ============================================================================
+# EWatt – Netlify yapılandırması
+# ============================================================================
+# Statik React uygulaması + güvenli push gönderimi için Netlify Function.
+# /api/notify isteği fonksiyona yönlendirilir; REST anahtarı istemciye gitmez.
+# ============================================================================
+
+[build]
+  command = "npm run build"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+# Push gönderim endpoint'i -> Netlify Function
+[[redirects]]
+  from = "/api/notify"
+  to = "/.netlify/functions/notify"
+  status = 200
+  force = true
+
+# SPA fallback (bilinmeyen yollar index.html'e)
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

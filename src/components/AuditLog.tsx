@@ -1,0 +1,535 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  getAuditLogs,
+  type AuditLog as AuditLogRow,
+  type AuditAction,
+} from '../lib/access';
+import {
+  History,
+  RefreshCw,
+  Loader2,
+  PlusCircle,
+  Pencil,
+  Trash2,
+  CheckCircle2,
+  XCircle,
+  Search,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  User as UserIcon,
+  Activity,
+  Users,
+} from 'lucide-react';
+
+/**
+ * İŞLEM GEÇMİŞİ sekmesi
+ * ------------------------------------------------------------------
+ * `audit_logs` tablosundaki kayıtları okur. Her ekleme / düzenleme /
+ * silme / onay / red işlemi, işlemi yapan kullanıcının e-posta ve
+ * adıyla birlikte burada listelenir.
+ */
+
+const ACTION_META: Record<
+  AuditAction,
+  { label: string; icon: React.ReactNode; badge: string; ring: string }
+> = {
+  create: {
+    label: 'Ekleme',
+    icon: <PlusCircle className="w-5 h-5" />,
+    badge: 'bg-emerald-950/60 text-[#2ED9A0] border-[#2ED9A0]/40',
+    ring: 'bg-emerald-950/60 border-[#2ED9A0]/40 text-[#2ED9A0]',
+  },
+  update: {
+    label: 'Düzenleme',
+    icon: <Pencil className="w-5 h-5" />,
+    badge: 'bg-sky-950/60 text-[#2D9CDB] border-[#2D9CDB]/40',
+    ring: 'bg-sky-950/60 border-[#2D9CDB]/40 text-[#2D9CDB]',
+  },
+  delete: {
+    label: 'Silme',
+    icon: <Trash2 className="w-5 h-5" />,
+    badge: 'bg-red-950/60 text-red-300 border-red-500/40',
+    ring: 'bg-red-950/60 border-red-500/40 text-red-300',
+  },
+  approve: {
+    label: 'Onay',
+    icon: <CheckCircle2 className="w-5 h-5" />,
+    badge: 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40',
+    ring: 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300',
+  },
+  reject: {
+    label: 'Red',
+    icon: <XCircle className="w-5 h-5" />,
+    badge: 'bg-amber-950/60 text-amber-300 border-amber-500/40',
+    ring: 'bg-amber-950/60 border-amber-500/40 text-amber-300',
+  },
+};
+
+const TABLE_LABELS: Record<string, string> = {
+  devices: 'Cihaz',
+  customers: 'Müşteri',
+  jobs: 'Sipariş',
+  device_prices: 'Cihaz Fiyatı',
+  stock_movements: 'Stok Hareketi',
+  profiles: 'Kullanıcı',
+};
+
+const tableLabel = (table: string) => TABLE_LABELS[table] ?? table;
+
+const formatDate = (value: string) => {
+  try {
+    return new Date(value).toLocaleString('tr-TR');
+  } catch {
+    return value;
+  }
+};
+
+// Detayda gizlenecek alanlar: id, created_at, updated_at, customer_id,
+// public_token, *_token, *_at, *_id (customers.id dahil).
+const HIDDEN_FIELDS = new Set([
+  'id',
+  'created_at',
+  'updated_at',
+  'customer_id',
+  'public_token',
+]);
+
+const isHiddenField = (fullKey: string) => {
+  const key = fullKey.split('.').pop() ?? fullKey;
+  return (
+    HIDDEN_FIELDS.has(key) ||
+    key.endsWith('_id') ||
+    key.endsWith('_at') ||
+    key.endsWith('_token')
+  );
+};
+
+// Alan adlarının Türkçe karşılıkları (nested alanlarda son parça kullanılır).
+const FIELD_LABELS: Record<string, string> = {
+  // devices
+  takip_no: 'Takip No',
+  cihaz_adi: 'Cihaz Adı',
+  marka_model: 'Marka / Model',
+  ariza: 'Arıza',
+  yapilan_islem: 'Yapılan İşlem',
+  durum: 'Durum',
+  garanti_durumu: 'Garanti Durumu',
+  teslim_tarihi: 'Teslim Tarihi',
+  // customers
+  ad_soyad: 'Müşteri Adı',
+  telefon: 'Telefon',
+  adres: 'Adres',
+  // jobs
+  customer_name: 'Müşteri Adı',
+  phone: 'Telefon',
+  address: 'Adres',
+  product: 'Ürün',
+  model: 'Model',
+  quantity: 'Adet',
+  service_type: 'Servis Türü',
+  status: 'Durum',
+  email: 'E-posta',
+  created_by: 'Ekleyen',
+  created_by_name: 'Ekleyen',
+  // device_prices
+  image_url: 'Görsel',
+  imageUrl: 'Görsel',
+  model_name: 'Model Adı',
+  modelName: 'Model Adı',
+  device_name: 'Cihaz Adı',
+  deviceName: 'Cihaz Adı',
+  power: 'Güç',
+  phase_type: 'Faz Tipi',
+  phaseType: 'Faz Tipi',
+  socket_type: 'Priz Tipi',
+  socketType: 'Priz Tipi',
+  retail_price: 'Satış Fiyatı',
+  retailPrice: 'Satış Fiyatı',
+  retail_price_excl_tax: 'Satış Fiyatı (KDV Hariç)',
+  retailPriceExclTax: 'Satış Fiyatı (KDV Hariç)',
+  retail_tax_rate: 'KDV Oranı',
+  retailTaxRate: 'KDV Oranı',
+  dealer_price: 'Bayi Fiyatı',
+  dealerPrice: 'Bayi Fiyatı',
+  dealer_price_excl_tax: 'Bayi Fiyatı (KDV Hariç)',
+  dealerPriceExclTax: 'Bayi Fiyatı (KDV Hariç)',
+  dealer_tax_rate: 'KDV Oranı',
+  dealerTaxRate: 'KDV Oranı',
+  stock_status: 'Stok Durumu',
+  stockStatus: 'Stok Durumu',
+  category: 'Kategori',
+  stock: 'Stok',
+  unit: 'Birim',
+  // stock_movements
+  device_price_id: 'Cihaz Fiyatı',
+  devicePriceId: 'Cihaz Fiyatı',
+  movement_type: 'Hareket Türü',
+  movementType: 'Hareket Türü',
+  note: 'Not',
+  // profiles
+  full_name: 'Ad Soyad',
+  role: 'Rol',
+  avatar: 'Avatar',
+  approval_status: 'Onay Durumu',
+  is_founder: 'Kurucu',
+  theme: 'Tema',
+};
+
+const fieldLabel = (fullKey: string) => {
+  const key = fullKey.split('.').pop() ?? fullKey;
+  return FIELD_LABELS[fullKey] ?? FIELD_LABELS[key] ?? key;
+};
+
+type FlatData = Record<string, unknown>;
+
+// İç içe objeleri (customers gibi) "customers.ad_soyad" biçiminde düzleştirir.
+const flattenData = (value: Record<string, unknown> | null, prefix = ''): FlatData => {
+  if (!value) return {};
+  const result: FlatData = {};
+  Object.entries(value).forEach(([key, item]) => {
+    const fullKey = prefix ? `${prefix}.${key}` : key;
+    if (item && typeof item === 'object' && !Array.isArray(item)) {
+      Object.assign(result, flattenData(item as Record<string, unknown>, fullKey));
+    } else {
+      result[fullKey] = item;
+    }
+  });
+  return result;
+};
+
+const normalizeValue = (value: unknown) => (value === undefined ? null : value);
+
+const formatValue = (value: unknown): string => {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'object') {
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return String(value);
+    }
+  }
+  return String(value);
+};
+
+interface DiffEntry {
+  key: string;
+  label: string;
+  oldValue: unknown;
+  newValue: unknown;
+}
+
+const buildDiff = (
+  oldData: Record<string, unknown> | null,
+  newData: Record<string, unknown> | null
+): DiffEntry[] => {
+  const oldFlat = flattenData(oldData);
+  const newFlat = flattenData(newData);
+  const keys = new Set([...Object.keys(oldFlat), ...Object.keys(newFlat)]);
+  const entries: DiffEntry[] = [];
+
+  keys.forEach((key) => {
+    if (isHiddenField(key)) return;
+    const oldValue = normalizeValue(oldFlat[key]);
+    const newValue = normalizeValue(newFlat[key]);
+    if (JSON.stringify(oldValue) === JSON.stringify(newValue)) return;
+    entries.push({ key, label: fieldLabel(key), oldValue, newValue });
+  });
+
+  return entries;
+};
+
+const UNKNOWN_ACTOR = 'Kullanıcı bilgisi yok';
+
+const isUnknownActor = (value?: string | null) => {
+  const text = (value ?? '').trim();
+  return text === '' || text.toLocaleLowerCase('tr-TR') === 'bilinmiyor';
+};
+
+const actorName = (log: AuditLogRow) =>
+  isUnknownActor(log.actor_name) ? UNKNOWN_ACTOR : log.actor_name;
+
+const actorEmail = (log: AuditLogRow) =>
+  isUnknownActor(log.actor_email) ? '' : log.actor_email;
+
+
+export const AuditLog: React.FC = () => {
+  const [logs, setLogs] = useState<AuditLogRow[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [lastChecked, setLastChecked] = useState<string>(() =>
+    new Date().toLocaleTimeString('tr-TR')
+  );
+
+  const loadLogs = useCallback(async (silent = false) => {
+    if (!silent) setIsLoading(true);
+    setError(null);
+    try {
+      const data = await getAuditLogs();
+      setLogs(data);
+      setLastChecked(new Date().toLocaleTimeString('tr-TR'));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'İşlem geçmişi yüklenemedi.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadLogs(false);
+  }, [loadLogs]);
+
+  const filteredLogs = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return logs;
+    return logs.filter((log) => {
+      const haystack = [
+        log.actor_name,
+        log.actor_email,
+        log.table_name,
+        tableLabel(log.table_name),
+        log.action,
+        ACTION_META[log.action]?.label ?? '',
+        log.record_id,
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(query);
+    });
+  }, [logs, searchQuery]);
+
+  const todayCount = useMemo(() => {
+    const today = new Date().toDateString();
+    return logs.filter((log) => {
+      try {
+        return new Date(log.created_at).toDateString() === today;
+      } catch {
+        return false;
+      }
+    }).length;
+  }, [logs]);
+
+  const actorCount = useMemo(
+    () => new Set(logs.map((log) => log.actor_email)).size,
+    [logs]
+  );
+
+  return (
+    <div className="space-y-5 animate-in fade-in duration-300">
+      {/* Başlık */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-12 h-12 rounded-xl bg-[#0e1b33] border border-[#2D9CDB]/40 text-[#2D9CDB] flex items-center justify-center">
+            <History className="w-6 h-6" />
+          </div>
+          <div>
+            <h2 className="text-xl sm:text-2xl font-black text-white">İŞLEM GEÇMİŞİ</h2>
+            <p className="text-xs sm:text-sm text-gray-400 font-medium">
+              Kim, ne zaman, hangi kaydı ekledi / düzenledi / sildi
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <span className="text-[11px] text-gray-500 font-medium hidden sm:inline">
+            Son kontrol: {lastChecked}
+          </span>
+          <button
+            onClick={() => loadLogs(false)}
+            disabled={isLoading}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0e1b33] hover:bg-[#152a4e] text-gray-200 text-xs sm:text-sm font-bold border border-[#2D9CDB]/40 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            {isLoading ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <RefreshCw className="w-4 h-4" />
+            )}
+            <span>Yenile</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Özet kartları */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="neon-glow-card rounded-2xl p-4 flex items-center justify-between shadow-lg">
+          <div>
+            <span className="text-xs font-bold text-[#2ED9A0] uppercase tracking-wider block">
+              TOPLAM İŞLEM
+            </span>
+            <div className="text-3xl font-black text-white mt-1">{logs.length}</div>
+            <span className="text-[11px] text-gray-400 font-medium">Son 200 kayıt</span>
+          </div>
+          <div className="w-12 h-12 rounded-xl bg-emerald-950/60 border border-[#2ED9A0]/40 text-[#2ED9A0] flex items-center justify-center">
+            <Activity className="w-6 h-6" />
+          </div>
+        </div>
+
+        <div className="neon-glow-card rounded-2xl p-4 flex items-center justify-between shadow-lg">
+          <div>
+            <span className="text-xs font-bold text-[#2D9CDB] uppercase tracking-wider block">
+              BUGÜN
+            </span>
+            <div className="text-3xl font-black text-white mt-1">{todayCount}</div>
+            <span className="text-[11px] text-gray-400 font-medium">Bugünkü işlemler</span>
+          </div>
+          <div className="w-12 h-12 rounded-xl bg-sky-950/60 border border-[#2D9CDB]/40 text-[#2D9CDB] flex items-center justify-center">
+            <Clock className="w-6 h-6" />
+          </div>
+        </div>
+
+        <div className="neon-glow-card rounded-2xl p-4 flex items-center justify-between shadow-lg">
+          <div>
+            <span className="text-xs font-bold text-amber-300 uppercase tracking-wider block">
+              KULLANICI
+            </span>
+            <div className="text-3xl font-black text-white mt-1">{actorCount}</div>
+            <span className="text-[11px] text-gray-400 font-medium">İşlem yapan kişi</span>
+          </div>
+          <div className="w-12 h-12 rounded-xl bg-amber-950/60 border border-amber-500/40 text-amber-300 flex items-center justify-center">
+            <Users className="w-6 h-6" />
+          </div>
+        </div>
+      </div>
+
+      {/* Arama */}
+      <div className="neon-glow-card rounded-2xl p-3 flex items-center gap-2">
+        <Search className="w-4 h-4 text-gray-400 shrink-0 ml-1" />
+        <input
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Kişi, e-posta, tablo veya işlem ara..."
+          className="w-full bg-transparent outline-none text-sm text-gray-100 placeholder:text-gray-500"
+        />
+        {searchQuery && (
+          <button
+            onClick={() => setSearchQuery('')}
+            className="text-xs font-bold text-gray-400 hover:text-white px-2 cursor-pointer"
+          >
+            Temizle
+          </button>
+        )}
+      </div>
+
+      {error && (
+        <div className="rounded-2xl border border-red-500/40 bg-red-950/30 p-4 text-sm text-red-300 font-medium">
+          {error}
+        </div>
+      )}
+
+      {/* Liste */}
+      {isLoading ? (
+        <div className="neon-glow-card rounded-2xl p-10 flex flex-col items-center justify-center text-center">
+          <Loader2 className="w-8 h-8 text-[#2ED9A0] animate-spin mb-3" />
+          <p className="text-sm text-gray-300 font-bold">İşlem geçmişi yükleniyor...</p>
+        </div>
+      ) : filteredLogs.length === 0 ? (
+        <div className="neon-glow-card rounded-2xl p-10 text-center">
+          <History className="w-10 h-10 text-gray-500 mx-auto mb-2" />
+          <h4 className="font-bold text-white text-base">Kayıt bulunamadı</h4>
+          <p className="text-xs text-gray-400 mt-1 max-w-md mx-auto">
+            {logs.length === 0
+              ? 'Henüz işlem kaydı yok. Kayıtların tutulması için Supabase SQL Editor’de audit_logs tablosunun oluşturulduğundan emin olun.'
+              : 'Aramanızla eşleşen işlem yok.'}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          {filteredLogs.map((log) => {
+            const meta = ACTION_META[log.action] ?? ACTION_META.update;
+            const isExpanded = expandedId === log.id;
+            const diffEntries = isExpanded ? buildDiff(log.old_data, log.new_data) : [];
+            return (
+              <div
+                key={log.id}
+                className="neon-glow-card rounded-2xl p-4 shadow-lg border border-[#2D9CDB]/15"
+              >
+                <div className="flex items-start gap-3">
+                  <div
+                    className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${meta.ring}`}
+                  >
+                    {meta.icon}
+                  </div>
+
+                  <div className="flex-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-black text-white text-sm sm:text-base">
+                        {meta.label}
+                      </span>
+                      <span
+                        className={`text-[11px] font-black px-2 py-0.5 rounded-full border ${meta.badge}`}
+                      >
+                        {tableLabel(log.table_name)}
+                      </span>
+                      <span className="text-[11px] font-mono text-gray-500">
+                        #{log.record_id}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-xs text-gray-400">
+                      <span className="flex items-center gap-1.5 min-w-0">
+                        <UserIcon className="w-3.5 h-3.5 text-[#2ED9A0] shrink-0" />
+                        <span className="font-bold text-gray-200 truncate">
+                          {actorName(log)}
+                        </span>
+                        {actorEmail(log) && (
+                          <span className="text-gray-500 truncate">({actorEmail(log)})</span>
+                        )}
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-[#2D9CDB]" />
+                        {formatDate(log.created_at)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={() => setExpandedId(isExpanded ? null : log.id)}
+                    className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0e1b33] hover:bg-[#152a4e] text-gray-300 text-[11px] font-bold border border-slate-700 transition-colors cursor-pointer"
+                  >
+                    {isExpanded ? (
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    )}
+                    Detay
+                  </button>
+                </div>
+
+                {isExpanded && (
+                  <div className="mt-3 rounded-xl bg-[#0b1526] border border-slate-700/60 p-3">
+                    <div className="text-[11px] font-black text-gray-400 uppercase tracking-wider mb-2">
+                      Değişiklikler
+                    </div>
+                    {diffEntries.length === 0 ? (
+                      <p className="text-xs text-gray-400 font-medium">Değişiklik kaydı yok</p>
+                    ) : (
+                      <div className="space-y-1.5 max-h-64 overflow-auto">
+                        {diffEntries.map((entry) => (
+                          <div
+                            key={entry.key}
+                            className="text-[12px] leading-relaxed flex flex-wrap items-baseline gap-x-1.5"
+                          >
+                            <span className="font-bold text-gray-200">{entry.label}:</span>
+                            <span className="text-red-300 break-words">
+                              {formatValue(entry.oldValue)}
+                            </span>
+                            <span className="text-gray-500">→</span>
+                            <span className="text-[#2ED9A0] break-words">
+                              {formatValue(entry.newValue)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
