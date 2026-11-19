@@ -84,3 +84,57 @@ Yayın öncesi `package.json` içindeki `build.publish` bölümünde `owner` ala
 
 > **Not:** Kod imzalama sertifikası yapılandırılmadığı için Windows SmartScreen ilk kurulumda uyarı gösterebilir.
 
+## Web Yayını (Netlify)
+
+Web sürümü Netlify üzerinde statik olarak yayınlanır. Yapılandırma `netlify.toml` içindedir:
+
+| Ayar | Değer |
+| --- | --- |
+| Build komutu | `npm run build` |
+| Yayın klasörü | `dist` |
+| SPA yönlendirmesi | `/*` → `/index.html` (200) |
+| Fonksiyonlar | `netlify/functions` (`/api/notify` buraya yönlenir) |
+
+`electron/`, `scripts/build-desktop-server.mjs`, `src/desktop/` ve `DesktopUpdateStatus.tsx` dosyaları silinmez; web build'inde `window.ewattDesktop` bulunmadığı için masaüstü çağrıları sessizce pasif kalır.
+
+### Ortam değişkenleri
+
+Değerler **Netlify panelinde** tanımlanır; repoya ve `.env` dosyasına gerçek anahtar yazılmaz.
+
+İstemci (build sırasında gömülür):
+
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_ANON_KEY`
+- `VITE_ONESIGNAL_APP_ID`
+
+Sunucu tarafı (Netlify Function):
+
+- `ONESIGNAL_APP_ID`
+- `ONESIGNAL_REST_API_KEY`
+- `SUPABASE_URL`
+- `SUPABASE_ANON_KEY`
+
+İsteğe bağlı:
+
+- `URL` / `APP_URL`
+
+### Netlify'da çalışmayan özellikler
+
+- Express sunucusu (`server.ts`) Netlify'da çalışmaz. `/api/shipping/*`, `/api/orders`, `/api/users`, `/api/auth/user/:id` ve `/api/device_prices` uçları yoktur.
+- Kargo akışı (`mark-shipped` / `mark-received`) için `src/lib/shippingApi.ts` içinde yalnızca Netlify üretiminde (`import.meta.env.PROD` ve hostname `netlify.app`) devreye giren doğrudan Supabase yedek yolu vardır. API 404, ağ hatası veya geçersiz (SPA HTML) yanıt döndürürse aynı doğrulamalar client tarafında yapılıp Supabase'e yazılır.
+- `AUTO_DELIVER_AFTER_DAYS` yalnızca `server.ts` içinde çalışır; **Netlify'da kapalıdır** (otomatik teslim yapılmaz).
+- Push bildirimi `/api/notify` üzerinden Netlify Function ile çalışır.
+
+### Yayınlama
+
+Manuel yayın (Netlify CLI):
+
+```bash
+npx netlify-cli login
+npx netlify-cli deploy --prod --dir=dist
+```
+
+Otomatik yayın (kod değişikliğinde): Netlify panelinde siteyi bir GitHub deposuna bağlayın. Bağlantı kurulduktan sonra `main` dalına yapılan her push otomatik olarak build alıp yayınlar.
+
+> **Not:** SQL dosyaları (`supabase/*.sql`) bu akışın parçası değildir; veritabanı şeması otomatik değiştirilmez.
+
