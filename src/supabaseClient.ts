@@ -7,8 +7,38 @@ import { logAction } from './lib/access';
 // Eski importlar bozulmasın diye buradan yeniden dışa aktarılıyor.
 export { playNotificationSound };
 
-export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || 'https://atnwikbqwhosbsvmgpxg.supabase.co';
-export const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_aTwB-2rV7fcJNccptOsB0g_P_qvtB6f';
+/**
+ * Netlify panelinden kopyalanan maskeli değerler (`****`) bazen ortam
+ * değişkenine olduğu gibi yazılır. Bu durumda tarayıcı geçersiz bir
+ * hostname'e istek atar ve giriş "Failed to fetch" hatasıyla sonuçlanır.
+ * Maskeli/geçersiz değeri sessizce yok sayıp bilinen doğru yedeğe düşeriz.
+ */
+function resolveSupabaseUrl(value: string | undefined, fallback: string): string {
+  const candidate = (value || '').trim();
+  if (!candidate || candidate.includes('*')) return fallback;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'https:' || !parsed.hostname.endsWith('.supabase.co')) return fallback;
+    return candidate;
+  } catch {
+    return fallback;
+  }
+}
+
+function resolveSupabaseKey(value: string | undefined, fallback: string): string {
+  const candidate = (value || '').trim();
+  if (!candidate || candidate.includes('*') || candidate.length < 20) return fallback;
+  return candidate;
+}
+
+export const SUPABASE_URL = resolveSupabaseUrl(
+  import.meta.env.VITE_SUPABASE_URL,
+  'https://atnwikbqwhosbsvmgpxg.supabase.co'
+);
+export const SUPABASE_ANON_KEY = resolveSupabaseKey(
+  import.meta.env.VITE_SUPABASE_ANON_KEY,
+  'sb_publishable_aTwB-2rV7fcJNccptOsB0g_P_qvtB6f'
+);
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
