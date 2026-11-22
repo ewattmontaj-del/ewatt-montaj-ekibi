@@ -1,7 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ListChecks, Plus, Save, Trash2 } from 'lucide-react';
-import { PART_TYPES, PART_UNITS, StokModel, StokPart } from './types';
+import { isAksesuar, PART_TYPE_LABELS, PART_TYPES, PART_UNITS, StokModel, StokPart } from './types';
 import { BomRow, createPart, saveBom } from './stokApi';
+import {
+  isKablo,
+  kabloMetre,
+  kacModeldeKullaniliyor,
+  onerilenKabloAdi,
+  parcaAramayaUyar,
+} from './kablo';
 import {
   Badge,
   btnGhost,
@@ -32,6 +39,80 @@ interface Line {
 let lineCounter = 0;
 const nextKey = () => `line-${Date.now()}-${lineCounter++}`;
 
+/** Ad, tür veya "7 metre" gibi uzunluk ifadesiyle aranabilen parça seçici. */
+const PartPicker: React.FC<{
+  parts: StokPart[];
+  value: string;
+  onChange: (partId: string) => void;
+}> = ({ parts, value, onChange }) => {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const secili = parts.find((part) => part.id === value);
+  const eslesenler = useMemo(
+    () => parts.filter((part) => parcaAramayaUyar(part, q)).slice(0, 100),
+    [parts, q]
+  );
+
+  return (
+    <div
+      className="relative"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setOpen(false);
+          setQ('');
+        }
+      }}
+    >
+      <input
+        value={open ? q : secili ? `${secili.ad} (${secili.tur})` : ''}
+        onFocus={() => {
+          setQ('');
+          setOpen(true);
+        }}
+        onChange={(e) => {
+          setQ(e.target.value);
+          setOpen(true);
+        }}
+        placeholder="Parça ara: ad, tür veya '7 metre'"
+        className={inputCls}
+      />
+      {open && (
+        <div className="absolute z-30 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-[#2D9CDB]/40 bg-[#0b1426] shadow-2xl">
+          {eslesenler.length === 0 ? (
+            <div className="px-3 py-2 text-xs text-gray-400">Eşleşen parça bulunamadı.</div>
+          ) : (
+            eslesenler.map((part) => {
+              const metre = isKablo(part) ? kabloMetre(part) : null;
+              return (
+                <button
+                  key={part.id}
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    onChange(part.id);
+                    setOpen(false);
+                    setQ('');
+                  }}
+                  className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-[#16264a] ${
+                    part.id === value ? 'bg-[#16264a] text-white' : 'text-gray-200'
+                  }`}
+                >
+                  <span className="min-w-0 truncate">
+                    {part.ad} <span className="text-gray-500">({part.tur})</span>
+                  </span>
+                  <span className="shrink-0 text-[10px] text-gray-400">
+                    {metre !== null ? `${metre} metre · ` : ''}stok {part.stok}
+                  </span>
+                </button>
+              );
+            })
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const RecipeScreen: React.FC<Props> = ({
   models,
   parts,
@@ -48,8 +129,20 @@ export const RecipeScreen: React.FC<Props> = ({
   const dirtyRef = useRef(false);
 
   const [newPartOpen, setNewPartOpen] = useState(false);
-  const [newPart, setNewPart] = useState({ ad: '', tur: 'diger', birim: 'adet' });
+  const [newPart, setNewPart] = useState({
+    ad: '',
+    tur: 'diger',
+    birim: 'adet',
+    kabloMetre: '',
+    kabloOnEk: '',
+  });
+  const newPartAdTouchedRef = useRef(false);
   const [newPartSaving, setNewPartSaving] = useState(false);
+
+  // "Satır Ekle" çoklu parça seçici paneli.
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerSearch, setPickerSearch] = useState('');
+  const [pickerChecked, setPickerChecked] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     dirtyRef.current = dirty;
@@ -69,6 +162,12 @@ export const RecipeScreen: React.FC<Props> = ({
     setDirty(false);
   }, [modelId]);
 
+  // Aksesuarlar reçeteye hiçbir yolla giremez; eski BOM kayıtlarında kalmış olsalar da satır açılmaz.
+  const aksesuarIds = useMemo(
+    () => new Set([...parts, ...extraParts].filter(isAksesuar).map((p) => p.id)),
+    [parts, extraParts]
+  );
+
   // Seçili model değişince veya reçete sunucudan tazelenince satırları yükle.
   // Kullanıcının kaydedilmemiş düzenlemesi varsa tazeleme satırları ezmez.
   useEffect(() => {
@@ -77,31 +176,65 @@ export const RecipeScreen: React.FC<Props> = ({
       return;
     }
     if (dirtyRef.current) return;
-    const rows = bom.filter((row) => row.model_id === modelId);
+    const rows = bom.filter((row) => row.model_id === modelId && !aksesuarIds.has(row.part_id));
     setLines(
       rows.map((row) => ({ key: nextKey(), part_id: row.part_id, miktar: String(row.miktar) }))
     );
-  }, [modelId, bom]);
+  }, [modelId, bom, aksesuarIds]);
 
   const allParts = useMemo(() => {
     const map = new Map<string, StokPart>();
-    for (const part of parts) map.set(part.id, part);
-    for (const part of extraParts) map.set(part.id, part);
+    // Aksesuarlar bağımsız satılır; reçeteye/cihaz üretimine asla eklenmez.
+    for (const part of parts) if (!isAksesuar(part)) map.set(part.id, part);
+    for (const part of extraParts) if (!isAksesuar(part)) map.set(part.id, part);
     return Array.from(map.values()).sort((a, b) => a.ad.localeCompare(b.ad, 'tr'));
   }, [parts, extraParts]);
 
   const partById = useMemo(() => new Map(allParts.map((p) => [p.id, p])), [allParts]);
   const selectedModel = models.find((m) => m.id === modelId) || null;
 
-  const addLine = () => {
-    const used = new Set(lines.map((line) => line.part_id));
-    const firstFree = allParts.find((part) => !used.has(part.id));
-    if (!firstFree) {
-      onShowToast('Eklenecek başka parça kalmadı. Yeni parça oluşturabilirsiniz.', 'info');
-      return;
+  // StokModule fetchParts(true) ile pasif parçaları da yükler; panel yalnızca aktifleri gösterir.
+  const pickerParts = useMemo(() => allParts.filter((part) => part.aktif), [allParts]);
+  const usedPartIds = useMemo(() => new Set(lines.map((line) => line.part_id)), [lines]);
+  const filteredPickerParts = useMemo(
+    () => pickerParts.filter((part) => parcaAramayaUyar(part, pickerSearch)),
+    [pickerParts, pickerSearch]
+  );
+
+  /** "Satır Ekle": otomatik parça eklemek yerine seçici paneli açar. */
+  const openPartPicker = () => {
+    setPickerSearch('');
+    // Reçetede olan parçalar işaretli ve pasif görünür.
+    setPickerChecked(new Set(lines.map((line) => line.part_id)));
+    setPickerOpen(true);
+  };
+
+  const togglePickerPart = (partId: string) => {
+    if (usedPartIds.has(partId)) return;
+    setPickerChecked((prev) => {
+      const next = new Set(prev);
+      if (next.has(partId)) next.delete(partId);
+      else next.add(partId);
+      return next;
+    });
+  };
+
+  /** İşaretli ve reçetede olmayan parçaları varsayılan miktar 1 ile ekler. */
+  const confirmPartPicker = () => {
+    const eklenecekler = pickerParts.filter(
+      (part) => pickerChecked.has(part.id) && !usedPartIds.has(part.id)
+    );
+    if (eklenecekler.length > 0) {
+      setLines((prev) => [
+        ...prev,
+        ...eklenecekler.map((part) => ({ key: nextKey(), part_id: part.id, miktar: '1' })),
+      ]);
+      setDirty(true);
+      onShowToast(`${eklenecekler.length} parça reçeteye eklendi.`, 'success');
+    } else {
+      onShowToast('Yeni bir parça işaretlenmedi.', 'info');
     }
-    setLines((prev) => [...prev, { key: nextKey(), part_id: firstFree.id, miktar: '1' }]);
-    setDirty(true);
+    setPickerOpen(false);
   };
 
   const updateLinePart = (key: string, partId: string) => {
@@ -158,6 +291,31 @@ export const RecipeScreen: React.FC<Props> = ({
     }
   };
 
+  const openNewPart = () => {
+    setNewPart({ ad: '', tur: 'diger', birim: 'adet', kabloMetre: '', kabloOnEk: '' });
+    newPartAdTouchedRef.current = false;
+    setNewPartOpen(true);
+  };
+
+  const updateNewPart = (patch: Partial<typeof newPart>) => {
+    setNewPart((prev) => {
+      const next = { ...prev, ...patch };
+      if (next.tur === 'kablo' && !newPartAdTouchedRef.current) {
+        const metre = next.kabloMetre.trim() ? Number(next.kabloMetre) : null;
+        next.ad = onerilenKabloAdi(next.kabloOnEk, metre);
+      }
+      return next;
+    });
+  };
+
+  const yeniOnerilenAd =
+    newPart.tur === 'kablo'
+      ? onerilenKabloAdi(
+          newPart.kabloOnEk,
+          newPart.kabloMetre.trim() ? Number(newPart.kabloMetre) : null
+        )
+      : '';
+
   const handleCreatePart = async () => {
     if (!newPart.ad.trim()) {
       onShowToast('Parça adı zorunludur.', 'error');
@@ -176,7 +334,8 @@ export const RecipeScreen: React.FC<Props> = ({
       setLines((prev) => [...prev, { key: nextKey(), part_id: created.id, miktar: '1' }]);
       setDirty(true);
       setNewPartOpen(false);
-      setNewPart({ ad: '', tur: 'diger', birim: 'adet' });
+      setNewPart({ ad: '', tur: 'diger', birim: 'adet', kabloMetre: '', kabloOnEk: '' });
+      newPartAdTouchedRef.current = false;
       onShowToast(`${created.ad} eklendi ve reçeteye dahil edildi.`, 'success');
       await onReload();
     } catch (err: any) {
@@ -244,10 +403,10 @@ export const RecipeScreen: React.FC<Props> = ({
         <div className="px-4 py-3 border-b border-[#2D9CDB]/20 flex items-center justify-between gap-2 flex-wrap">
           <span className="text-sm font-bold text-white">Reçete parçaları</span>
           <div className="flex items-center gap-2">
-            <button onClick={() => setNewPartOpen(true)} className={btnSecondary}>
+            <button onClick={openNewPart} className={btnSecondary}>
               <Plus className="w-3.5 h-3.5" /> Yeni Parça
             </button>
-            <button onClick={addLine} className={btnGhost} disabled={allParts.length === 0}>
+            <button onClick={openPartPicker} className={btnGhost} disabled={pickerParts.length === 0}>
               <Plus className="w-3.5 h-3.5" /> Satır Ekle
             </button>
           </div>
@@ -258,7 +417,7 @@ export const RecipeScreen: React.FC<Props> = ({
             title="Parça listesi boş"
             description="Reçeteye parça eklemek için önce parça oluşturun."
             action={
-              <button onClick={() => setNewPartOpen(true)} className={btnPrimary}>
+              <button onClick={openNewPart} className={btnPrimary}>
                 <Plus className="w-4 h-4" /> Parça Oluştur
               </button>
             }
@@ -269,7 +428,7 @@ export const RecipeScreen: React.FC<Props> = ({
             title="Bu modelin reçetesi boş"
             description="Satır ekleyerek parça ve miktar tanımlayın. Reçete boşken üretim yapılabilir ancak parça düşümü olmaz."
             action={
-              <button onClick={addLine} className={btnPrimary}>
+              <button onClick={openPartPicker} className={btnPrimary}>
                 <Plus className="w-4 h-4" /> İlk Satırı Ekle
               </button>
             }
@@ -279,6 +438,7 @@ export const RecipeScreen: React.FC<Props> = ({
             {lines.map((line, index) => {
               const part = partById.get(line.part_id);
               const critical = part ? part.stok <= part.kritik_esik : false;
+              const kullanim = part ? kacModeldeKullaniliyor(bom, part.id) : 0;
               return (
                 <div
                   key={line.key}
@@ -288,17 +448,16 @@ export const RecipeScreen: React.FC<Props> = ({
                     <span className="block text-[11px] font-bold text-gray-400 mb-1">
                       {index + 1}. parça
                     </span>
-                    <select
+                    <PartPicker
+                      parts={allParts}
                       value={line.part_id}
-                      onChange={(e) => updateLinePart(line.key, e.target.value)}
-                      className={inputCls}
-                    >
-                      {allParts.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.ad} ({p.tur})
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(partId) => updateLinePart(line.key, partId)}
+                    />
+                    {kullanim > 1 && part && (
+                      <div className="mt-1 text-[10px] text-amber-200/90">
+                        Ortak parça: {part.ad}, {kullanim} modelde kullanılıyor
+                      </div>
+                    )}
                   </div>
                   <div className="sm:w-28">
                     <span className="block text-[11px] font-bold text-gray-400 mb-1">Miktar</span>
@@ -359,7 +518,10 @@ export const RecipeScreen: React.FC<Props> = ({
           <Field label="Parça adı" required>
             <input
               value={newPart.ad}
-              onChange={(e) => setNewPart((p) => ({ ...p, ad: e.target.value }))}
+              onChange={(e) => {
+                newPartAdTouchedRef.current = true;
+                updateNewPart({ ad: e.target.value });
+              }}
               placeholder="Örn: 22 kW kart"
               className={inputCls}
               autoFocus
@@ -369,12 +531,15 @@ export const RecipeScreen: React.FC<Props> = ({
             <Field label="Tür" required>
               <select
                 value={newPart.tur}
-                onChange={(e) => setNewPart((p) => ({ ...p, tur: e.target.value }))}
+                onChange={(e) => {
+                  newPartAdTouchedRef.current = false;
+                  updateNewPart({ tur: e.target.value, kabloMetre: '', kabloOnEk: '' });
+                }}
                 className={inputCls}
               >
-                {PART_TYPES.map((tur) => (
+                {PART_TYPES.filter((tur) => tur !== 'aksesuar').map((tur) => (
                   <option key={tur} value={tur}>
-                    {tur}
+                    {PART_TYPE_LABELS[tur] || tur}
                   </option>
                 ))}
               </select>
@@ -382,7 +547,7 @@ export const RecipeScreen: React.FC<Props> = ({
             <Field label="Birim" required>
               <select
                 value={newPart.birim}
-                onChange={(e) => setNewPart((p) => ({ ...p, birim: e.target.value }))}
+                onChange={(e) => updateNewPart({ birim: e.target.value })}
                 className={inputCls}
               >
                 {PART_UNITS.map((birim) => (
@@ -393,8 +558,120 @@ export const RecipeScreen: React.FC<Props> = ({
               </select>
             </Field>
           </div>
+          {newPart.tur === 'kablo' && (
+            <div className="rounded-xl border border-[#2D9CDB]/30 bg-[#0e1b33] p-3 space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Ön ek (opsiyonel)">
+                  <input
+                    value={newPart.kabloOnEk}
+                    onChange={(e) => {
+                      newPartAdTouchedRef.current = false;
+                      updateNewPart({ kabloOnEk: e.target.value });
+                    }}
+                    placeholder="22 kW"
+                    className={inputCls}
+                  />
+                </Field>
+                <Field label="Uzunluk (metre)" hint="Opsiyonel, sayısal">
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    value={newPart.kabloMetre}
+                    onChange={(e) => {
+                      newPartAdTouchedRef.current = false;
+                      updateNewPart({ kabloMetre: e.target.value });
+                    }}
+                    placeholder="7"
+                    className={inputCls}
+                  />
+                </Field>
+              </div>
+              {yeniOnerilenAd && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewPart((prev) => ({ ...prev, ad: yeniOnerilenAd }));
+                    newPartAdTouchedRef.current = false;
+                  }}
+                  className={`${btnSecondary} w-full justify-center`}
+                >
+                  Önerilen adı uygula: <b className="text-white">{yeniOnerilenAd}</b>
+                </button>
+              )}
+            </div>
+          )}
           <p className="text-[11px] text-gray-500">
-            Kritik eşik ve renk bağımlılığını Parçalar sekmesinden düzenleyebilirsiniz.
+            Kritik eşik ve renk bağımlılığını Parçalar sekmesinden düzenleyebilirsiniz. Kablo uzunluğu
+            parça adına yazılır.
+          </p>
+        </div>
+      </Modal>
+
+      <Modal
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        title="Reçeteye Parça Ekle"
+        subtitle="İşaretlediğiniz parçalar seçili modelin reçetesine 1 adet olarak eklenir."
+        footer={
+          <>
+            <button onClick={() => setPickerOpen(false)} className={btnSecondary}>
+              Vazgeç
+            </button>
+            <button onClick={confirmPartPicker} className={btnPrimary}>
+              Ekle
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <Field label="Parça ara" hint="Ad veya tür ile süzmek için yazın.">
+            <input
+              value={pickerSearch}
+              onChange={(e) => setPickerSearch(e.target.value)}
+              placeholder="Parça adı veya türü..."
+              className={inputCls}
+              autoFocus
+            />
+          </Field>
+          <div className="max-h-72 overflow-y-auto rounded-xl border border-[#2D9CDB]/20 divide-y divide-gray-800/80">
+            {filteredPickerParts.length === 0 ? (
+              <div className="px-3 py-4 text-center text-xs text-gray-400">
+                {pickerParts.length === 0
+                  ? 'Eklenecek aktif parça bulunamadı.'
+                  : 'Aramaya uyan parça bulunamadı.'}
+              </div>
+            ) : (
+              filteredPickerParts.map((part) => {
+                const used = usedPartIds.has(part.id);
+                const tur = PART_TYPE_LABELS[part.tur] || part.tur;
+                return (
+                  <label
+                    key={part.id}
+                    className={`flex items-center gap-3 px-3 py-2.5 text-xs ${
+                      used ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:bg-[#16264a]'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={used || pickerChecked.has(part.id)}
+                      disabled={used}
+                      onChange={() => togglePickerPart(part.id)}
+                      className="w-4 h-4 shrink-0 accent-[#5EBE2F]"
+                    />
+                    <span className="min-w-0 flex-1 truncate text-gray-200">{part.ad}</span>
+                    <span className="shrink-0 text-[10px] text-gray-400">
+                      {tur}
+                      {used ? ' · reçetede' : ''}
+                    </span>
+                  </label>
+                );
+              })
+            )}
+          </div>
+          <p className="text-[11px] text-gray-500">
+            Reçetede bulunan parçalar işaretli ve pasif gelir; miktarı reçete satırından
+            düzenleyebilirsiniz.
           </p>
         </div>
       </Modal>

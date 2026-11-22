@@ -1,6 +1,30 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { X, Send, User, Phone, MapPin, Box, Calendar, Truck, FileText, Mail } from 'lucide-react';
 import { OrderDeliveryMethod, OrderModel } from '../types';
+
+/**
+ * Telegram bildirimi form kaydından bağımsızdır: sonucu beklenmez, başarısızlık
+ * kullanıcıya yansımaz; yalnızca konsola uyarı yazılır.
+ */
+function notifyTelegramRequest(data: {
+  ad: string;
+  telefon: string;
+  adres: string;
+  mesaj: string;
+  website: string;
+}): void {
+  void fetch('/.netlify/functions/telegram-notify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  })
+    .then((res) => {
+      if (!res.ok) console.warn('Telegram bildirimi gönderilemedi (HTTP ' + res.status + ').');
+    })
+    .catch(() => {
+      console.warn('Telegram bildirimi gönderilemedi.');
+    });
+}
 
 interface NewOrderModalProps {
   isOpen: boolean;
@@ -36,6 +60,7 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
   );
   const [deliveryMethod, setDeliveryMethod] = useState<OrderDeliveryMethod>('Kargo ile Gönderilecek');
   const [notes, setNotes] = useState('');
+  const honeypotRef = useRef<HTMLInputElement>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,7 +80,7 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
     try {
       setIsSubmitting(true);
       setError(null);
-      await onSubmit({
+      const payload = {
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
         customerAddress: customerAddress.trim(),
@@ -65,7 +90,19 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
         deliveryMethod,
         notes: notes.trim(),
         email: email.trim(),
+      };
+
+      // Kayıt işlemiyle ardışık değil: Telegram isteği hemen başlatılır,
+      // onSubmit sonucunu beklemez ve form davranışını etkilemez.
+      notifyTelegramRequest({
+        ad: payload.customerName,
+        telefon: payload.customerPhone,
+        adres: payload.customerAddress,
+        mesaj: payload.notes,
+        website: honeypotRef.current?.value || '',
       });
+
+      await onSubmit(payload);
       // Reset form
       setCustomerName('');
       setCustomerPhone('');
@@ -111,6 +148,16 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-4 bg-[#13233F]">
+          {/* Honeypot: gerçek kullanıcı görmez; bot doldurursa sunucu bildirimi yok sayar. */}
+          <input
+            ref={honeypotRef}
+            type="text"
+            name="website"
+            tabIndex={-1}
+            autoComplete="off"
+            aria-hidden="true"
+            className="hidden"
+          />
           {error && (
             <div className="p-3 bg-red-950/80 border border-red-500/50 text-red-200 text-sm rounded-xl">
               {error}

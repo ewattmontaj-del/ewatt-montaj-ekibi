@@ -7,6 +7,7 @@ import {
   ListChecks,
   PackageCheck,
   PackageSearch,
+  ReceiptText,
   RefreshCw,
   Warehouse,
 } from 'lucide-react';
@@ -29,6 +30,7 @@ import { RecipeScreen } from './RecipeScreen';
 import { BoxTypesScreen } from './BoxTypesScreen';
 import { ReadyDevicesScreen } from './ReadyDevicesScreen';
 import { DevicesScreen } from './DevicesScreen';
+import { FislerScreen } from './FislerScreen';
 import { btnPrimary, cardCls, Spinner } from './ui';
 
 interface Props {
@@ -44,6 +46,7 @@ const TABS: { id: StokTab; label: string; icon: React.ReactNode }[] = [
   { id: 'koli', label: 'Koli Tipleri', icon: <Box className="w-4 h-4" /> },
   { id: 'hazir', label: 'Hazır Cihaz Stoğu', icon: <Warehouse className="w-4 h-4" /> },
   { id: 'cihazlar', label: 'Cihazlar', icon: <PackageCheck className="w-4 h-4" /> },
+  { id: 'fisler', label: 'Fişler', icon: <ReceiptText className="w-4 h-4" /> },
 ];
 
 export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
@@ -74,7 +77,7 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
           fetchBoxTypes(),
           fetchDevices(),
           fetchMovements(),
-          fetchTransactions(),
+          fetchTransactions(500),
         ]);
       setParts(partsData);
       setModels(modelsData);
@@ -237,6 +240,7 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
             <BoxTypesScreen
               boxTypes={boxTypes}
               parts={parts}
+              bom={bom}
               onReload={reload}
               onShowToast={onShowToast}
             />
@@ -259,6 +263,14 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
               devices={devices}
               movements={movements}
               transactions={transactions}
+              onShowToast={onShowToast}
+            />
+          )}
+          {tab === 'fisler' && (
+            <FislerScreen
+              transactions={transactions}
+              devices={devices}
+              movements={movements}
               onShowToast={onShowToast}
             />
           )}

@@ -10,6 +10,7 @@ import {
   BottleneckPart,
   BulkDeviceExitResult,
   BulkProductionResult,
+  isAksesuar,
   ModelBottleneck,
   PartSaleResult,
   ProductionResult,
@@ -21,6 +22,8 @@ import {
   StokModel,
   StokPart,
   StockCorrectionResult,
+  SerialAssignExitPayload,
+  SerialGeneratePayload,
 } from './types';
 
 export interface BomRow extends StokBomItem {
@@ -93,6 +96,10 @@ export interface BulkDeviceExitPayload {
   adet: number;
   musteriAdi: string;
   notMetni?: string;
+  /** Çıkışı teslim alan/eden kişi; fişte gösterilir. */
+  teslimEden?: string;
+  /** Çıkışı düzenleyen (oturum kullanıcısı); fişte gösterilir. */
+  olusturan?: string;
 }
 
 export interface StockCorrectionPayload {
@@ -179,6 +186,71 @@ export async function updatePart(id: string, input: PartInput): Promise<StokPart
 export async function setPartActive(id: string, aktif: boolean): Promise<void> {
   const { error } = await supabase.from('stok_parts').update({ aktif }).eq('id', id);
   if (error) fail(error, 'Parça durumu güncellenemedi.');
+}
+
+/** Bir parçanın dört farklı kayıt grubunda kaç kez kullanıldığının kırılımı. */
+export interface PartUsage {
+  /** stok_bom — reçeteler */
+  bom: number;
+  /** stok_koli_tipleri — koli tipi bağlantısı */
+  koliTipleri: number;
+  /** stok_islem_kalemleri — geçmiş işlem kalemleri */
+  islemKalemleri: number;
+  /** stok_hareketler — stok giriş/çıkış hareketleri */
+  hareketler: number;
+  toplam: number;
+}
+
+/**
+ * Parçanın silinmesine engel teşkil eden tüm kullanımları sayar.
+ * Veritabanında şema değişikliği yapılmaz; yalnızca salt okunur count sorguları.
+ */
+export async function partUsage(partId: string): Promise<PartUsage> {
+  const [bom, koli, kalem, hareket] = await Promise.all([
+    supabase.from('stok_bom').select('id', { count: 'exact', head: true }).eq('part_id', partId),
+    supabase.from('stok_koli_tipleri').select('id', { count: 'exact', head: true }).eq('part_id', partId),
+    supabase.from('stok_islem_kalemleri').select('id', { count: 'exact', head: true }).eq('part_id', partId),
+    supabase.from('stok_hareketler').select('id', { count: 'exact', head: true }).eq('part_id', partId),
+  ]);
+
+  const hata = bom.error || koli.error || kalem.error || hareket.error;
+  if (hata) fail(hata, 'Parçanın kullanımı kontrol edilemedi.');
+
+  const kullanim: PartUsage = {
+    bom: bom.count ?? 0,
+    koliTipleri: koli.count ?? 0,
+    islemKalemleri: kalem.count ?? 0,
+    hareketler: hareket.count ?? 0,
+    toplam: 0,
+  };
+  kullanim.toplam =
+    kullanim.bom + kullanim.koliTipleri + kullanim.islemKalemleri + kullanim.hareketler;
+  return kullanim;
+}
+
+/**
+ * Kullanılmayan parçayı doğrudan stok_parts tablosundan siler.
+ * FK / RLS hataları burada yakalanıp anlamlı mesaja çevrilir.
+ */
+export async function deletePart(id: string): Promise<void> {
+  const { data, error } = await supabase
+    .from('stok_parts')
+    .delete()
+    .eq('id', id)
+    .select('id');
+
+  if (error) {
+    // 23503 = foreign key violation (beklenmedik bir kullanım kaldıysa).
+    if (error.code === '23503') {
+      throw new Error(
+        'Bu parça başka kayıtlarda kullanılıyor. Silinemez, pasife alınabilir.'
+      );
+    }
+    fail(error, 'Parça silinemedi.');
+  }
+  if (!data || data.length === 0) {
+    throw new Error('Parça silinemedi; kayıt bulunamadı veya silme yetkisi yok.');
+  }
 }
 
 /** Stok girişi / sayım düzeltmesi. Negatif miktar düşüş anlamına gelir. */
@@ -481,6 +553,8 @@ export async function readyDeviceBulkOutput(
     p_adet: adet,
     p_musteri_adi: payload.musteriAdi.trim(),
     p_not: payload.notMetni?.trim() || null,
+    p_teslim_eden: payload.teslimEden?.trim() || null,
+    p_olusturan: payload.olusturan?.trim() || null,
   });
 
   if (error) {
@@ -503,6 +577,101 @@ export async function readyDeviceBulkOutput(
     kalem_sayisi: result.kalem_sayisi ?? 0,
     fatura_no: result.fatura_no ?? null,
   };
+}
+
+/**
+ * Seri takipsiz hazır cihazlara çıkışta seri ata ve tek transaction'da çıkış yap.
+ * RPC; stok_next_serial ile yeni seriler üretir, stok_cihazlar kayıtlarını oluşturur
+ * ve mevcut stok_hazir_cihaz_toplu_cikis fonksiyonunu çağırır.
+ */
+export async function serialAssignAndExit(
+  payload: SerialAssignExitPayload
+): Promise<BulkDeviceExitResult> {
+  const adet = Math.max(1, Math.floor(payload.adet || 1));
+  const yeniSeriAdedi = Math.max(0, Math.floor(payload.yeniSeriAdedi || 0));
+  const mevcutSeriNolar = (payload.mevcutSeriNolar || [])
+    .map((seri) => seri.trim())
+    .filter(Boolean);
+
+  const { data, error } = await supabase.rpc('stok_seri_ata_ve_cikis', {
+    p_model_id: payload.modelId,
+    p_mevcut_seri_nolar: mevcutSeriNolar,
+    p_yeni_seri_adedi: yeniSeriAdedi,
+    p_adet: adet,
+    p_musteri_adi: payload.musteriAdi.trim(),
+    p_not: payload.notMetni?.trim() || null,
+    p_teslim_eden: payload.teslimEden?.trim() || null,
+    p_olusturan: payload.olusturan?.trim() || null,
+  });
+
+  if (error) {
+    if (/could not find the function|function .* does not exist/i.test(error.message || '')) {
+      throw new Error(
+        'Seri atama fonksiyonu bulunamadı. Supabase SQL Editor üzerinde supabase/stok_schema_v11_seri_ata.sql dosyasını çalıştırın.'
+      );
+    }
+    fail(error, 'Seri atama ve çıkış kaydedilemedi.');
+  }
+
+  const result = (data || {}) as Partial<BulkDeviceExitResult>;
+  return {
+    islem_id: result.islem_id || '',
+    adet: result.adet ?? adet,
+    seri_nolar: Array.isArray(result.seri_nolar) ? result.seri_nolar : [],
+    seri_no: result.seri_no ?? null,
+    cihaz_id: result.cihaz_id ?? null,
+    model_id: result.model_id ?? payload.modelId,
+    kalem_sayisi: result.kalem_sayisi ?? 0,
+    fatura_no: result.fatura_no ?? null,
+    yeni_seri_nolar: Array.isArray(result.yeni_seri_nolar) ? result.yeni_seri_nolar : [],
+  };
+}
+
+/**
+ * Çıkış öncesi hazır stok için yeni seri kayıtları üretir.
+ * Mevcut stok_next_serial fonksiyonundan numara alır; stok_cihazlar'a
+ * 'hazir_stok' kaydı olarak yazar. SQL dosyası / tablo değişikliği yoktur.
+ */
+export async function generateReadyDeviceSerials(
+  payload: SerialGeneratePayload
+): Promise<StokCihaz[]> {
+  const adet = Math.max(1, Math.floor(payload.adet || 1));
+  const seriNolar: string[] = [];
+
+  for (let i = 0; i < adet; i++) {
+    const { data, error } = await supabase.rpc('stok_next_serial', {
+      p_model_kodu: payload.modelKodu,
+    });
+    if (error) {
+      if (/could not find the function|function .* does not exist/i.test(error.message || '')) {
+        throw new Error(
+          'Seri numarası üretecek fonksiyon bulunamadı. supabase/stok_schema.sql dosyasını kontrol edin.'
+        );
+      }
+      fail(error, 'Seri numarası üretilemedi.');
+    }
+    if (typeof data !== 'string' || !data.trim()) {
+      throw new Error('Seri numarası üretilemedi (boş sonuç).');
+    }
+    seriNolar.push(data.trim());
+  }
+
+  const rows = seriNolar.map((seri_no) => ({
+    seri_no,
+    model_id: payload.modelId,
+    renk: null,
+    durum: 'hazir_stok',
+    musteri_adi: null,
+    olusturan: null,
+  }));
+
+  const { data: created, error: insertError } = await supabase
+    .from('stok_cihazlar')
+    .insert(rows)
+    .select('id,seri_no,model_id,renk,durum,musteri_adi,fatura_no,uretim_tarihi,olusturan');
+  if (insertError) fail(insertError, 'Yeni seri kayıtları hazır stoğa yazılamadı.');
+
+  return (created || []) as StokCihaz[];
 }
 
 /**
@@ -613,6 +782,79 @@ export async function findDeviceBySerial(seriNo: string): Promise<StokCihaz | nu
   return (data as StokCihaz) || null;
 }
 
+/** Teknik servis formunu seri numarasına göre doldurmak için kullanılan bilgiler. */
+export interface SerialLookupResult {
+  seriNo: string;
+  /** stok_cihazlar kaydı bulundu mu? */
+  found: boolean;
+  /** stok_cihazlar.durum (ör. hazir_stok / musteride). */
+  durum: string | null;
+  /** stok_cihazlar'dan veya ilgili fişten gelen müşteri adı. */
+  musteriAdi: string | null;
+  /** stok_models üzerinden oluşturulan model etiketi. */
+  modelAdi: string | null;
+  /** stok_islemler.fatura_no */
+  fisNo: string | null;
+  /** stok_islemler.fatura_tarihi veya kayıt tarihi */
+  cikisTarihi: string | null;
+}
+
+/**
+ * Seri no -> cihaz + fiş + model bilgisi.
+ * Yeni tablo/kolon kullanılmaz; mevcut stok_cihazlar, stok_islemler ve
+ * stok_models kayıtları salt okunur olarak sorgulanır.
+ */
+export async function lookupServiceDeviceBySerial(seriNoInput: string): Promise<SerialLookupResult> {
+  const seriNo = seriNoInput.trim();
+  const bos: SerialLookupResult = {
+    seriNo,
+    found: false,
+    durum: null,
+    musteriAdi: null,
+    modelAdi: null,
+    fisNo: null,
+    cikisTarihi: null,
+  };
+  if (!seriNo) return bos;
+
+  // maybeSingle() kayıt yoksa PGRST116 döner; bu bir hata değil, "seri bulunamadı" demektir.
+  const { data: cihazData, error: cihazError } = await supabase
+    .from('stok_cihazlar')
+    .select('*, stok_models(kisa_ad, tam_ad)')
+    .eq('seri_no', seriNo)
+    .maybeSingle();
+  if (cihazError && cihazError.code !== 'PGRST116') fail(cihazError, 'Seri no sorgulanamadı.');
+  const cihaz = (cihazData as StokCihaz) || null;
+  if (!cihaz) return bos;
+
+  let fis: any = null;
+  const { data: islemler, error } = await supabase
+    .from('stok_islemler')
+    .select('fatura_no, fatura_tarihi, musteri_adi, created_at, hedef, stok_models(kisa_ad, tam_ad)')
+    .contains('seri_nolar', [seriNo])
+    .order('created_at', { ascending: false })
+    .limit(1);
+  // Fiş sorgusu hata verirse form yine de cihaz/model bilgisiyle doldurulabilsin.
+  if (!error && islemler && islemler.length > 0) fis = islemler[0];
+
+  const model = cihaz.stok_models || fis?.stok_models || null;
+  const modelAdi = model
+    ? model.tam_ad
+      ? `${model.kisa_ad} — ${model.tam_ad}`
+      : model.kisa_ad
+    : null;
+
+  return {
+    seriNo,
+    found: true,
+    durum: cihaz.durum || null,
+    musteriAdi: fis?.musteri_adi || cihaz.musteri_adi || null,
+    modelAdi,
+    fisNo: fis?.fatura_no || cihaz.fatura_no || null,
+    cikisTarihi: fis?.fatura_tarihi || fis?.created_at || null,
+  };
+}
+
 export async function fetchMovements(limit = 200): Promise<StokHareket[]> {
   const { data, error } = await supabase
     .from('stok_hareketler')
@@ -647,7 +889,8 @@ export function computeBottlenecks(
     for (const row of bom) {
       if (row.model_id !== model.id) continue;
       const part = row.stok_parts || partById.get(row.part_id);
-      if (!part) continue;
+      // Aksesuarlar cihaz üretimine ait darboğazlara girmez.
+      if (!part || isAksesuar(part)) continue;
       const missing = Math.max(0, row.miktar - part.stok);
       if (missing > 0) {
         shortages.push({

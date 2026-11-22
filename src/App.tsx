@@ -20,7 +20,9 @@ import {
 } from './supabaseClient';
 import { getCurrentUser, setCurrentUser } from './authService';
 import { restoreSession, signOutSupabase, saveOwnProfileFields } from './authSupabase';
-import { initPushForUser, logoutPush, setupAutoPermissionPrompt } from './notifications';
+import { initPushForUser, logoutPush } from './notifications';
+import { notifyApp } from './lib/appNotifications';
+import { enablePushForUser, disablePushForUser } from './lib/pushNotifications';
 import { Header } from './components/Header';
 import { TeknikServis } from './components/TeknikServis';
 import { Customers } from './components/Customers';
@@ -36,10 +38,20 @@ import { ProfileModal } from './components/ProfileModal';
 import { ApprovalManagement } from './components/ApprovalManagement';
 import { Toast, ToastMessage } from './components/Toast';
 import { BrandLogo } from './components/BrandLogo';
-import { DevicePriceTable } from './components/DevicePriceTable';
 import { AuditLog } from './components/AuditLog';
 import { StokModule } from './stok/StokModule';
 import { WifiOff, RefreshCw } from 'lucide-react';
+
+/** TEKNİK SERVİS içindeki bölümler. */
+type ServisSection = 'servis' | 'cihaz_takip' | 'musteriler';
+
+/** Eski üst sekmeleri (URL / toast / Panel butonu) ilgili bölüme yönlendirir. */
+const LEGACY_SERVIS_SECTIONS: Record<string, ServisSection> = {
+  musteriler: 'musteriler',
+  cihaz_takip: 'cihaz_takip',
+  cihaz_takibi: 'cihaz_takip',
+  teknik_servis: 'servis',
+};
 
 export default function App() {
   // Authentication & Persistent User Session
@@ -56,7 +68,24 @@ export default function App() {
   const [devicesLastChecked, setDevicesLastChecked] = useState<string>(() => new Date().toLocaleTimeString('tr-TR'));
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('panel');
-  useEffect(() => { const t = new URLSearchParams(location.search).get("tab"); if (t) { setActiveTab(t as ActiveTab); history.replaceState({}, "", "/"); } }, []);
+  useEffect(() => {
+    const t = new URLSearchParams(location.search).get("tab");
+    if (!t) return;
+    // Kaldırılan CİHAZ FİYAT TABLOSU bağlantıları ana sayfaya yönlendirilir.
+    const removedPriceTabs = ['fiyat', 'fiyat_tablosu', 'fiyat-tablosu', 'fiyattablosu', 'price_table'];
+    setActiveTab(removedPriceTabs.includes(t.toLowerCase()) ? 'panel' : (t as ActiveTab));
+    history.replaceState({}, "", "/");
+  }, []);
+
+  // TEKNİK SERVİS tek üst sekme; bölüm seçimi kendi state'inde tutulur.
+  const [servisSection, setServisSection] = useState<ServisSection>('servis');
+
+  useEffect(() => {
+    const section = LEGACY_SERVIS_SECTIONS[activeTab as string];
+    if (!section) return;
+    setServisSection(section);
+    setActiveTab('panel');
+  }, [activeTab]);
 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
@@ -140,10 +169,15 @@ export default function App() {
     }
   }, [user?.id, user?.role, user?.fullName, user?.isFounder]);
 
-  // Uygulama açılınca OTOMATİK bildirim izni iste.
+  // Bildirim izni ve Web Push aboneliği girişten sonra istenir.
+  // İzin verilmezse yalnızca uygulama içi bildirimler kullanılır.
   useEffect(() => {
-    setupAutoPermissionPrompt();
-  }, []);
+    if (user) {
+      void enablePushForUser(user.id, user.email);
+    } else {
+      void disablePushForUser();
+    }
+  }, [user?.id]);
 
   // Fiş Modal State
   const [receiptDevice, setReceiptDevice] = useState<DeviceRecord | null>(null);
@@ -299,6 +333,9 @@ export default function App() {
         'postgres_changes',
         { event: '*', schema: 'public', table: 'devices' },
         () => {
+          // Bildirim burada gönderilmez: payload'da işlemi yapan kullanıcı yok ve
+          // aynı değişiklik tüm açık istemcilere düşer. notifyApp/sendPush yalnızca
+          // işlemi başlatan akışta (handleUpdateStatus / sevkiyat) çağrılır.
           reloadDevices(true);
         }
       )
@@ -354,6 +391,12 @@ export default function App() {
           created_by: savedRecord.created_by || user?.fullName || 'Bilinmiyor',
         });
         showToast(`Yeni cihaz & müşteri Supabase'e kaydedildi: ${savedRecord.fullName}`, 'success');
+        notifyApp({
+          type: 'record',
+          title: 'Yeni kayıt',
+          body: `${savedRecord.fullName} • ${savedRecord.device}`,
+          actor: user?.fullName || user?.email,
+        });
       }
       reloadDevices(true);
     } catch (err: any) {
@@ -419,6 +462,16 @@ export default function App() {
     try {
       await updateDeviceStatusSupabase(deviceId, newStatus, deliveredDate);
       showToast(`Durum "${newStatus}" olarak Supabase'e yazıldı.`, 'success');
+      // Yalnızca eski durum yeni durumdan farklıysa bildirim gönder; payload'da
+      // kullanıcı bilgisi olmadığı için bu çağrı işlemi başlatan istemcidedir.
+      if (targetDevice && targetDevice.status !== newStatus) {
+        notifyApp({
+          type: 'status',
+          title: 'Cihaz durumu',
+          body: `${targetDevice.fullName} • ${newStatus}`,
+          actor: user?.fullName || user?.email,
+        });
+      }
       reloadDevices(true);
     } catch (err: any) {
       console.error('Supabase update status error:', err);
@@ -433,6 +486,16 @@ export default function App() {
       device ? `${device.fullName} kargoya verildi.` : 'Cihaz kargoya verildi.',
       'success'
     );
+    // markShipped cihazı "Kargoda" durumuna geçirir (src/lib/shippingApi.ts:166).
+    // Bildirim yalnızca işlemi başlatan bu istemcide üretilir.
+    if (device) {
+      notifyApp({
+        type: 'status',
+        title: 'Cihaz durumu',
+        body: `${device.fullName} • Kargoda`,
+        actor: user?.fullName || user?.email,
+      });
+    }
     reloadDevices(true);
   };
 
@@ -597,7 +660,7 @@ export default function App() {
     }
   };
 
-  // 5. ONAYLANMIŞ ANA UYGULAMA (PANEL, MÜŞTERİLER, CİHAZ TAKİBİ, SİPARİŞLER, ONAYLAR)
+  // 5. ONAYLANMIŞ ANA UYGULAMA (TEKNİK SERVİS + SİPARİŞLER, STOK, ONAYLAR vb.)
   return (
     <div 
       data-theme={userTheme}
@@ -623,53 +686,76 @@ export default function App() {
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl mx-auto w-full px-3 sm:px-6 lg:px-8 pt-4 sm:pt-8 min-w-0">
-        {activeTab === 'panel' && <TeknikServis />}
+        {activeTab === 'panel' && (
+          <div className="space-y-4">
+            {/* TEKNİK SERVİS bölüm sekmeleri: Servis / Cihaz Takibi / Müşteriler */}
+            <nav className="neon-glow-card rounded-2xl px-2 sm:px-4 py-1.5 flex items-center gap-1.5 sm:gap-3 overflow-x-auto no-scrollbar">
+              {(
+                [
+                  { id: 'servis', label: 'Servis' },
+                  { id: 'cihaz_takip', label: 'Cihaz Takibi' },
+                  { id: 'musteriler', label: 'Müşteriler' },
+                ] as const
+              ).map((section) => {
+                const isActive = servisSection === section.id;
+                return (
+                  <button
+                    key={section.id}
+                    onClick={() => setServisSection(section.id)}
+                    className={`flex items-center gap-2 px-3 sm:px-4 py-2 text-xs sm:text-sm font-bold rounded-xl transition-all whitespace-nowrap cursor-pointer shrink-0 ${
+                      isActive
+                        ? 'bg-[#2ED9A0] text-slate-950 font-black shadow-md'
+                        : 'text-gray-300 hover:text-white hover:bg-[#0e1b33]'
+                    }`}
+                  >
+                    {section.label}
+                  </button>
+                );
+              })}
+            </nav>
 
-        {activeTab === 'musteriler' && (
-          <Customers
-            devices={devices}
-            onOpenNewRecordModal={() => {
-              setDeviceToEdit(null);
-              setIsRecordModalOpen(true);
-            }}
-            onEditDevice={(d) => {
-              setDeviceToEdit(d);
-              setIsRecordModalOpen(true);
-            }}
-            onDeleteDevice={handleDeleteRecord}
-            onOpenCustomerPreview={handleOpenCustomerPreview}
-            onOpenReceipt={handleOpenReceipt}
-            onOpenCargoModal={setShippingDevice}
-            onShowToast={showToast}
-            isLoading={isDevicesLoading}
-            error={devicesError}
-            lastChecked={devicesLastChecked}
-            onRefresh={() => reloadDevices(false)}
-          />
-        )}
+            {servisSection === 'servis' && <TeknikServis />}
 
-        {activeTab === 'cihaz_takip' && (
-          <DeviceTracking
-            devices={devices}
-            onUpdateStatus={handleUpdateStatus}
-            onOpenCustomerPreview={handleOpenCustomerPreview}
-            onOpenReceipt={handleOpenReceipt}
-            onOpenCargoModal={setShippingDevice}
-            onShowToast={showToast}
-            isLoading={isDevicesLoading}
-            error={devicesError}
-            lastChecked={devicesLastChecked}
-            onRefresh={() => reloadDevices(false)}
-            focusDeviceId={focusDeviceId}
-            onFocusHandled={handleDeviceFocusHandled}
-          />
-        )}
+            {servisSection === 'musteriler' && (
+              <Customers
+                devices={devices}
+                onOpenNewRecordModal={() => {
+                  setDeviceToEdit(null);
+                  setIsRecordModalOpen(true);
+                }}
+                onEditDevice={(d) => {
+                  setDeviceToEdit(d);
+                  setIsRecordModalOpen(true);
+                }}
+                onDeleteDevice={handleDeleteRecord}
+                onOpenCustomerPreview={handleOpenCustomerPreview}
+                onOpenReceipt={handleOpenReceipt}
+                onOpenCargoModal={setShippingDevice}
+                onShowToast={showToast}
+                isLoading={isDevicesLoading}
+                error={devicesError}
+                lastChecked={devicesLastChecked}
+                onRefresh={() => reloadDevices(false)}
+              />
+            )}
 
-        {activeTab === 'fiyat_tablosu' && (
-          <DevicePriceTable
-            currentUser={user}
-            onShowToast={showToast}
-          />
+            {servisSection === 'cihaz_takip' && (
+              <DeviceTracking
+                devices={devices}
+                onUpdateStatus={handleUpdateStatus}
+                onOpenCustomerPreview={handleOpenCustomerPreview}
+                onOpenReceipt={handleOpenReceipt}
+                onOpenCargoModal={setShippingDevice}
+                onShowToast={showToast}
+                isLoading={isDevicesLoading}
+                error={devicesError}
+                lastChecked={devicesLastChecked}
+                onRefresh={() => reloadDevices(false)}
+                focusDeviceId={focusDeviceId}
+                onFocusHandled={handleDeviceFocusHandled}
+              />
+            )}
+          </div>
         )}
 
         {activeTab === 'stok' && (

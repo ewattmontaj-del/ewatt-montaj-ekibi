@@ -66,11 +66,14 @@ function escapeXml(value: string): string {
 /** Yazdırma / harici kullanım için barkodu SVG metni olarak döndürür. */
 export function barcode128Svg(
   value: string,
-  options?: { height?: number; showText?: boolean }
+  options?: { height?: number; showText?: boolean; preserveAspectRatio?: string }
 ): string {
   const { bars, totalModules } = encodeCode128B(value);
   const height = options?.height ?? 80;
   const textHeight = options?.showText === false ? 0 : 16;
+  const aspectRatio = options?.preserveAspectRatio
+    ? ` preserveAspectRatio="${escapeXml(options.preserveAspectRatio)}"`
+    : '';
   const rects = bars
     .map((bar) => `<rect x="${bar.x}" y="0" width="${bar.w}" height="${height}" fill="#000000"/>`)
     .join('');
@@ -83,7 +86,7 @@ export function barcode128Svg(
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalModules} ${
     height + textHeight
-  }" width="${totalModules * 2}" height="${(height + textHeight) * 2}" shape-rendering="crispEdges"><rect width="${totalModules}" height="${
+  }" width="${totalModules * 2}" height="${(height + textHeight) * 2}"${aspectRatio} shape-rendering="crispEdges"><rect width="${totalModules}" height="${
     height + textHeight
   }" fill="#ffffff"/>${rects}${text}</svg>`;
 }
@@ -185,7 +188,7 @@ export function printDeviceLabel(device: PrintableDevice): boolean {
 
 /**
  * Birden fazla cihaz etiketini tek yazdırma sayfasında açar.
- * Toplu üretim sonrası kullanılır; her etiket ayrı sayfaya basılır.
+ * Müşteriye cihaz çıkışında "Etiket bas" seçildiğinde kullanılır; her etiket ayrı sayfaya basılır.
  */
 export function printDeviceLabels(devices: PrintableDevice[]): boolean {
   const list = devices.filter((device) => device.seri_no);
@@ -250,6 +253,166 @@ export function printDeviceLabels(devices: PrintableDevice[]): boolean {
 </head>
 <body>
   ${labels}
+  <script>window.onload = function () { window.print(); };</script>
+</body>
+</html>`);
+  win.document.close();
+  win.focus();
+  return true;
+}
+
+/**
+ * Müşteriye çıkışta cihaz üzerine yapıştırılacak 50x20 mm küçük etiketleri açar.
+ * Her seri kendi 50x20 sayfasında basılır: solda logo + EWATT MONTAJ EKİBİ,
+ * ortada ayırıcı çizgi, sağda seri numarası ve Code 128 barkod.
+ */
+export function printSmallDeviceLabels(seriler: string[]): boolean {
+  const list = seriler.map((seri) => String(seri || '').trim()).filter(Boolean);
+  if (list.length === 0) return false;
+
+  const win = window.open('', '_blank', 'width=420,height=240');
+  if (!win) return false;
+
+  // Yazdırma penceresi boş bir sayfa olduğu için logo mutlak URL ile gömülür.
+  const logoUrl = escapeHtml(new URL('/logo.png', window.location.href).href);
+
+  const labels = list
+    .map((seri) => {
+      const barcode = barcode128Svg(seri, {
+        height: 28,
+        showText: false,
+        preserveAspectRatio: 'none',
+      });
+      return `<div class="label">
+    <div class="left">
+      <img class="logo" src="${logoUrl}" alt="EWatt" />
+      <span class="brand">EWATT MONTAJ EKİBİ</span>
+    </div>
+    <div class="divider"></div>
+    <div class="right">
+      <div class="serial">${escapeHtml(seri)}</div>
+      <div class="barcode">${barcode}</div>
+    </div>
+  </div>`;
+    })
+    .join('');
+
+  win.document.write(`<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <title>EWatt · Küçük Cihaz Etiketleri (${list.length})</title>
+  <style>
+    @page { size: 50mm 20mm; margin: 0; }
+    html, body {
+      width: 50mm;
+      height: 20mm;
+      margin: 0;
+      padding: 0;
+      background: #fff;
+    }
+    .label {
+      width: 50mm;
+      height: 20mm;
+      box-sizing: border-box;
+      padding: 1mm;
+      display: flex;
+      align-items: stretch;
+      background: #fff;
+      border: 0;
+      border-radius: 0;
+      overflow: hidden;
+      page-break-after: always;
+      break-after: page;
+    }
+    .label:last-of-type { page-break-after: auto; break-after: auto; }
+    .left {
+      width: 30%;
+      flex: 0 0 30%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5mm;
+      overflow: hidden;
+    }
+    .logo {
+      display: block;
+      width: 12mm;
+      height: 11mm;
+      max-width: 12mm;
+      max-height: 11mm;
+      object-fit: contain;
+      margin: 0 auto;
+    }
+    .brand {
+      display: block;
+      width: 95%;
+      max-width: 95%;
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 4pt;
+      font-weight: 700;
+      letter-spacing: 0;
+      color: #333;
+      line-height: 1.1;
+      text-align: center;
+      margin: 0 auto;
+      white-space: nowrap;
+      transform: scaleX(0.88);
+      transform-origin: center center;
+    }
+    .divider {
+      width: 0.3mm;
+      flex: 0 0 0.3mm;
+      margin: 0 0.5mm;
+      background: #333;
+    }
+    .right {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: stretch;
+    }
+    .serial {
+      font-family: 'Courier New', monospace;
+      font-size: 7pt;
+      font-weight: 700;
+      color: #111;
+      line-height: 1.1;
+      white-space: nowrap;
+      max-width: 100%;
+      overflow: hidden;
+      margin-bottom: 0.6mm;
+    }
+    .barcode {
+      width: 90%;
+      max-width: 90%;
+      height: 8mm;
+    }
+    .barcode svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body>
+  ${labels}
+  <script>
+    // Uzun seri numaralarında son hane kesilmesin: font, sığana kadar küçülür.
+    (function () {
+      document.querySelectorAll('.serial').forEach(function (el) {
+        var size = 7;
+        el.style.fontSize = size + 'pt';
+        while (el.scrollWidth > el.clientWidth && size > 2) {
+          size -= 0.25;
+          el.style.fontSize = size + 'pt';
+        }
+      });
+    })();
+  </script>
   <script>window.onload = function () { window.print(); };</script>
 </body>
 </html>`);

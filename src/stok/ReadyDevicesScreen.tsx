@@ -14,8 +14,10 @@ import {
   X,
 } from 'lucide-react';
 import { AppUser } from '../types';
+import { notifyApp } from '../lib/appNotifications';
 import {
   BulkDeviceExitResult,
+  BulkProductionResult,
   PartSaleResult,
   StokCihaz,
   StokHareket,
@@ -27,10 +29,13 @@ import {
   BomRow,
   correctReadyDevice,
   findDeviceBySerial,
+  generateReadyDeviceSerials,
   readyDeviceBulkOutput,
   sellParts,
+  serialAssignAndExit,
 } from './stokApi';
 import { FisData, printFis } from './fisYazdir';
+import { printDeviceLabels, printSmallDeviceLabels } from './Barcode128';
 import { ProductionEntryPanel } from './ProductionScreen';
 import {
   Badge,
@@ -89,16 +94,26 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
 }) => {
   const [exitOpen, setExitOpen] = useState(false);
   const [productionOpen, setProductionOpen] = useState(false);
+  const [productionResult, setProductionResult] = useState<BulkProductionResult | null>(null);
 
   const [seriTakip, setSeriTakip] = useState(true);
+  /** Cihaz çıkışında büyük ve küçük etiket basımı varsayılan olarak kapalıdır. */
+  const [printLabels, setPrintLabels] = useState(false);
+  const [printSmallLabels, setPrintSmallLabels] = useState(false);
   const [presetModelId, setPresetModelId] = useState<string | null>(null);
   const [modelId, setModelId] = useState('');
   const [adet, setAdet] = useState('1');
   const [selectedSerials, setSelectedSerials] = useState<StokCihaz[]>([]);
   const [extraDevices, setExtraDevices] = useState<StokCihaz[]>([]);
+  /** Çıkış öncesi üretilen seriler; listelerde "Yeni" rozetiyle gösterilir. */
+  const [generatedSerials, setGeneratedSerials] = useState<string[]>([]);
+  const [generatingSerials, setGeneratingSerials] = useState(false);
   const [seriInput, setSeriInput] = useState('');
   const [musteriAdi, setMusteriAdi] = useState('');
   const [notMetni, setNotMetni] = useState('');
+  /** Cihaz çıkışında teslim eden; parça satışındaki gibi oturum kullanıcısıyla başlar. */
+  const defaultTeslimEden = () => currentUser.fullName || currentUser.email || '';
+  const [teslimEden, setTeslimEden] = useState(defaultTeslimEden);
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<BulkDeviceExitResult | null>(null);
   const [lastFis, setLastFis] = useState<FisData | null>(null);
@@ -207,13 +222,35 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
 
   const serialCountMismatch = seriTakip && selectedSerials.length !== deviceCount;
 
+  // Seri atanmamış hazır cihaz farkı: sayaç (hazir_stok) - hazır seri kaydı sayısı.
+  // Model kartından açılışta preset, aksi halde ilk seçilen seri modeli belirler.
+  const targetModelId = seriTakip ? selectedModelIds[0] || presetModelId || modelId : '';
+  const targetModel = modelById.get(targetModelId) || null;
+  const unassignedCount = targetModel
+    ? Math.max(0, targetModel.hazir_stok - (serialCountByModel.get(targetModel.id) || 0))
+    : 0;
+  /** Seçilen modelde seri atanmamış cihaz varsa seri üretme seçeneği görünür. */
+  const canGenerateSerials =
+    seriTakip &&
+    !!targetModel &&
+    unassignedCount > 0 &&
+    !mixedModels &&
+    selectedSerials.every(
+      (device) => device.durum === 'hazir_stok' && device.model_id === targetModel.id
+    );
+  const isNewSerial = (seriNo: string) => generatedSerials.includes(seriNo);
+
   const resetForm = () => {
     setAdet('1');
     setMusteriAdi('');
     setNotMetni('');
+    setTeslimEden(defaultTeslimEden());
     setSeriInput('');
     setSelectedSerials([]);
     setExtraDevices([]);
+    setGeneratedSerials([]);
+    setPrintLabels(false);
+    setPrintSmallLabels(false);
   };
 
   const resetCorrectionForm = () => {
@@ -292,6 +329,12 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
         aciklama: corrAciklama,
       });
 
+      notifyApp({
+        type: 'correction',
+        title: 'Hazır cihaz düzeltmesi',
+        body: `${saved.adet} adet • ${saved.sebep}`,
+        actor: currentUser.fullName || currentUser.email,
+      });
       onShowToast(`${saved.adet} adet hazır cihaz düzeltildi (${saved.sebep}).`, 'success');
 
       setCorrectionOpen(false);
@@ -418,6 +461,13 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
         kalemler: rows.map((row) => ({ part_id: row.partId, miktar: Number(row.miktar) })),
       });
 
+      notifyApp({
+        type: 'stock',
+        title: 'Parça satışı',
+        body: `${saleMusteri.trim()} • ${saved.toplam_adet} adet`,
+        actor: currentUser.fullName || currentUser.email,
+      });
+
       setSaleResult(saved);
       setSaleFis({
         fisNo: saved.fatura_no || '',
@@ -450,13 +500,35 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
     const hasSerial = readyDevices.some(
       (device) => !presetModelId || device.model_id === presetModelId
     );
+    // Seri kaydı olmayan ama sayaçta hazır adet olan modelde de seri üretme
+    // seçeneğinin görünmesi için seri takibini açık bırakıyoruz.
+    const presetFark = presetModelId
+      ? Math.max(
+          0,
+          (modelById.get(presetModelId)?.hazir_stok || 0) -
+            (serialCountByModel.get(presetModelId) || 0)
+        )
+      : 0;
+    // Genel "Cihaz Çıkışı" butonunda önceden seçili model yoksa seri üretilebilecek
+    // ilk modeli varsayılan yap; böylece buton kaybolmaz.
+    const firstFarkModel = !presetModelId
+      ? models.find(
+          (model) =>
+            Math.max(
+              0,
+              model.hazir_stok - (serialCountByModel.get(model.id) || 0)
+            ) > 0
+        )
+      : null;
+    const firstSerialModel = !presetModelId ? readyDevices[0]?.model_id : null;
+
     setExitOpen(true);
     setResult(null);
     setLastFis(null);
     setResultModel('');
-    setSeriTakip(hasSerial);
+    setSeriTakip(hasSerial || presetFark > 0 || !!firstFarkModel);
     setPresetModelId(presetModelId || null);
-    setModelId(presetModelId || models[0]?.id || '');
+    setModelId(presetModelId || firstSerialModel || firstFarkModel?.id || models[0]?.id || '');
     resetForm();
   };
 
@@ -523,6 +595,96 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
     }
   };
 
+  /** Çıkış kaydı sonrası ortak işlemler: bildirim, fiş, toast, etiket ve yenileme. */
+  const finishExit = async (
+    saved: BulkDeviceExitResult,
+    model: StokModel,
+    yeniSeriNolar: string[] = [],
+    labelSecenekleri: { buyuk: boolean; kucuk: boolean } = {
+      buyuk: printLabels,
+      kucuk: printSmallLabels,
+    }
+  ) => {
+    const tarih = todayISO();
+    const modelLabel = model.tam_ad ? `${model.kisa_ad} — ${model.tam_ad}` : model.kisa_ad;
+    const cihazBySeri = new Map(
+      [...selectedSerials, ...extraDevices].map((device) => [device.seri_no, device])
+    );
+
+    notifyApp({
+      type: 'stock',
+      title: 'Stok çıkışı',
+      body: `${model.kisa_ad} • ${saved.adet} adet • ${musteriAdi.trim()}`,
+      actor: currentUser.fullName || currentUser.email,
+    });
+
+    setResult({
+      ...saved,
+      yeni_seri_nolar: yeniSeriNolar.length ? yeniSeriNolar : saved.yeni_seri_nolar,
+    });
+    setResultModel(model.kisa_ad);
+    setLastFis({
+      fisNo: saved.fatura_no || '',
+      tarih,
+      musteriAdi: musteriAdi.trim(),
+      notMetni,
+      teslimEden: teslimEden.trim() || '—',
+      olusturan: defaultTeslimEden() || '—',
+      items: seriTakip
+        ? saved.seri_nolar.map((seriNo) => {
+            const cihaz = cihazBySeri.get(seriNo);
+            return {
+              ad: modelLabel,
+              renk: cihaz?.renk || null,
+              miktar: 1,
+              seriNo,
+            };
+          })
+        : [
+            {
+              ad: modelLabel,
+              renk: null,
+              miktar: parsedAdet,
+              seriNo: null,
+            },
+          ],
+    });
+
+    const yeniSeriBilgisi = yeniSeriNolar.length > 0 ? ` ${yeniSeriNolar.length} yeni seri üretildi.` : '';
+    onShowToast(
+      `${saved.adet} adet cihaz çıkışı kaydedildi.${yeniSeriBilgisi} Fiş no: ${saved.fatura_no || '—'}`,
+      'success'
+    );
+
+    // Etiketler yalnızca kullanıcı işaretlediğinde ve seri takipli çıkışta açılır.
+    // Büyük ve küçük etiketler bağımsız seçilebilir; aynı serileri taşır.
+    if (saved.seri_nolar.length > 0) {
+      const printable = saved.seri_nolar.map((seri_no) => {
+        const cihaz = cihazBySeri.get(seri_no);
+        return {
+          seri_no,
+          model: modelLabel,
+          renk: cihaz?.renk || null,
+          uretim_tarihi: cihaz?.uretim_tarihi || null,
+        };
+      });
+
+      const printedLabels: boolean[] = [];
+      if (labelSecenekleri.buyuk) {
+        printedLabels.push(printDeviceLabels(printable));
+      }
+      if (labelSecenekleri.kucuk) {
+        printedLabels.push(printSmallDeviceLabels(saved.seri_nolar));
+      }
+      if (printedLabels.some((ok) => !ok)) {
+        onShowToast('Yazdırma penceresi engellendi. Popup iznini kontrol edin.', 'error');
+      }
+    }
+
+    resetForm();
+    await onReload();
+  };
+
   const handleSubmit = async () => {
     if (!Number.isInteger(parsedAdet) || parsedAdet < 1) {
       onShowToast('Adet en az 1 olmalıdır.', 'error');
@@ -531,6 +693,11 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
 
     if (!musteriAdi.trim()) {
       onShowToast('Müşteriye çıkışta müşteri adı zorunludur.', 'error');
+      return;
+    }
+
+    if (!teslimEden.trim()) {
+      onShowToast('Müşteriye çıkışta teslim eden zorunludur.', 'error');
       return;
     }
 
@@ -566,55 +733,80 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
       return;
     }
 
+    // Checkbox durumları RPC yanıtı beklenirken değişirse diye yazdırma tercihleri
+    // çıkış anında yakalanır ve finishExit'e açıkça iletilir.
+    const labelSecenekleri = { buyuk: printLabels, kucuk: printSmallLabels };
+
     setSaving(true);
     try {
-      const saved = await readyDeviceBulkOutput({
-        modelId: seriTakip ? null : model.id,
-        seriNolar: seriTakip ? selectedSerials.map((device) => device.seri_no) : null,
-        adet: parsedAdet,
-        musteriAdi,
-        notMetni,
-      });
-
-      const tarih = todayISO();
-      const modelLabel = model.tam_ad ? `${model.kisa_ad} — ${model.tam_ad}` : model.kisa_ad;
-
-      setResult(saved);
-      setResultModel(model.kisa_ad);
-      setLastFis({
-        fisNo: saved.fatura_no || '',
-        tarih,
-        musteriAdi: musteriAdi.trim(),
-        notMetni,
-        olusturan: currentUser.fullName || currentUser.email,
-        items: seriTakip
-          ? selectedSerials.map((device) => ({
-              ad: modelLabel,
-              renk: device.renk || null,
-              miktar: 1,
-              seriNo: device.seri_no,
-            }))
-          : [
-              {
-                ad: modelLabel,
-                renk: null,
-                miktar: parsedAdet,
-                seriNo: null,
-              },
-            ],
-      });
-
-      onShowToast(
-        `${saved.adet} adet cihaz çıkışı kaydedildi. Fiş no: ${saved.fatura_no || '—'}`,
-        'success'
-      );
-
-      resetForm();
-      await onReload();
+      // Üretilen seriler seçildiyse mevcut RPC ile çıkış yapılır; yeni seri
+      // zaten hazır stoğa kaydedildiği için p_yeni_seri_adedi = 0 gönderilir.
+      const kullanilanYeniSeriler = selectedSerials
+        .map((device) => device.seri_no)
+        .filter((seri) => isNewSerial(seri));
+      const saved = kullanilanYeniSeriler.length
+        ? await serialAssignAndExit({
+            modelId: model.id,
+            mevcutSeriNolar: selectedSerials.map((device) => device.seri_no),
+            yeniSeriAdedi: 0,
+            adet: parsedAdet,
+            musteriAdi,
+            notMetni,
+            teslimEden: teslimEden.trim(),
+            olusturan: defaultTeslimEden(),
+          })
+        : await readyDeviceBulkOutput({
+            modelId: seriTakip ? null : model.id,
+            seriNolar: seriTakip ? selectedSerials.map((device) => device.seri_no) : null,
+            adet: parsedAdet,
+            musteriAdi,
+            notMetni,
+            teslimEden: teslimEden.trim(),
+            olusturan: defaultTeslimEden(),
+          });
+      await finishExit(saved, model, kullanilanYeniSeriler, labelSecenekleri);
     } catch (err: any) {
       onShowToast(err?.message || 'Hazır cihaz çıkışı kaydedilemedi.', 'error');
     } finally {
       setSaving(false);
+    }
+  };
+
+  /** Fark kadar yeni seri üretir, listeye ekler ve eksik adet kadarını otomatik seçer. */
+  const handleGenerateSerials = async () => {
+    if (!canGenerateSerials || !targetModel) {
+      onShowToast('Seri atanmamış cihaz sayısı kadar yeni seri üretilemiyor.', 'error');
+      return;
+    }
+
+    setGeneratingSerials(true);
+    try {
+      const yeniCihazlar = await generateReadyDeviceSerials({
+        modelId: targetModel.id,
+        modelKodu: targetModel.kisa_ad,
+        adet: unassignedCount,
+      });
+      if (!yeniCihazlar.length) {
+        throw new Error('Hiçbir yeni seri kaydı oluşturulamadı.');
+      }
+      setExtraDevices((prev) => [...prev, ...yeniCihazlar]);
+      setGeneratedSerials((prev) => [
+        ...prev,
+        ...yeniCihazlar.map((cihaz) => cihaz.seri_no),
+      ]);
+      setSelectedSerials((prev) => {
+        const eksik = Math.max(0, deviceCount - prev.length);
+        return [...prev, ...yeniCihazlar.slice(0, eksik)];
+      });
+      onShowToast(
+        `${yeniCihazlar.length} adet yeni seri üretildi. Çıkışı onaylamak için "Çıkışı Kaydet" butonuna basın.`,
+        'success'
+      );
+      await onReload();
+    } catch (err: any) {
+      onShowToast(err?.message || 'Yeni seri numaraları üretilemedi.', 'error');
+    } finally {
+      setGeneratingSerials(false);
     }
   };
 
@@ -632,7 +824,13 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <button onClick={() => setProductionOpen(true)} className={btnPrimary}>
+          <button
+            onClick={() => {
+              setProductionResult(null);
+              setProductionOpen(true);
+            }}
+            className={btnPrimary}
+          >
             <Factory className="w-4 h-4" /> Üretim Girişi
           </button>
           <button onClick={() => openOutput()} className={btnSecondary}>
@@ -646,6 +844,43 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
           </button>
         </div>
       </div>
+
+      {productionResult && (
+        <div className="rounded-2xl border border-[#2ED9A0]/50 bg-emerald-950/40 p-4 space-y-3">
+          <div className="flex items-start justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2 text-[#2ED9A0] font-black text-sm">
+              <CheckCircle2 className="w-5 h-5" />
+              Üretim kaydedildi · {productionResult.adet} cihaz ·{' '}
+              {productionResult.kalem_sayisi} kalem düşüldü
+            </div>
+            <button onClick={() => setProductionResult(null)} className={btnGhost}>
+              Kapat
+            </button>
+          </div>
+
+          {productionResult.seri_nolar.length > 0 ? (
+            <>
+              <div className="text-xs text-gray-400">
+                Üretilen seri numaraları ({productionResult.seri_nolar.length})
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {productionResult.seri_nolar.map((seri) => (
+                  <span
+                    key={seri}
+                    className="font-mono text-[11px] px-2 py-1 rounded-lg bg-[#0e1b33] border border-[#2ED9A0]/40 text-gray-100"
+                  >
+                    {seri}
+                  </span>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="text-xs text-gray-300">
+              Seri takibi kapalı · hazır stok +{productionResult.adet}.
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <StatCard
@@ -675,6 +910,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
         <div className="space-y-3">
           {models.map((model) => {
             const serials = readyDevices.filter((device) => device.model_id === model.id);
+            const modelFark = Math.max(0, model.hazir_stok - serials.length);
             const lastMovement = lastMovementByModel.get(model.id);
 
             return (
@@ -687,6 +923,9 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
                         <span className="text-xs text-gray-400 truncate">{model.tam_ad}</span>
                       )}
                       {serials.length === 0 && <Badge tone="gray">stok yok</Badge>}
+                      {modelFark > 0 && (
+                        <Badge tone="amber">Seri atanmamış: {modelFark} adet</Badge>
+                      )}
                     </div>
                     <div className="text-[11px] text-gray-400 mt-1">
                       Son hareket: {lastMovement ? formatDateTime(lastMovement) : '—'}
@@ -726,6 +965,10 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
           currentUser={currentUser}
           onReload={onReload}
           onShowToast={onShowToast}
+          onSaved={(saved) => {
+            setProductionResult(saved);
+            setProductionOpen(false);
+          }}
         />
       </Modal>
 
@@ -1229,9 +1472,14 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
                   {result.seri_nolar.map((seri) => (
                     <span
                       key={seri}
-                      className="font-mono text-[11px] px-2 py-1 rounded-lg bg-[#0e1b33] border border-[#2ED9A0]/40 text-gray-100"
+                      className="inline-flex items-center gap-1.5 font-mono text-[11px] px-2 py-1 rounded-lg bg-[#0e1b33] border border-[#2ED9A0]/40 text-gray-100"
                     >
                       {seri}
+                      {result.yeni_seri_nolar?.includes(seri) && (
+                        <span className="font-sans text-[9px] font-black px-1.5 py-0.5 rounded bg-[#2ED9A0]/20 text-[#2ED9A0]">
+                          Yeni
+                        </span>
+                      )}
                     </span>
                   ))}
                 </div>
@@ -1314,6 +1562,43 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
               </span>
             </label>
 
+            <label className="flex items-start gap-3 rounded-xl border border-[#2D9CDB]/30 bg-[#0e1b33] p-3 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={printLabels}
+                onChange={(e) => setPrintLabels(e.target.checked)}
+                className="w-4 h-4 mt-0.5 accent-[#5EBE2F]"
+              />
+              <span>
+                <span className="block text-sm font-bold text-white flex items-center gap-1.5">
+                  <Printer className="w-3.5 h-3.5" /> Etiket bas
+                </span>
+                <span className="block text-[11px] text-gray-400">
+                  Büyük koli etiketi (90x60 mm). İşaretlenirse kayıt başarılı olunca seçilen
+                  cihazların barkod etiketleri yazdırılır. Varsayılan kapalıdır; seri takipsiz
+                  çıkışta etiket basılmaz.
+                </span>
+              </span>
+            </label>
+
+            <label className="flex items-start gap-3 rounded-xl border border-[#2D9CDB]/30 bg-[#0e1b33] p-3 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={printSmallLabels}
+                onChange={(e) => setPrintSmallLabels(e.target.checked)}
+                className="w-4 h-4 mt-0.5 accent-[#5EBE2F]"
+              />
+              <span>
+                <span className="block text-sm font-bold text-white flex items-center gap-1.5">
+                  <Printer className="w-3.5 h-3.5" /> Küçük etiket (cihaz üstü, 40x15 mm)
+                </span>
+                <span className="block text-[11px] text-gray-400">
+                  Termal etiket yazıcısı için. Her etikette yalnızca seri numarası ve Code 128
+                  barkod bulunur. Büyük etiketle birlikte seçilebilir.
+                </span>
+              </span>
+            </label>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {!seriTakip && (
                 <Field label="Model" required hint="Seri takipsiz çıkışta model seçimi zorunludur.">
@@ -1354,6 +1639,39 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
 
             {seriTakip ? (
               <>
+                {targetModel && unassignedCount > 0 && (
+                  <div className="rounded-xl border border-[#2D9CDB]/40 bg-[#0e1b33] p-2.5 text-[11px] text-[#8FD3FF]">
+                    Seri numarası olmayan hazır cihaz:{' '}
+                    <b className="font-mono text-white">{unassignedCount}</b> adet
+                  </div>
+                )}
+
+                {seriTakip && !presetModelId && selectedSerials.length === 0 && (
+                  <Field
+                    label="Model"
+                    hint="Seri üretilecek modeli seçin. Seri seçildiğinde model otomatik belirlenir."
+                  >
+                    <select
+                      value={modelId}
+                      onChange={(e) => setModelId(e.target.value)}
+                      className={inputCls}
+                    >
+                      {models.map((model) => {
+                        const fark = Math.max(
+                          0,
+                          model.hazir_stok - (serialCountByModel.get(model.id) || 0)
+                        );
+                        return (
+                          <option key={model.id} value={model.id}>
+                            {model.kisa_ad}
+                            {fark > 0 ? ` · Seri atanmamış: ${fark} adet` : ''}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </Field>
+                )}
+
                 <Field
                   label="Hazır cihaz (seri no)"
                   hint="Yalnızca hazır stok durumundaki cihazlar listelenir."
@@ -1371,6 +1689,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
                       .map((device) => (
                         <option key={device.id} value={device.seri_no}>
                           {device.seri_no}
+                          {isNewSerial(device.seri_no) ? ' · Yeni' : ''}
                           {modelById.get(device.model_id)?.kisa_ad
                             ? ` · ${modelById.get(device.model_id)?.kisa_ad}`
                             : ''}
@@ -1379,6 +1698,20 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
                       ))}
                   </select>
                 </Field>
+
+                {canGenerateSerials && (
+                  <button
+                    type="button"
+                    onClick={() => void handleGenerateSerials()}
+                    disabled={generatingSerials || saving}
+                    className={`${btnSecondary} w-full justify-center`}
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    {generatingSerials
+                      ? 'Seri numaraları üretiliyor...'
+                      : `Seri numarası üret ve ata (${unassignedCount} adet)`}
+                  </button>
+                )}
 
                 <Field
                   label="Barkod okut / seri no gir"
@@ -1430,6 +1763,11 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
                           className="inline-flex items-center gap-1.5 font-mono text-[11px] px-2 py-1 rounded-lg bg-[#0e1b33] border border-[#2D9CDB]/40 text-gray-100"
                         >
                           {device.seri_no}
+                          {isNewSerial(device.seri_no) && (
+                            <span className="font-sans text-[9px] font-black px-1.5 py-0.5 rounded bg-[#2ED9A0]/20 text-[#2ED9A0]">
+                              Yeni
+                            </span>
+                          )}
                           {device.renk ? ` · ${device.renk}` : ''}
                           <button
                             type="button"
@@ -1450,8 +1788,10 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
 
                   {serialCountMismatch && (
                     <div className="rounded-xl border border-amber-500/40 bg-amber-950/30 p-2.5 text-[11px] text-amber-200">
-                      Seçilen seri sayısı adet ile eşleşmiyor. {deviceCount} adet için{' '}
-                      {deviceCount} seri seçmelisiniz.
+                      <p>
+                        Seçilen seri sayısı adet ile eşleşmiyor. {deviceCount} adet için{' '}
+                        {deviceCount} seri seçmelisiniz.
+                      </p>
                     </div>
                   )}
 
@@ -1484,6 +1824,19 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
                 value={musteriAdi}
                 onChange={(e) => setMusteriAdi(e.target.value)}
                 placeholder="Müşteri / firma adı"
+                className={inputCls}
+              />
+            </Field>
+
+            <Field
+              label="Teslim eden"
+              required
+              hint="Varsayılan olarak oturumdaki kullanıcı gelir; düzenlenebilir."
+            >
+              <input
+                value={teslimEden}
+                onChange={(e) => setTeslimEden(e.target.value)}
+                placeholder="Teslim eden adı..."
                 className={inputCls}
               />
             </Field>

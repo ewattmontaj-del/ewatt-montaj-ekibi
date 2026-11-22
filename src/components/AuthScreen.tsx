@@ -135,7 +135,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
         <div className="bg-[#0e1b33] p-6 sm:p-7 text-center relative border-b border-[#2D9CDB]/30 overflow-visible">
           {/* Logo - Giriş ekranı ortada büyük, dikdörtgen orijinal logo, etrafında beyaz boşluk, object-contain, ışıksız */}
           <div className="flex justify-center mb-3 pt-2 pb-2">
-            <div className="bg-white p-3.5 sm:p-4 rounded-2xl shadow-lg relative inline-flex items-center justify-center">
+            <div className="logo-pulse-ring bg-white p-3.5 sm:p-4 rounded-2xl shadow-lg relative inline-flex items-center justify-center">
               <img
                 src="/logo.png"
                 alt="EWatt Teknik Servis Logo"

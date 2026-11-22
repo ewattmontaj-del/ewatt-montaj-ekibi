@@ -59,7 +59,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
     return (
       <div className={`flex flex-col items-center text-center select-none ${className}`}>
         {/* Normal Logo - Beyaz zeminli, temiz, ışıksız */}
-        <div className="bg-white p-3 rounded-2xl shadow-sm inline-flex items-center justify-center">
+        <div className="logo-pulse-ring relative bg-white p-3 rounded-2xl shadow-sm inline-flex items-center justify-center">
           <img
             src={logoSrc}
             alt="EWatt Teknik Servis Logo"
@@ -76,7 +76,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
       {!hasError ? (
         <div className="flex items-center gap-2.5">
           {/* Header Sol Üst - Dikdörtgen orijinal logo, beyaz boşluklu, kesintisiz tam görünür */}
-          <div className="bg-white p-1 sm:p-1.5 rounded-xl shadow-xs shrink-0 inline-flex items-center justify-center">
+          <div className="logo-pulse-ring relative bg-white p-1 sm:p-1.5 rounded-xl shadow-xs shrink-0 inline-flex items-center justify-center">
             <img
               src={logoSrc}
               alt="EWatt Teknik Servis Logo"
@@ -85,30 +85,16 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
             />
           </div>
 
-          <div className="flex flex-col leading-none">
-            {/* EWatt text with Turkish flag attached tightly to the final 't' */}
-            <div className={`${textClass} font-black tracking-tight leading-none flex items-center`}>
-              <span className="text-[#5EBE2F]">EW</span>
-              <span className="text-[#0090D9]">at</span>
-              <span className="text-[#0090D9] relative inline-flex items-center">
-                t
-                <span className="inline-block ml-0.5 -mt-1">
-                  <TurkishFlagIcon size={flagSize} />
-                </span>
+          {showSubtitle && (
+            <div className="flex flex-col leading-none mt-1">
+              <span className="text-[9px] sm:text-[10px] font-black tracking-wider text-white bg-[#0e1b33] px-1.5 py-0.5 rounded border border-[#2D9CDB]/40 inline-block uppercase w-fit">
+                TEKNİK SERVİS
+              </span>
+              <span className="text-[8px] font-bold text-gray-400 tracking-wider mt-0.5 uppercase hidden sm:inline">
+                ŞARJ • MONTAJ • BAKIM • ONARIM
               </span>
             </div>
-
-            {showSubtitle && (
-              <div className="mt-1 flex flex-col">
-                <span className="text-[9px] sm:text-[10px] font-black tracking-wider text-white bg-[#0e1b33] px-1.5 py-0.5 rounded border border-[#2D9CDB]/40 inline-block uppercase w-fit">
-                  TEKNİK SERVİS
-                </span>
-                <span className="text-[8px] font-bold text-gray-400 tracking-wider mt-0.5 uppercase hidden sm:inline">
-                  ŞARJ • MONTAJ • BAKIM • ONARIM
-                </span>
-              </div>
-            )}
-          </div>
+          )}
         </div>
       ) : (
         /* Fallback if image fails to load */

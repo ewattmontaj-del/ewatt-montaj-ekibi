@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { sendTeamPush, playNotificationSound, type PushResult } from './notifications';
+import { playNotificationSound, type PushResult } from './notifications';
 import { bildirimGonder } from '../utils/bildirim';
 import { logAction } from './lib/access';
 
@@ -149,29 +149,10 @@ export async function createJob(job: {
 
   await logAction('create', 'jobs', String((data as SupabaseJob).id), null, data as Record<string, unknown>);
 
-  await bildirimGonder("siparis", `${payload.customer_name} - ${payload.model || payload.product || 'Wallbox'}`);
-
-  // Tüm abone cihazlara push bildirimi.
-  // Sipariş ZATEN kaydedildi; push başarısız olursa kayıt bozulmaz ama
-  // sonuç arayüze GERÇEK hata mesajıyla döner (sahte "Gönderildi" yok).
-  let push: PushResult = { ok: false, error: 'Oturum tokenı bulunamadı; bildirim gönderilemedi.' };
-  try {
-    const { data: sessionData } = await supabase.auth.getSession();
-    const accessToken = sessionData.session?.access_token;
-    if (accessToken) {
-      push = await sendTeamPush(accessToken, {
-        title: 'Yeni Cihaz Geldi! 🔧',
-        message: `${payload.customer_name} - ${payload.model || payload.product || 'Wallbox'}`,
-        creatorId: uid,
-        url: window.location.origin,
-      });
-    }
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    push = { ok: false, error: `Bildirim gönderilemedi: ${message}` };
-  }
-
-  return { ...(data as SupabaseJob), push };
+  // Yeni sipariş bildirimi tek kanaldan gönderilir: ordersService.ts içindeki
+  // notifyApp çağrısı → Web Push. OneSignal çağrıları (bildirimGonder / sendTeamPush)
+  // yalnızca sipariş akışında kaldırıldı; diğer olaylar etkilenmez.
+  return data as SupabaseJob;
 }
 
 // Update job status

@@ -13,10 +13,17 @@
 [build.environment]
   NODE_VERSION = "20"
 
-# Push gönderim endpoint'i -> Netlify Function
+# OneSignal push gönderim endpoint'i -> Netlify Function
 [[redirects]]
   from = "/api/notify"
   to = "/.netlify/functions/notify"
+  status = 200
+  force = true
+
+# Uygulama içi VAPID push endpoint'i -> Netlify Function
+[[redirects]]
+  from = "/api/push"
+  to = "/.netlify/functions/push"
   status = 200
   force = true
 

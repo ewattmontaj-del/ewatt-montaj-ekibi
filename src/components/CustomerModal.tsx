@@ -1,18 +1,29 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DeviceRecord, DeviceStatus, WarrantyStatus, AppUser } from '../types';
 import { getTodayDateString, generateTrackingCode } from '../storage';
 import { CARGO_COMPANIES, normalizeCargoCompanyName } from '../lib/cargoCompanies';
-import { 
-  X, 
-  User, 
-  Phone, 
-  Zap, 
-  Calendar, 
-  AlertCircle, 
+import {
+  isPermissionDenied,
+  zxingBarcodeScanner,
+  type BarcodeScanner,
+} from '../lib/barcodeScanner';
+import {
+  lookupServiceDeviceBySerial,
+  type SerialLookupResult,
+} from '../stok/stokApi';
+import {
+  X,
+  User,
+  Phone,
+  Zap,
+  Calendar,
+  AlertCircle,
   Wrench,
   ShieldCheck,
   Package,
-  Truck
+  Truck,
+  Camera,
+  ScanLine,
 } from 'lucide-react';
 
 interface CustomerModalProps {
@@ -21,6 +32,15 @@ interface CustomerModalProps {
   onSave: (device: DeviceRecord) => void;
   deviceToEdit?: DeviceRecord | null;
   currentUser?: AppUser | null;
+  /** Test / özel kamera sağlayıcısı; varsayılan @zxing/browser kullanılır. */
+  barcodeScanner?: BarcodeScanner;
+}
+
+function formatLookupDate(value: string | null): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString('tr-TR');
 }
 
 const WARRANTY_OPTIONS: WarrantyStatus[] = [
@@ -44,6 +64,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
   onSave,
   deviceToEdit,
   currentUser,
+  barcodeScanner = zxingBarcodeScanner,
 }) => {
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
@@ -68,12 +89,24 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
   const [feeAmount, setFeeAmount] = useState<number | string>('');
   const [error, setError] = useState('');
 
+  // Barkod / seri ile otomatik doldurma ve kamera durumu.
+  const [seriNo, setSeriNo] = useState('');
+  const [serialLookup, setSerialLookup] = useState<SerialLookupResult | null>(null);
+  const [lookupNotice, setLookupNotice] = useState('');
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const stopScannerRef = useRef<(() => void) | null>(null);
+  const cameraOpenRef = useRef(false);
+
   useEffect(() => {
     if (deviceToEdit) {
       setFullName(deviceToEdit.fullName);
       setPhone(deviceToEdit.phone);
       setDevice(deviceToEdit.device || 'EWatt Şarj Cihazı');
       setBrandModel(deviceToEdit.brandModel || '');
+      setSeriNo(deviceToEdit.seriNo || '');
+      setSerialLookup(null);
+      setLookupNotice('');
       setComplaint(deviceToEdit.complaint);
       setReplacedParts(deviceToEdit.replacedParts || '');
       setTechnician(deviceToEdit.technician || '');
@@ -90,6 +123,9 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
       setPhone('');
       setDevice('EWatt Şarj Cihazı');
       setBrandModel('');
+      setSeriNo('');
+      setSerialLookup(null);
+      setLookupNotice('');
       setComplaint('');
       setReplacedParts('');
       setTechnician(currentUser?.fullName?.trim() || currentUser?.email || '');
@@ -104,6 +140,91 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
     }
     setError('');
   }, [deviceToEdit, isOpen]);
+
+  const closeCamera = useCallback(() => {
+    cameraOpenRef.current = false;
+    stopScannerRef.current?.();
+    stopScannerRef.current = null;
+    setCameraOpen(false);
+  }, []);
+
+  // Seri numarası elle yazıldığında veya kamerayla okutulduğunda bilgileri getir.
+  useEffect(() => {
+    const value = seriNo.trim();
+    if (!isOpen || !value) {
+      setSerialLookup(null);
+      setLookupNotice('');
+      return;
+    }
+
+    let iptal = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const info = await lookupServiceDeviceBySerial(value);
+        if (iptal) return;
+        setSerialLookup(info);
+
+        if (!info.found) {
+          setLookupNotice('Bu seri numarası stok kayıtlarında bulunamadı.');
+          return;
+        }
+        if (info.durum && info.durum !== 'musteride') {
+          setLookupNotice('Bu cihaz müşteriye çıkmamış.');
+        } else {
+          setLookupNotice('');
+        }
+
+        // Kullanıcı daha sonra değiştirebilsin; yalnızca seri değiştiğinde doldurulur.
+        if (info.musteriAdi) setFullName(info.musteriAdi);
+        if (info.modelAdi) setBrandModel(info.modelAdi);
+      } catch (err: any) {
+        if (!iptal) setLookupNotice(err?.message || 'Seri bilgileri sorgulanamadı.');
+      }
+    }, 350);
+
+    return () => {
+      iptal = true;
+      window.clearTimeout(timer);
+    };
+  }, [seriNo, isOpen]);
+
+  // Modal kapanırken / bileşen sökülürken kamera kesinlikle kapanır.
+  useEffect(() => {
+    if (!isOpen) closeCamera();
+  }, [isOpen, closeCamera]);
+
+  useEffect(() => () => closeCamera(), [closeCamera]);
+
+  const openCamera = async () => {
+    setError('');
+    setLookupNotice('');
+    cameraOpenRef.current = true;
+    setCameraOpen(true);
+    try {
+      // Video elementinin mount olmasını bekler (sekme arka plandaysa rAF çalışmayabilir).
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+      const video = videoRef.current;
+      if (!video) throw new Error('Kamera görüntüsü başlatılamadı.');
+
+      const stop = await barcodeScanner.start(video, (value) => {
+        setSeriNo(value);
+        closeCamera();
+      });
+      // Okuma callback'i start() dönmeden çalışırsa kamera hemen kapatılır.
+      if (!cameraOpenRef.current) {
+        stop();
+      } else {
+        stopScannerRef.current = stop;
+      }
+    } catch (err: any) {
+      closeCamera();
+      if (isPermissionDenied(err)) {
+        setLookupNotice('Kamera izni verilmedi; seri numarasını elle yazabilirsiniz.');
+      } else {
+        setLookupNotice(err?.message || 'Kamera açılamadı; seri numarasını elle yazabilirsiniz.');
+      }
+    }
+  };
 
   const handleStatusSelect = (newStatus: DeviceStatus) => {
     setStatus(newStatus);
@@ -188,6 +309,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
       email: email.trim() || undefined,
       device: device.trim(),
       brandModel: brandModel.trim(),
+      seriNo: seriNo.trim() || undefined,
       complaint: complaint.trim(),
       replacedParts: replacedParts.trim(),
       technician: technician.trim(),
@@ -251,6 +373,48 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
               <span>{error}</span>
             </div>
           )}
+
+          {/* SERİ NO / BARKOD — kamera ile okutma ve otomatik doldurma */}
+          <div className="p-3.5 rounded-xl border border-[#2D9CDB]/40 bg-[#0e1b33] space-y-2">
+            <label className="block text-sm font-bold text-gray-200 flex items-center gap-1.5">
+              <ScanLine className="w-4 h-4 text-[#2ED9A0]" />
+              <span>Seri No / Barkod</span>
+              <span className="text-xs font-normal text-gray-400">(İsteğe bağlı)</span>
+            </label>
+            <div className="flex items-stretch gap-2">
+              <input
+                type="text"
+                value={seriNo}
+                onChange={(e) => setSeriNo(e.target.value)}
+                placeholder="Örn: EWA-000123"
+                aria-label="Seri No"
+                className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-700 focus:outline-none focus:ring-2 focus:ring-[#2ED9A0] text-base font-mono text-white bg-[#13233F]"
+              />
+              <button
+                type="button"
+                onClick={() => void openCamera()}
+                className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#2D9CDB] hover:bg-[#2487c0] text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Camera className="w-4 h-4" /> Kamera ile okut
+              </button>
+            </div>
+
+            {lookupNotice && (
+              <p className="text-[11px] text-amber-300 bg-amber-950/30 border border-amber-500/30 rounded-lg px-3 py-2 flex items-start gap-1.5">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span>{lookupNotice}</span>
+              </p>
+            )}
+
+            {serialLookup?.found && (
+              <div className="text-[11px] text-gray-300 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 pt-1">
+                <div>Model: <b className="text-white">{serialLookup.modelAdi || '—'}</b></div>
+                <div>Fiş no: <b className="font-mono text-white">{serialLookup.fisNo || '—'}</b></div>
+                <div>Çıkış tarihi: <b className="text-white">{formatLookupDate(serialLookup.cikisTarihi)}</b></div>
+                <div>Stok durumu: <b className="text-white">{serialLookup.durum || '—'}</b></div>
+              </div>
+            )}
+          </div>
 
           {/* Müşteri Ad Soyad & Telefon */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -607,6 +771,37 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
           </div>
         </form>
       </div>
+
+      {/* KAMERA İLE BARKOD OKUTMA — yalnızca butona basılınca açılır */}
+      {cameraOpen && (
+        <div className="fixed inset-0 z-[60] bg-black/90 flex items-center justify-center p-4">
+          <div className="w-full max-w-lg rounded-2xl border border-[#2D9CDB]/40 bg-[#0e1b33] overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-[#2D9CDB]/30">
+              <h3 className="text-sm font-black text-white flex items-center gap-2">
+                <Camera className="w-4 h-4 text-[#2ED9A0]" /> Barkod okut
+              </h3>
+              <button
+                type="button"
+                onClick={closeCamera}
+                className="text-gray-400 hover:text-white p-1.5 rounded-lg cursor-pointer"
+                aria-label="Kamerayı kapat"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <video
+              ref={videoRef}
+              className="w-full h-72 bg-black object-cover"
+              autoPlay
+              muted
+              playsInline
+            />
+            <p className="px-4 py-3 text-[11px] text-gray-300">
+              Barkodu kamera kadrajına tutun; okununca kamera kendiliğinden kapanır.
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

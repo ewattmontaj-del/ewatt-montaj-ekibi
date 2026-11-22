@@ -10,6 +10,7 @@ import {
   playNotificationSound 
 } from './supabaseClient';
 import type { PushResult } from './notifications';
+import { notifyApp } from './lib/appNotifications';
 
 const STORAGE_KEY = 'ewatt_orders_cache_v1';
 
@@ -113,6 +114,13 @@ export async function createOrderApi(
   // Yerel bildirim ("Yeni İş Geldi! 🔔" + Müşteri adı + Model)
   sendNewJobNotification(customerName, model);
 
+  notifyApp({
+    type: 'order',
+    title: 'Yeni sipariş',
+    body: `${customerName} • ${model}`,
+    actor: creatorDisplayName,
+  });
+
   const newOrder = mapSupabaseJobToOrder(createdJob);
   const cached = getCachedOrders();
   setCachedOrders([newOrder, ...cached]);
@@ -160,9 +168,19 @@ export async function updateOrderStatusApi(
     throw new Error('Bu sipariş bir Supabase kaydı değil; durumu güncellenemedi.');
   }
 
+  const previous = getCachedOrders().find((o) => o.id === id);
+
   // Hata olursa (RLS reddi dahil) hata fırlatılır — sessiz fallback yok.
   const updatedJob = await updateJobStatus(numericId, status);
   const updatedOrder = mapSupabaseJobToOrder(updatedJob);
+
+  notifyApp({
+    type: 'order',
+    title: 'Sipariş durumu',
+    body: `${previous?.customerName || updatedOrder.customerName} • ${status}`,
+    actor: actor?.fullName?.trim() || actor?.email,
+  });
+
   const cached = getCachedOrders().map((o) => (o.id === id ? updatedOrder : o));
   setCachedOrders(cached);
   return updatedOrder;

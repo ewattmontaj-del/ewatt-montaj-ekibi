@@ -4,6 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
+import { createRequire } from 'node:module';
+
+// web-push CJS modülünü tip tanımı gerektirmeden yükler (Netlify Fonksiyonu ile aynı mantık).
+const nodeRequire = createRequire(import.meta.url);
+const webpush: any = nodeRequire('web-push');
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -742,6 +747,81 @@ app.delete('/api/device_prices/:id', (req, res) => {
 
   writeDevicePrices(items);
   res.json({ success: true, id });
+});
+
+// ================= WEB PUSH API (VAPID, yerel geliştirme) =================
+// Netlify üzerinde aynı işi netlify/functions/push.mjs görür.
+// Özel anahtar yalnızca sunucuda tutulur; istemciye yalnızca açık anahtar verilir.
+const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY || '';
+const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || '';
+if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) {
+  webpush.setVapidDetails('mailto:ewatt@localhost', VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+}
+
+app.get('/api/push', (_req, res) => {
+  res.json({ publicKey: VAPID_PUBLIC_KEY });
+});
+
+app.post('/api/push', async (req, res) => {
+  if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) {
+    return res.json({ ok: true, skipped: true, reason: 'VAPID anahtarları tanımlı değil.' });
+  }
+
+  const title = String(req.body?.title || 'EWatt').slice(0, 120);
+  const body = String(req.body?.body || '').slice(0, 300);
+  const message = JSON.stringify({ title, body, url: '/' });
+
+  // Abonelikler sunucuda tutulur; istemci yalnızca bildirim isteği gönderir.
+  let rows: Array<{ id: string; endpoint: string; p256dh: string; auth: string }> = [];
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('push_subscriptions')
+      .select('id, endpoint, p256dh, auth');
+    if (error) throw error;
+    rows = (data || []) as typeof rows;
+  } catch (err) {
+    // Hata mesajında endpoint/anahtar geçebileceği için yalnızca kod loglanır.
+    console.error('Push abonelikleri okunamadı:', (err as any)?.code || 'bilinmeyen hata');
+    return res.json({ ok: true, skipped: true, reason: 'Abonelik tablosu okunamadı.' });
+  }
+
+  if (rows.length === 0) {
+    return res.json({ ok: true, skipped: true, reason: 'Kayıtlı abonelik yok.' });
+  }
+
+  const deadIds: string[] = [];
+  let sent = 0;
+  let failed = 0;
+
+  for (const row of rows) {
+    if (!row.endpoint || !row.p256dh || !row.auth) continue;
+    try {
+      await webpush.sendNotification(
+        { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } },
+        message,
+        { TTL: 3600 }
+      );
+      sent += 1;
+    } catch (err: any) {
+      failed += 1;
+      if (err?.statusCode === 410 || err?.statusCode === 404) deadIds.push(row.id);
+      console.error('Web Push gönderim hatası:', err?.statusCode || err?.name || 'bilinmeyen hata');
+    }
+  }
+
+  if (deadIds.length) {
+    try {
+      const { error } = await supabaseAdmin
+        .from('push_subscriptions')
+        .delete()
+        .in('id', deadIds);
+      if (error) console.error('Ölü push abonelikleri silinemedi:', error.code || 'bilinmeyen hata');
+    } catch (err) {
+      console.error('Ölü push abonelikleri silinemedi:', (err as any)?.code || 'bilinmeyen hata');
+    }
+  }
+
+  return res.json({ ok: true, sent, failed, removed: deadIds.length });
 });
 
 // ================= PUSH BİLDİRİM API (OneSignal) =================

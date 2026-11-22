@@ -60,7 +60,7 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
           className="p-6 sm:p-8 space-y-5 text-[#2B2B2B] print:p-8 print:text-black"
           style={{ WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}
         >
-          {/* 1. EN ÜSTTE ORTADA BÜYÜK VE NET LOGOMUZ: Yeşil-mavi EWatt yazısı + altında EWATT MONTAJ EKİBİ */}
+          {/* 1. EN ÜSTTE ORTADA YENİ LOGOMUZ: Tek logo görseli + altında EWATT MONTAJ EKİBİ */}
           <div className="text-center flex flex-col items-center justify-center pt-2">
             <div className="flex items-center justify-center gap-3 mb-1">
               <img
@@ -69,10 +69,6 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
                 className="h-14 sm:h-16 w-auto object-contain rounded-md"
                 style={{ WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}
               />
-              <div className="text-3xl sm:text-4xl font-black tracking-tight leading-none text-left">
-                <span className="text-[#5EBE2F]" style={{ color: '#5EBE2F' }}>EW</span>
-                <span className="text-[#0090D9]" style={{ color: '#0090D9' }}>att</span>
-              </div>
             </div>
             <div 
               className="text-xs sm:text-sm font-black text-[#2B2B2B] tracking-widest uppercase mt-0.5"

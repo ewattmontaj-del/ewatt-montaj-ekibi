@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Box, Pencil, Plus, Trash2 } from 'lucide-react';
 import { StokKoliTipi, StokPart } from './types';
-import { createBoxType, createPart, deleteBoxType, updateBoxType } from './stokApi';
+import { BomRow, createBoxType, createPart, deleteBoxType, updateBoxType } from './stokApi';
+import { kacModeldeKullaniliyor } from './kablo';
 import {
   Badge,
   btnGhost,
@@ -17,11 +18,12 @@ import {
 interface Props {
   boxTypes: StokKoliTipi[];
   parts: StokPart[];
+  bom: BomRow[];
   onReload: () => Promise<void> | void;
   onShowToast: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
-export const BoxTypesScreen: React.FC<Props> = ({ boxTypes, parts, onReload, onShowToast }) => {
+export const BoxTypesScreen: React.FC<Props> = ({ boxTypes, parts, bom, onReload, onShowToast }) => {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<StokKoliTipi | null>(null);
   const [ad, setAd] = useState('');
@@ -38,6 +40,7 @@ export const BoxTypesScreen: React.FC<Props> = ({ boxTypes, parts, onReload, onS
     [parts, partId]
   );
   const partById = useMemo(() => new Map(parts.map((p) => [p.id, p])), [parts]);
+  const seciliKullanim = partId ? kacModeldeKullaniliyor(bom, partId) : 0;
 
   const openCreate = () => {
     setEditing(null);
@@ -164,6 +167,7 @@ export const BoxTypesScreen: React.FC<Props> = ({ boxTypes, parts, onReload, onS
             {boxTypes.map((tip) => {
               const part = tip.stok_parts || partById.get(tip.part_id);
               const full = partById.get(tip.part_id);
+              const kullanim = kacModeldeKullaniliyor(bom, tip.part_id);
               return (
                 <div
                   key={tip.id}
@@ -181,6 +185,11 @@ export const BoxTypesScreen: React.FC<Props> = ({ boxTypes, parts, onReload, onS
                       Bağlı parça: <b className="text-gray-200">{part?.ad || 'bulunamadı'}</b>
                       {full ? ` · Stok: ${full.stok} ${full.birim}` : ''}
                     </div>
+                    {kullanim > 1 && (
+                      <div className="mt-1 text-[10px] text-amber-200/90">
+                        Ortak parça: {part?.ad || '—'}, {kullanim} modelde kullanılıyor
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center gap-1.5">
                     <button onClick={() => openEdit(tip)} className={btnGhost}>
@@ -237,6 +246,11 @@ export const BoxTypesScreen: React.FC<Props> = ({ boxTypes, parts, onReload, onS
               ))}
             </select>
           </Field>
+          {seciliKullanim > 1 && (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-2 text-[10px] text-amber-200/90">
+              Ortak parça: {partById.get(partId)?.ad || '—'}, {seciliKullanim} modelde kullanılıyor
+            </div>
+          )}
           {koliParts.length === 0 && (
             <button onClick={() => setPartOpen(true)} className={`${btnSecondary} w-full justify-center`}>
               <Plus className="w-4 h-4" /> Önce koli parçası oluştur

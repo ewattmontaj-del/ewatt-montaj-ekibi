@@ -9,7 +9,7 @@ import {
   Search,
 } from 'lucide-react';
 import { DEVICE_STATUS_LABELS, StokCihaz, StokHareket, StokIslem } from './types';
-import { Barcode128, printDeviceLabel } from './Barcode128';
+import { Barcode128, printDeviceLabel, printSmallDeviceLabels } from './Barcode128';
 import {
   Badge,
   btnGhost,
@@ -63,13 +63,20 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
     });
   }, [devices, search]);
 
-  const handlePrint = (device: StokCihaz) => {
+  // Etiketler kayıtlı cihaz verisinden yeniden üretilir; çıkış anındaki geçici
+  // veriye bağlı değildir. Yazdırma penceresi kapatılsa da kayıt korunur.
+  const handlePrintLarge = (device: StokCihaz) => {
     const ok = printDeviceLabel({
       seri_no: device.seri_no,
       model: device.stok_models?.kisa_ad || null,
       renk: device.renk,
       uretim_tarihi: device.uretim_tarihi,
     });
+    if (!ok) onShowToast('Yazdırma penceresi engellendi. Popup iznini kontrol edin.', 'error');
+  };
+
+  const handlePrintSmall = (device: StokCihaz) => {
+    const ok = printSmallDeviceLabels([device.seri_no]);
     if (!ok) onShowToast('Yazdırma penceresi engellendi. Popup iznini kontrol edin.', 'error');
   };
 
@@ -167,8 +174,19 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
                       <button onClick={() => setDetail(device)} className={btnSecondary}>
                         <Barcode className="w-3.5 h-3.5" /> Detay
                       </button>
-                      <button onClick={() => handlePrint(device)} className={btnGhost}>
-                        <Printer className="w-3.5 h-3.5" /> Yazdır
+                      <button
+                        onClick={() => handlePrintLarge(device)}
+                        className={btnGhost}
+                        title="Büyük koli etiketi (90x60 mm)"
+                      >
+                        <Printer className="w-3.5 h-3.5" /> Büyük etiket
+                      </button>
+                      <button
+                        onClick={() => handlePrintSmall(device)}
+                        className={btnGhost}
+                        title="Küçük cihaz etiketi (40x15 mm)"
+                      >
+                        <Printer className="w-3.5 h-3.5" /> Küçük etiket
                       </button>
                     </div>
                   </div>
@@ -323,9 +341,14 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
               Kapat
             </button>
             {detail && (
-              <button onClick={() => handlePrint(detail)} className={btnSecondary}>
-                <Printer className="w-4 h-4" /> Etiketi Yazdır
-              </button>
+              <>
+                <button onClick={() => handlePrintLarge(detail)} className={btnSecondary}>
+                  <Printer className="w-4 h-4" /> Büyük etiket yazdır
+                </button>
+                <button onClick={() => handlePrintSmall(detail)} className={btnSecondary}>
+                  <Printer className="w-4 h-4" /> Küçük etiket yazdır
+                </button>
+              </>
             )}
           </>
         }

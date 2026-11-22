@@ -26,3 +26,8 @@ export function isApprovedUser(user?: AppUser | null): boolean {
   if (!user) return false;
   return user.approvalStatus === 'approved';
 }
+
+/** Müdür/yönetici: fiyat görebilir ve girebilir. */
+export function canSeePrices(user?: AppUser | null): boolean {
+  return isManagerUser(user);
+}

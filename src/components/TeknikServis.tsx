@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase, updateDeviceStatusSupabase } from '../supabaseClient';
 import { getTodayDateString } from '../storage';
+import { notifyApp } from '../lib/appNotifications';
 import { DeviceStatus } from '../types';
 import { ShippingModal } from './ShippingModal';
 import {
@@ -257,6 +258,11 @@ export const TeknikServis: React.FC = () => {
     try {
       const deliveredDate = newStatus === 'Teslim Edildi' ? getTodayDateString() : undefined;
       await updateDeviceStatusSupabase(device.id, newStatus, deliveredDate);
+      notifyApp({
+        type: 'status',
+        title: 'Cihaz durumu',
+        body: `${device.fullName} • ${newStatus}`,
+      });
       // Kendi listesini yeniden yükle: Teslim Edildi filtreden düşer, Teslime Hazır listede kalır.
       await loadServiceDevices(true);
     } catch (err: any) {

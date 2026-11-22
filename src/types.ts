@@ -23,6 +23,8 @@ export interface DeviceRecord {
   device: string;                   // Varsayılan: "EWatt Şarj Cihazı"
   customDevice?: string;            // Farklı Cihaz Gelirse Buraya Yaz (İsteğe bağlı)
   brandModel?: string;              // Marka / Model (Örn: Vestel 22kW, Zebra 11kW - İsteğe bağlı)
+  /** Barkod ile okutulan seri no (stok eşleştirmesi için formda tutulur). */
+  seriNo?: string;
   complaint: string;                // Müşterinin Söylediği Arıza (Örn: Şarj etmiyor, ışık yanmıyor)
   replacedParts: string;            // Bizim Değiştirdiğimiz Parçalar (Örn: Kontaktör değişti, kart tamir edildi)
   technician?: string;              // Teknisyen adı (kayıt sırasında girilir; eski kayıtlarda boş olabilir)
@@ -47,7 +49,7 @@ export interface DeviceRecord {
 // Backward compatibility alias
 export type Customer = DeviceRecord;
 
-export type ActiveTab = 'panel' | 'musteriler' | 'cihaz_takip' | 'siparisler' | 'onaylar' | 'fiyat_tablosu' | 'stok' | 'gecmis';
+export type ActiveTab = 'panel' | 'musteriler' | 'cihaz_takip' | 'siparisler' | 'onaylar' | 'stok' | 'gecmis';
 
 export type DeviceStockStatus = 'Var' | 'Yok' | 'Siparişle';
 

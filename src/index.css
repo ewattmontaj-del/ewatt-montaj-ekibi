@@ -231,3 +231,46 @@ html[data-theme="light"] footer .text-gray-300 {
   animation: none !important;
   filter: none !important;
 }
+
+/* ================= EKRAN LOGO ÇERÇEVESİ (YANIP SÖNEN) ================= */
+/* Yalnızca logo kutularına uygulanır. 2px dış halka beyaz kutunun içine girmez. */
+.logo-pulse-ring {
+  position: relative;
+}
+
+.logo-pulse-ring::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 0 2px #3fb833;
+  animation: logoPulseRing 2.5s ease-in-out infinite;
+}
+
+@keyframes logoPulseRing {
+  0%, 100% {
+    opacity: 0.4;
+    box-shadow: 0 0 0 2px #3fb833;
+  }
+  50% {
+    opacity: 1;
+    box-shadow: 0 0 0 2px #1e90e8;
+  }
+}
+
+/* Hareket azaltma tercihinde animasyon durur, halka sabit kalır. */
+@media (prefers-reduced-motion: reduce) {
+  .logo-pulse-ring::after {
+    animation: none;
+    opacity: 1;
+    box-shadow: 0 0 0 2px #3fb833;
+  }
+}
+
+/* Çerçeve yalnızca ekrandaki logoya aittir; yazdırma çıktısına taşınmaz. */
+@media print {
+  .logo-pulse-ring::after {
+    display: none;
+  }
+}

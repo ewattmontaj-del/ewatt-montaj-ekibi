@@ -145,6 +145,36 @@ export interface BulkDeviceExitResult {
   model_id: string | null;
   kalem_sayisi: number;
   fatura_no?: string | null;
+  /** Çıkış sırasında üretilen yeni seriler; arayüzde "Yeni" olarak işaretlenir. */
+  yeni_seri_nolar?: string[];
+}
+
+/**
+ * Seri takipsiz üretilmiş hazır cihazlara çıkışta seri atanması.
+ * Mevcut seriler + üretilecek yeni seriler tek RPC / tek transaction'da işlenir.
+ */
+export interface SerialAssignExitPayload {
+  modelId: string;
+  /** Kullanıcının seçtiği, hazır stoktaki mevcut seriler. */
+  mevcutSeriNolar: string[];
+  /** Üretilecek yeni seri sayısı (adet - mevcut seri sayısı). */
+  yeniSeriAdedi: number;
+  adet: number;
+  musteriAdi: string;
+  notMetni?: string | null;
+  teslimEden?: string;
+  olusturan?: string;
+}
+
+/**
+ * Çıkış öncesi, fark kadar yeni seriyi hazır stoğa kaydetmek için kullanılır.
+ * stok_next_serial ile numara alınır, stok_cihazlar'a hazir_stok kaydı yazılır.
+ */
+export interface SerialGeneratePayload {
+  modelId: string;
+  /** stok_next_serial parametresi (model.kisa_ad). */
+  modelKodu: string;
+  adet: number;
 }
 
 export interface BottleneckPart {
@@ -166,7 +196,8 @@ export type StokTab =
   | 'recete'
   | 'koli'
   | 'hazir'
-  | 'cihazlar';
+  | 'cihazlar'
+  | 'fisler';
 
 export const PART_TYPES = [
   'kutu',
@@ -177,8 +208,17 @@ export const PART_TYPES = [
   'rfid',
   'koli',
   'etiket',
+  'aksesuar',
   'diger',
 ];
+
+/** Yalnızca yeni tür için özel etiket; diğer türler olduğu gibi gösterilir. */
+export const PART_TYPE_LABELS: Record<string, string> = {
+  aksesuar: 'Aksesuar (bağımsız satış)',
+};
+
+/** Bağımsız satılan aksesuarlar reçete/üretim/koli akışlarından hariç tutulur. */
+export const isAksesuar = (part: { tur: string }): boolean => part.tur === 'aksesuar';
 
 export const PART_UNITS = ['adet', 'metre', 'kutu', 'paket', 'set', 'kg', 'litre'];
 

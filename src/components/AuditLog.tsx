@@ -1,81 +1,76 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  getAuditLogs,
-  type AuditLog as AuditLogRow,
-  type AuditAction,
-} from '../lib/access';
+  loadUnifiedActivities,
+  type ActivityModule,
+  type UnifiedActivity,
+} from '../lib/activityHistory';
 import {
-  History,
-  RefreshCw,
-  Loader2,
-  PlusCircle,
-  Pencil,
-  Trash2,
-  CheckCircle2,
-  XCircle,
-  Search,
+  Activity,
+  AlertCircle,
+  Boxes,
   ChevronDown,
   ChevronUp,
   Clock,
+  History,
+  Loader2,
+  Package,
+  Receipt,
+  RefreshCw,
+  Search,
+  ShoppingCart,
   User as UserIcon,
-  Activity,
   Users,
+  Wrench,
 } from 'lucide-react';
 
 /**
  * İŞLEM GEÇMİŞİ sekmesi
  * ------------------------------------------------------------------
- * `audit_logs` tablosundaki kayıtları okur. Her ekleme / düzenleme /
- * silme / onay / red işlemi, işlemi yapan kullanıcının e-posta ve
- * adıyla birlikte burada listelenir.
+ * Teknik servis (audit_logs / devices), sipariş, müşteri, kargo ve stok
+ * tarafındaki stok_hareketler / stok_islemler / stok_cihazlar kayıtlarını
+ * tek bir listede birleştirir. Kaynaklar salt okunur; biri hata verirse
+ * diğerlerinden gelen kayıtlar gösterilmeye devam eder.
  */
 
-const ACTION_META: Record<
-  AuditAction,
-  { label: string; icon: React.ReactNode; badge: string; ring: string }
+const MODULES: ActivityModule[] = ['Teknik Servis', 'Stok', 'Üretim', 'Fiş', 'Sipariş', 'Müşteri'];
+const MODULE_FILTERS = ['Hepsi', ...MODULES] as const;
+type ModuleFilter = (typeof MODULE_FILTERS)[number];
+
+const MODULE_META: Record<
+  ActivityModule,
+  { icon: React.ReactNode; badge: string; ring: string }
 > = {
-  create: {
-    label: 'Ekleme',
-    icon: <PlusCircle className="w-5 h-5" />,
-    badge: 'bg-emerald-950/60 text-[#2ED9A0] border-[#2ED9A0]/40',
-    ring: 'bg-emerald-950/60 border-[#2ED9A0]/40 text-[#2ED9A0]',
-  },
-  update: {
-    label: 'Düzenleme',
-    icon: <Pencil className="w-5 h-5" />,
+  'Teknik Servis': {
+    icon: <Wrench className="w-5 h-5" />,
     badge: 'bg-sky-950/60 text-[#2D9CDB] border-[#2D9CDB]/40',
     ring: 'bg-sky-950/60 border-[#2D9CDB]/40 text-[#2D9CDB]',
   },
-  delete: {
-    label: 'Silme',
-    icon: <Trash2 className="w-5 h-5" />,
-    badge: 'bg-red-950/60 text-red-300 border-red-500/40',
-    ring: 'bg-red-950/60 border-red-500/40 text-red-300',
+  Stok: {
+    icon: <Boxes className="w-5 h-5" />,
+    badge: 'bg-emerald-950/60 text-[#2ED9A0] border-[#2ED9A0]/40',
+    ring: 'bg-emerald-950/60 border-[#2ED9A0]/40 text-[#2ED9A0]',
   },
-  approve: {
-    label: 'Onay',
-    icon: <CheckCircle2 className="w-5 h-5" />,
-    badge: 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40',
-    ring: 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300',
+  Üretim: {
+    icon: <Package className="w-5 h-5" />,
+    badge: 'bg-indigo-950/60 text-indigo-300 border-indigo-500/40',
+    ring: 'bg-indigo-950/60 border-indigo-500/40 text-indigo-300',
   },
-  reject: {
-    label: 'Red',
-    icon: <XCircle className="w-5 h-5" />,
+  Fiş: {
+    icon: <Receipt className="w-5 h-5" />,
     badge: 'bg-amber-950/60 text-amber-300 border-amber-500/40',
     ring: 'bg-amber-950/60 border-amber-500/40 text-amber-300',
   },
+  Sipariş: {
+    icon: <ShoppingCart className="w-5 h-5" />,
+    badge: 'bg-violet-950/60 text-violet-300 border-violet-500/40',
+    ring: 'bg-violet-950/60 border-violet-500/40 text-violet-300',
+  },
+  Müşteri: {
+    icon: <Users className="w-5 h-5" />,
+    badge: 'bg-pink-950/60 text-pink-300 border-pink-500/40',
+    ring: 'bg-pink-950/60 border-pink-500/40 text-pink-300',
+  },
 };
-
-const TABLE_LABELS: Record<string, string> = {
-  devices: 'Cihaz',
-  customers: 'Müşteri',
-  jobs: 'Sipariş',
-  device_prices: 'Cihaz Fiyatı',
-  stock_movements: 'Stok Hareketi',
-  profiles: 'Kullanıcı',
-};
-
-const tableLabel = (table: string) => TABLE_LABELS[table] ?? table;
 
 const formatDate = (value: string) => {
   try {
@@ -239,81 +234,70 @@ const buildDiff = (
   return entries;
 };
 
-const UNKNOWN_ACTOR = 'Kullanıcı bilgisi yok';
-
-const isUnknownActor = (value?: string | null) => {
-  const text = (value ?? '').trim();
-  return text === '' || text.toLocaleLowerCase('tr-TR') === 'bilinmiyor';
-};
-
-const actorName = (log: AuditLogRow) =>
-  isUnknownActor(log.actor_name) ? UNKNOWN_ACTOR : log.actor_name;
-
-const actorEmail = (log: AuditLogRow) =>
-  isUnknownActor(log.actor_email) ? '' : log.actor_email;
-
-
 export const AuditLog: React.FC = () => {
-  const [logs, setLogs] = useState<AuditLogRow[]>([]);
+  const [activities, setActivities] = useState<UnifiedActivity[]>([]);
+  const [errors, setErrors] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [moduleFilter, setModuleFilter] = useState<ModuleFilter>('Hepsi');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [lastChecked, setLastChecked] = useState<string>(() =>
     new Date().toLocaleTimeString('tr-TR')
   );
 
-  const loadLogs = useCallback(async (silent = false) => {
-    if (!silent) setIsLoading(true);
-    setError(null);
+  const loadActivities = useCallback(async () => {
+    setIsLoading(true);
+    setErrors([]);
     try {
-      const data = await getAuditLogs();
-      setLogs(data);
+      const result = await loadUnifiedActivities();
+      setActivities(result.activities);
+      setErrors(result.errors);
       setLastChecked(new Date().toLocaleTimeString('tr-TR'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'İşlem geçmişi yüklenemedi.');
+      setErrors([err instanceof Error ? err.message : 'İşlem geçmişi yüklenemedi.']);
     } finally {
       setIsLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadLogs(false);
-  }, [loadLogs]);
+    loadActivities();
+  }, [loadActivities]);
 
-  const filteredLogs = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    if (!query) return logs;
-    return logs.filter((log) => {
+  const filteredActivities = useMemo(() => {
+    const query = searchQuery.trim().toLocaleLowerCase('tr-TR');
+    return activities.filter((activity) => {
+      if (moduleFilter !== 'Hepsi' && activity.module !== moduleFilter) return false;
+      if (!query) return true;
       const haystack = [
-        log.actor_name,
-        log.actor_email,
-        log.table_name,
-        tableLabel(log.table_name),
-        log.action,
-        ACTION_META[log.action]?.label ?? '',
-        log.record_id,
+        activity.actionType,
+        activity.module,
+        activity.description,
+        activity.user,
+        activity.reference ?? '',
+        activity.audit?.actor_email ?? '',
+        activity.audit?.table_name ?? '',
       ]
         .join(' ')
-        .toLowerCase();
+        .toLocaleLowerCase('tr-TR');
       return haystack.includes(query);
     });
-  }, [logs, searchQuery]);
+  }, [activities, moduleFilter, searchQuery]);
 
   const todayCount = useMemo(() => {
     const today = new Date().toDateString();
-    return logs.filter((log) => {
+    return activities.filter((activity) => {
       try {
-        return new Date(log.created_at).toDateString() === today;
+        return new Date(activity.time).toDateString() === today;
       } catch {
         return false;
       }
     }).length;
-  }, [logs]);
+  }, [activities]);
 
-  const actorCount = useMemo(
-    () => new Set(logs.map((log) => log.actor_email)).size,
-    [logs]
+  const userCount = useMemo(
+    () => new Set(activities.map((activity) => activity.user)).size,
+    [activities]
   );
 
   return (
@@ -327,7 +311,7 @@ export const AuditLog: React.FC = () => {
           <div>
             <h2 className="text-xl sm:text-2xl font-black text-white">İŞLEM GEÇMİŞİ</h2>
             <p className="text-xs sm:text-sm text-gray-400 font-medium">
-              Kim, ne zaman, hangi kaydı ekledi / düzenledi / sildi
+              Servis, stok, üretim, fiş ve sipariş hareketleri tek listede
             </p>
           </div>
         </div>
@@ -337,7 +321,7 @@ export const AuditLog: React.FC = () => {
             Son kontrol: {lastChecked}
           </span>
           <button
-            onClick={() => loadLogs(false)}
+            onClick={loadActivities}
             disabled={isLoading}
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0e1b33] hover:bg-[#152a4e] text-gray-200 text-xs sm:text-sm font-bold border border-[#2D9CDB]/40 transition-colors cursor-pointer disabled:opacity-50"
           >
@@ -358,8 +342,8 @@ export const AuditLog: React.FC = () => {
             <span className="text-xs font-bold text-[#2ED9A0] uppercase tracking-wider block">
               TOPLAM İŞLEM
             </span>
-            <div className="text-3xl font-black text-white mt-1">{logs.length}</div>
-            <span className="text-[11px] text-gray-400 font-medium">Son 200 kayıt</span>
+            <div className="text-3xl font-black text-white mt-1">{activities.length}</div>
+            <span className="text-[11px] text-gray-400 font-medium">Tüm modüller</span>
           </div>
           <div className="w-12 h-12 rounded-xl bg-emerald-950/60 border border-[#2ED9A0]/40 text-[#2ED9A0] flex items-center justify-center">
             <Activity className="w-6 h-6" />
@@ -384,7 +368,7 @@ export const AuditLog: React.FC = () => {
             <span className="text-xs font-bold text-amber-300 uppercase tracking-wider block">
               KULLANICI
             </span>
-            <div className="text-3xl font-black text-white mt-1">{actorCount}</div>
+            <div className="text-3xl font-black text-white mt-1">{userCount}</div>
             <span className="text-[11px] text-gray-400 font-medium">İşlem yapan kişi</span>
           </div>
           <div className="w-12 h-12 rounded-xl bg-amber-950/60 border border-amber-500/40 text-amber-300 flex items-center justify-center">
@@ -393,13 +377,33 @@ export const AuditLog: React.FC = () => {
         </div>
       </div>
 
+      {/* Modül filtresi */}
+      <div className="neon-glow-card rounded-2xl p-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        {MODULE_FILTERS.map((module) => {
+          const isActive = moduleFilter === module;
+          return (
+            <button
+              key={module}
+              onClick={() => setModuleFilter(module)}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer shrink-0 ${
+                isActive
+                  ? 'bg-[#2ED9A0] text-slate-950 font-black shadow-md'
+                  : 'text-gray-300 hover:text-white hover:bg-[#0e1b33]'
+              }`}
+            >
+              {module}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Arama */}
       <div className="neon-glow-card rounded-2xl p-3 flex items-center gap-2">
         <Search className="w-4 h-4 text-gray-400 shrink-0 ml-1" />
         <input
           value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Kişi, e-posta, tablo veya işlem ara..."
+          onChange={(event) => setSearchQuery(event.target.value)}
+          placeholder="Seri no, fiş no, müşteri adı veya açıklama ara..."
           className="w-full bg-transparent outline-none text-sm text-gray-100 placeholder:text-gray-500"
         />
         {searchQuery && (
@@ -412,9 +416,17 @@ export const AuditLog: React.FC = () => {
         )}
       </div>
 
-      {error && (
-        <div className="rounded-2xl border border-red-500/40 bg-red-950/30 p-4 text-sm text-red-300 font-medium">
-          {error}
+      {errors.length > 0 && (
+        <div className="rounded-2xl border border-amber-500/40 bg-amber-950/30 p-4 text-sm text-amber-200 font-medium">
+          <div className="flex items-center gap-2 mb-1">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>Bazı kaynaklar yüklenemedi; diğer kayıtlar listeleniyor.</span>
+          </div>
+          <ul className="list-disc pl-6 text-xs text-amber-200/80">
+            {errors.map((message) => (
+              <li key={message}>{message}</li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -424,25 +436,26 @@ export const AuditLog: React.FC = () => {
           <Loader2 className="w-8 h-8 text-[#2ED9A0] animate-spin mb-3" />
           <p className="text-sm text-gray-300 font-bold">İşlem geçmişi yükleniyor...</p>
         </div>
-      ) : filteredLogs.length === 0 ? (
+      ) : filteredActivities.length === 0 ? (
         <div className="neon-glow-card rounded-2xl p-10 text-center">
           <History className="w-10 h-10 text-gray-500 mx-auto mb-2" />
           <h4 className="font-bold text-white text-base">Kayıt bulunamadı</h4>
           <p className="text-xs text-gray-400 mt-1 max-w-md mx-auto">
-            {logs.length === 0
-              ? 'Henüz işlem kaydı yok. Kayıtların tutulması için Supabase SQL Editor’de audit_logs tablosunun oluşturulduğundan emin olun.'
-              : 'Aramanızla eşleşen işlem yok.'}
+            {activities.length === 0
+              ? 'Henüz işlem kaydı yok. Servis, stok ve sipariş işlemleri kaydedildiğinde burada görünür.'
+              : 'Seçili modül veya aramanızla eşleşen işlem yok.'}
           </p>
         </div>
       ) : (
         <div className="space-y-2.5">
-          {filteredLogs.map((log) => {
-            const meta = ACTION_META[log.action] ?? ACTION_META.update;
-            const isExpanded = expandedId === log.id;
-            const diffEntries = isExpanded ? buildDiff(log.old_data, log.new_data) : [];
+          {filteredActivities.map((activity) => {
+            const meta = MODULE_META[activity.module];
+            const isExpanded = expandedId === activity.id;
+            const audit = activity.audit;
+            const diffEntries = isExpanded && audit ? buildDiff(audit.old_data, audit.new_data) : [];
             return (
               <div
-                key={log.id}
+                key={activity.id}
                 className="neon-glow-card rounded-2xl p-4 shadow-lg border border-[#2D9CDB]/15"
               >
                 <div className="flex items-start gap-3">
@@ -455,49 +468,52 @@ export const AuditLog: React.FC = () => {
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-black text-white text-sm sm:text-base">
-                        {meta.label}
+                        {activity.actionType}
                       </span>
                       <span
                         className={`text-[11px] font-black px-2 py-0.5 rounded-full border ${meta.badge}`}
                       >
-                        {tableLabel(log.table_name)}
+                        {activity.module}
                       </span>
-                      <span className="text-[11px] font-mono text-gray-500">
-                        #{log.record_id}
-                      </span>
+                      {activity.reference && (
+                        <span className="text-[11px] font-mono text-gray-500 break-all">
+                          {activity.reference}
+                        </span>
+                      )}
                     </div>
+
+                    <p className="text-xs sm:text-sm text-gray-300 mt-1.5 break-words">
+                      {activity.description}
+                    </p>
 
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-xs text-gray-400">
                       <span className="flex items-center gap-1.5 min-w-0">
                         <UserIcon className="w-3.5 h-3.5 text-[#2ED9A0] shrink-0" />
-                        <span className="font-bold text-gray-200 truncate">
-                          {actorName(log)}
-                        </span>
-                        {actorEmail(log) && (
-                          <span className="text-gray-500 truncate">({actorEmail(log)})</span>
-                        )}
+                        <span className="font-bold text-gray-200 truncate">{activity.user}</span>
                       </span>
                       <span className="flex items-center gap-1.5">
                         <Clock className="w-3.5 h-3.5 text-[#2D9CDB]" />
-                        {formatDate(log.created_at)}
+                        {formatDate(activity.time)}
                       </span>
                     </div>
                   </div>
 
-                  <button
-                    onClick={() => setExpandedId(isExpanded ? null : log.id)}
-                    className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0e1b33] hover:bg-[#152a4e] text-gray-300 text-[11px] font-bold border border-slate-700 transition-colors cursor-pointer"
-                  >
-                    {isExpanded ? (
-                      <ChevronUp className="w-3.5 h-3.5" />
-                    ) : (
-                      <ChevronDown className="w-3.5 h-3.5" />
-                    )}
-                    Detay
-                  </button>
+                  {audit && (
+                    <button
+                      onClick={() => setExpandedId(isExpanded ? null : activity.id)}
+                      className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0e1b33] hover:bg-[#152a4e] text-gray-300 text-[11px] font-bold border border-slate-700 transition-colors cursor-pointer"
+                    >
+                      {isExpanded ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
+                      Detay
+                    </button>
+                  )}
                 </div>
 
-                {isExpanded && (
+                {isExpanded && audit && (
                   <div className="mt-3 rounded-xl bg-[#0b1526] border border-slate-700/60 p-3">
                     <div className="text-[11px] font-black text-gray-400 uppercase tracking-wider mb-2">
                       Değişiklikler

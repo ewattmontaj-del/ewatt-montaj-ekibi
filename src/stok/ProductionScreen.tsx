@@ -1,9 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
   Factory,
-  Printer,
   RefreshCw,
   ShoppingBag,
 } from 'lucide-react';
@@ -11,17 +10,17 @@ import { AppUser } from '../types';
 import {
   BulkProductionResult,
   DEVICE_COLORS,
+  isAksesuar,
   StokKoliTipi,
   StokModel,
   StokPart,
 } from './types';
 import { BomRow, bulkProduce } from './stokApi';
-import { printDeviceLabels } from './Barcode128';
+import { notifyApp } from '../lib/appNotifications';
 import {
   Badge,
   btnGhost,
   btnPrimary,
-  btnSecondary,
   cardCls,
   EmptyState,
   Field,
@@ -36,6 +35,8 @@ interface Props {
   currentUser: AppUser;
   onReload: () => Promise<void> | void;
   onShowToast: (message: string, type?: 'success' | 'error' | 'info') => void;
+  /** Başarılı kayıt sonrası sonucu gösterip pencereyi kapatmak için çağrılır. */
+  onSaved: (result: BulkProductionResult) => void;
 }
 
 interface Line {
@@ -44,11 +45,6 @@ interface Line {
   checked: boolean;
   /** Kullanıcı miktarı elle değiştirdiyse cihaz sayısı güncellemesi üzerine yazmaz. */
   manual: boolean;
-}
-
-interface ResultMeta {
-  model: string;
-  renk: string | null;
 }
 
 /**
@@ -64,6 +60,7 @@ export const ProductionEntryPanel: React.FC<Props> = ({
   currentUser,
   onReload,
   onShowToast,
+  onSaved,
 }) => {
   const [modelId, setModelId] = useState(models[0]?.id || '');
   const [adet, setAdet] = useState('1');
@@ -73,8 +70,9 @@ export const ProductionEntryPanel: React.FC<Props> = ({
   const [koliMiktar, setKoliMiktar] = useState('1');
   const [lines, setLines] = useState<Line[]>([]);
   const [saving, setSaving] = useState(false);
-  const [result, setResult] = useState<BulkProductionResult | null>(null);
-  const [resultMeta, setResultMeta] = useState<ResultMeta | null>(null);
+  // State güncellemesi render'ı beklediği için aynı tick'teki ikinci tıklamayı
+  // senkron olarak engelleyen kilit.
+  const savingRef = useRef(false);
 
   // Seri no / barkod takibi.
   const [seriTakip, setSeriTakip] = useState(true);
@@ -89,24 +87,34 @@ export const ProductionEntryPanel: React.FC<Props> = ({
     }
   }, [models, modelId]);
 
+  const partById = useMemo(() => new Map(parts.map((p) => [p.id, p])), [parts]);
+  // Aksesuarlar bağımsız satılır; üretim reçetesine asla dahil edilmez.
+  const recipeRows = useMemo(
+    () =>
+      bom.filter((row) => {
+        if (row.model_id !== modelId) return false;
+        const part = partById.get(row.part_id);
+        return part ? !isAksesuar(part) : true;
+      }),
+    [bom, modelId, partById]
+  );
+
   // Model / reçete değişince satırları sıfırla; elle değişiklikler temizlenir.
   useEffect(() => {
-    const rows = bom.filter((row) => row.model_id === modelId);
     setLines(
-      rows.map((row) => ({
+      recipeRows.map((row) => ({
         part_id: row.part_id,
         miktar: String(row.miktar),
         checked: true,
         manual: false,
       }))
     );
-  }, [modelId, bom]);
+  }, [recipeRows]);
 
   // Cihaz sayısı değişince elle değiştirilmemiş satırları güncelle:
   // kullanılacak = reçete miktarı × cihaz sayısı.
   useEffect(() => {
-    const rows = bom.filter((row) => row.model_id === modelId);
-    const recipeByPart = new Map(rows.map((row) => [row.part_id, row.miktar]));
+    const recipeByPart = new Map(recipeRows.map((row) => [row.part_id, row.miktar]));
 
     setLines((prev) =>
       prev.map((line) => {
@@ -116,11 +124,9 @@ export const ProductionEntryPanel: React.FC<Props> = ({
         return { ...line, miktar: String(base * deviceCount) };
       })
     );
-  }, [deviceCount, modelId, bom]);
+  }, [deviceCount, recipeRows]);
 
-  const partById = useMemo(() => new Map(parts.map((p) => [p.id, p])), [parts]);
   const selectedModel = models.find((m) => m.id === modelId) || null;
-  const recipeRows = useMemo(() => bom.filter((row) => row.model_id === modelId), [bom, modelId]);
   const selectedKoli = boxTypes.find((tip) => tip.id === koliTipiId) || null;
   const koliPart = selectedKoli ? partById.get(selectedKoli.part_id) : null;
 
@@ -174,6 +180,8 @@ export const ProductionEntryPanel: React.FC<Props> = ({
   };
 
   const handleSubmit = async () => {
+    if (savingRef.current || saving) return;
+
     if (!selectedModel) {
       onShowToast('Önce bir model seçin.', 'error');
       return;
@@ -213,6 +221,7 @@ export const ProductionEntryPanel: React.FC<Props> = ({
     }
     const kalemler = Array.from(merged.entries()).map(([part_id, miktar]) => ({ part_id, miktar }));
 
+    savingRef.current = true;
     setSaving(true);
     try {
       const saved = await bulkProduce({
@@ -225,10 +234,11 @@ export const ProductionEntryPanel: React.FC<Props> = ({
         seriTakip,
       });
 
-      setResult(saved);
-      setResultMeta({
-        model: selectedModel.kisa_ad,
-        renk: colorRequired ? renk : null,
+      notifyApp({
+        type: 'stock',
+        title: 'Üretim',
+        body: `${selectedModel.kisa_ad} • ${saved.adet} adet`,
+        actor: currentUser.fullName || currentUser.email,
       });
 
       if (saved.seri_nolar.length > 0) {
@@ -241,10 +251,13 @@ export const ProductionEntryPanel: React.FC<Props> = ({
       }
 
       setNotMetni('');
+      // Sonuç üst ekranda gösterilir ve üretim penceresi kapatılır.
+      onSaved(saved);
       await onReload();
     } catch (err: any) {
       onShowToast(err?.message || 'Üretim kaydı oluşturulamadı.', 'error');
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -275,66 +288,6 @@ export const ProductionEntryPanel: React.FC<Props> = ({
           <span className="text-[11px] text-gray-400"> · Seri takibi kapalı</span>
         )}
       </div>
-
-      {result && (
-        <div className="rounded-2xl border border-[#2ED9A0]/50 bg-emerald-950/40 p-4 space-y-3">
-          <div className="flex items-start justify-between gap-3 flex-wrap">
-            <div className="flex items-center gap-2 text-[#2ED9A0] font-black text-sm">
-              <CheckCircle2 className="w-5 h-5" />
-              Kayıt tamamlandı · {result.adet} cihaz · {result.kalem_sayisi} kalem düşüldü
-            </div>
-            <button
-              onClick={() => {
-                setResult(null);
-                setResultMeta(null);
-              }}
-              className={btnGhost}
-            >
-              Yeni Kayıt
-            </button>
-          </div>
-
-          {result.seri_nolar.length > 0 ? (
-            <>
-              <div className="text-xs text-gray-400">
-                Üretilen seri numaraları ({result.seri_nolar.length})
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {result.seri_nolar.map((seri) => (
-                  <span
-                    key={seri}
-                    className="font-mono text-[11px] px-2 py-1 rounded-lg bg-[#0e1b33] border border-[#2ED9A0]/40 text-gray-100"
-                  >
-                    {seri}
-                  </span>
-                ))}
-              </div>
-              <button
-                onClick={() => {
-                  const ok = printDeviceLabels(
-                    result.seri_nolar.map((seri_no) => ({
-                      seri_no,
-                      model: resultMeta?.model || selectedModel?.kisa_ad,
-                      renk: resultMeta?.renk || null,
-                      uretim_tarihi: new Date().toISOString(),
-                    }))
-                  );
-                  if (!ok) {
-                    onShowToast('Yazdırma penceresi engellendi. Popup iznini kontrol edin.', 'error');
-                  }
-                }}
-                className={btnSecondary}
-              >
-                <Printer className="w-4 h-4" /> Toplu Barkod Yazdır
-              </button>
-            </>
-          ) : (
-            <div className="text-xs text-gray-300">
-              Seri takibi kapalı · hazır stok +{result.adet}.
-            </div>
-          )}
-        </div>
-      )}
 
       <div className={`${cardCls} p-4 space-y-3`}>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -376,7 +329,7 @@ export const ProductionEntryPanel: React.FC<Props> = ({
           <span>
             <span className="block text-sm font-bold text-white">Seri no / barkod ile takip et</span>
             <span className="block text-[11px] text-gray-400">
-              Her cihaz için ayrı seri no oluşturulur ve barkod yazdırılabilir.
+              Her cihaz için ayrı seri no oluşturulur.
             </span>
           </span>
         </label>

@@ -2,7 +2,8 @@ import React from 'react';
 import { ActiveTab, AppUser, UserTheme } from '../types';
 import { BrandLogo } from './BrandLogo';
 import { UserAvatar } from './UserAvatar';
-import { Users, Wrench, Plus, Package, ShieldCheck, Sun, Moon, Tag, History, Boxes } from 'lucide-react';
+import { NotificationBell } from './NotificationBell';
+import { Wrench, Plus, Package, ShieldCheck, Sun, Moon, History, Boxes, Bell } from 'lucide-react';
 
 interface HeaderProps {
   activeTab: ActiveTab;
@@ -40,22 +41,7 @@ export const Header: React.FC<HeaderProps> = ({
       id: 'panel',
       label: 'TEKNİK SERVİS',
       icon: <Wrench className="w-5 h-5" />,
-    },
-    {
-      id: 'musteriler',
-      label: 'MÜŞTERİLER',
-      icon: <Users className="w-5 h-5" />,
-    },
-    {
-      id: 'cihaz_takip',
-      label: 'CİHAZ TAKİBİ',
-      icon: <Wrench className="w-5 h-5" />,
       badge: activeCount > 0 ? activeCount : undefined,
-    },
-    {
-      id: 'fiyat_tablosu',
-      label: 'CİHAZ FİYAT TABLOSU',
-      icon: <Tag className="w-5 h-5" />,
     },
     {
       id: 'stok',
@@ -134,6 +120,9 @@ export const Header: React.FC<HeaderProps> = ({
               )}
             </button>
 
+            {/* Uygulama içi bildirimler */}
+            <NotificationBell />
+
             {/* Profile Avatar & Pill (Clickable) */}
             <button
               onClick={onOpenProfile}
@@ -162,7 +151,7 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        {/* PANEL ve MÜŞTERİLER butonlarının olduğu alan */}
+        {/* Üst menü sekmeleri */}
         <nav className="neon-glow-card rounded-2xl px-2 sm:px-4 py-1.5 my-2 flex items-center gap-1.5 sm:gap-4 overflow-x-auto no-scrollbar">
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;

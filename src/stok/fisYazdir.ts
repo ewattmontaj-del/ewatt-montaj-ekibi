@@ -25,6 +25,9 @@ export interface FisData {
   items: FisItem[];
 }
 
+const LOGO_URL = '/logo.png';
+const FIS_NOTU = 'Bu fiş fiyat bilgisi içermez, KDV hesaplaması yapılmamıştır.';
+
 function escapeHtml(value: string): string {
   return (value || '')
     .replace(/&/g, '&amp;')
@@ -34,7 +37,7 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function formatDate(value: string): string {
+export function formatFisDate(value: string): string {
   if (!value) return '—';
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
   if (match) return `${match[3]}.${match[2]}.${match[1]}`;
@@ -54,6 +57,7 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
 
   const autoPrint = options?.autoPrint !== false;
   const showDeviceColumns = fis.showDeviceColumns !== false;
+  const logoUrl = new URL(LOGO_URL, window.location.href).href;
 
   const rows = fis.items
     .map((item, index) => {
@@ -68,14 +72,23 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
     })
     .join('');
 
-  const teslimEden = fis.teslimEden?.trim()
-    ? `<div class="teslim-eden">Teslim Eden: <b>${escapeHtml(fis.teslimEden.trim())}</b></div>`
+  const emptyColspan = showDeviceColumns ? 5 : 3;
+  const teslimEden = fis.teslimEden?.trim() || '—';
+  const olusturan = fis.olusturan?.trim() || '—';
+  const not = fis.notMetni?.trim();
+  const notRow = not
+    ? `<div class="box-row box-note"><span>Not</span><b>${escapeHtml(not)}</b></div>`
     : '';
 
-  const emptyColspan = showDeviceColumns ? 5 : 3;
-
-  const note = fis.notMetni?.trim()
-    ? `<div class="note"><span>Not</span><b>${escapeHtml(fis.notMetni.trim())}</b></div>`
+  const printScript = autoPrint
+    ? `<script>
+        (function () {
+          var done = false;
+          function run() { if (done) return; done = true; window.print(); }
+          window.addEventListener('load', function () { setTimeout(run, 150); });
+          setTimeout(run, 1200);
+        })();
+      <\/script>`
     : '';
 
   win.document.write(`<!doctype html>
@@ -84,42 +97,101 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
   <meta charset="utf-8" />
   <title>${escapeHtml(fis.fisNo)} · EWatt Çıkış Fişi</title>
   <style>
-    @page { size: A4; margin: 16mm; }
+    :root {
+      --yesil: #3fb833;
+      --mavi: #1e90e8;
+      --lacivert: #0b1f3a;
+      --zebra: #f1f5fa;
+    }
+    @page { size: A4; margin: 14mm; }
     * { box-sizing: border-box; }
+    html, body {
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
     body {
       margin: 0;
-      padding: 16mm;
+      padding: 14mm;
       font-family: 'Segoe UI', Arial, sans-serif;
-      color: #0f172a;
+      color: var(--lacivert);
       background: #fff;
       font-size: 11pt;
     }
-    .sheet { max-width: 178mm; margin: 0 auto; }
+    .sheet { max-width: 180mm; margin: 0 auto; }
     header {
       display: flex;
       justify-content: space-between;
-      align-items: flex-start;
-      gap: 12mm;
-      border-bottom: 2px solid #0f172a;
-      padding-bottom: 5mm;
+      align-items: center;
+      gap: 10mm;
+      padding-bottom: 4mm;
     }
-    .brand { font-size: 18pt; font-weight: 900; margin: 0; letter-spacing: 0.4px; }
-    .doc-title { font-size: 13pt; font-weight: 700; margin: 1.5mm 0 0; color: #334155; }
-    .meta { min-width: 58mm; }
-    .meta div { display: flex; justify-content: space-between; gap: 6mm; padding: 1mm 0; }
-    .meta span { color: #64748b; font-size: 9pt; }
-    .meta b { font-size: 9.5pt; }
-    .info { margin: 6mm 0 5mm; display: grid; grid-template-columns: 1fr 1fr; gap: 3mm 8mm; }
-    .info > div { display: flex; flex-direction: column; gap: 0.8mm; }
-    .info span { color: #64748b; font-size: 9pt; }
-    .info b { font-size: 10.5pt; }
-    .note { grid-column: 1 / -1; }
-    .teslim-eden { margin: 0 0 5mm; font-size: 10.5pt; }
-    .teslim-eden b { font-weight: 700; }
-    table { width: 100%; border-collapse: collapse; margin-top: 2mm; }
-    th, td { border: 1px solid #94a3b8; padding: 2.5mm 2mm; vertical-align: top; }
-    th { background: #e2e8f0; font-size: 9pt; text-align: left; }
-    td { font-size: 10pt; }
+    .brand { display: flex; align-items: center; gap: 3mm; }
+    .brand img {
+      width: 26mm;
+      height: 26mm;
+      object-fit: contain;
+      border: 1px solid #dce6f2;
+      border-radius: 3mm;
+      background: #fff;
+    }
+    .brand-sub {
+      margin-top: 1.5mm;
+      font-size: 8pt;
+      font-weight: 800;
+      letter-spacing: 1.2px;
+      color: var(--lacivert);
+    }
+    .doc-side { text-align: right; min-width: 62mm; }
+    .doc-title {
+      display: inline-block;
+      background: var(--mavi);
+      color: #fff;
+      font-size: 13pt;
+      font-weight: 800;
+      padding: 1.8mm 5mm;
+      border-radius: 2mm;
+      letter-spacing: 0.4px;
+    }
+    .meta { margin-top: 3mm; width: 100%; border-collapse: collapse; }
+    .meta td { padding: 0.8mm 0; font-size: 9pt; }
+    .meta td:first-child { text-align: left; color: #5b6b80; }
+    .meta td:last-child { text-align: right; font-weight: 800; color: var(--lacivert); }
+    .accent-bar {
+      height: 2.2mm;
+      border-radius: 2mm;
+      background: linear-gradient(90deg, var(--yesil) 0%, var(--yesil) 32%, var(--mavi) 32%, var(--mavi) 100%);
+      margin-bottom: 5mm;
+    }
+    .info-box {
+      border: 1px solid #cfdceb;
+      border-top: 3px solid var(--yesil);
+      border-radius: 3mm;
+      background: #fafcff;
+      padding: 3mm 4mm;
+      margin-bottom: 5mm;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2mm 8mm;
+    }
+    .box-row { display: flex; flex-direction: column; gap: 0.6mm; }
+    .box-row span { color: #5b6b80; font-size: 8.5pt; font-weight: 700; }
+    .box-row b { font-size: 10.5pt; color: var(--lacivert); }
+    .box-note { grid-column: 1 / -1; }
+    table.items { width: 100%; border-collapse: collapse; margin-top: 2mm; }
+    table.items th, table.items td {
+      border: 1px solid #cbd8e8;
+      padding: 2.5mm 2mm;
+      vertical-align: top;
+    }
+    table.items th {
+      background: var(--mavi);
+      color: #fff;
+      font-size: 9pt;
+      text-align: left;
+      font-weight: 800;
+    }
+    table.items td { font-size: 10pt; color: var(--lacivert); }
+    table.items tbody tr:nth-child(even) { background: var(--zebra); }
     .center { text-align: center; }
     .mono { font-family: Consolas, 'Courier New', monospace; font-size: 9pt; }
     .signatures {
@@ -129,13 +201,13 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
       margin-top: 20mm;
     }
     .signature { text-align: center; }
-    .signature .line { border-top: 1px solid #0f172a; height: 16mm; }
-    .signature span { font-size: 10pt; font-weight: 700; }
+    .signature .line { border-top: 1px solid var(--lacivert); height: 16mm; }
+    .signature span { font-size: 10pt; font-weight: 800; color: var(--lacivert); }
     footer {
       margin-top: 10mm;
       padding-top: 3mm;
-      border-top: 1px solid #cbd5e1;
-      color: #64748b;
+      border-top: 2px solid var(--yesil);
+      color: #41546d;
       font-size: 8.5pt;
       text-align: center;
     }
@@ -145,37 +217,43 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
   </style>
 </head>
 <body>
-  <div class="sheet">
+  <div class="sheet" data-fis-no="${escapeHtml(fis.fisNo)}">
     <header>
-      <div>
-        <p class="brand">EWATT Montaj Ekibi</p>
-        <p class="doc-title">Çıkış Fişi</p>
+      <div class="brand">
+        <img src="${escapeHtml(logoUrl)}" alt="EWatt Logo" />
+        <div>
+          <div class="brand-sub">EWATT MONTAJ EKİBİ</div>
+        </div>
       </div>
-      <div class="meta">
-        <div><span>Fiş No</span><b>${escapeHtml(fis.fisNo)}</b></div>
-        <div><span>Tarih</span><b>${escapeHtml(formatDate(fis.tarih))}</b></div>
+      <div class="doc-side">
+        <div class="doc-title">Çıkış Fişi</div>
+        <table class="meta">
+          <tr><td>Fiş No</td><td>${escapeHtml(fis.fisNo || '—')}</td></tr>
+          <tr><td>Tarih</td><td>${escapeHtml(formatFisDate(fis.tarih))}</td></tr>
+        </table>
       </div>
     </header>
 
-    <section class="info">
-      <div><span>Müşteri</span><b>${escapeHtml(fis.musteriAdi)}</b></div>
-      <div><span>Düzenleyen</span><b>${escapeHtml(fis.olusturan || '—')}</b></div>
-      ${note}
+    <div class="accent-bar"></div>
+
+    <section class="info-box">
+      <div class="box-row"><span>Müşteri</span><b>${escapeHtml(fis.musteriAdi || '—')}</b></div>
+      <div class="box-row"><span>Teslim Eden</span><b>${escapeHtml(teslimEden)}</b></div>
+      <div class="box-row"><span>Düzenleyen</span><b>${escapeHtml(olusturan)}</b></div>
+      ${notRow}
     </section>
 
-    ${teslimEden}
-
-    <table>
+    <table class="items">
       <thead>
         <tr>
-          <th style="width:10mm" class="center">#</th>
+          <th style="width:12mm" class="center">#</th>
           <th>Ürün / Parça</th>
           ${
             showDeviceColumns
               ? `<th style="width:24mm" class="center">Renk</th>
           <th style="width:18mm" class="center">Miktar</th>
           <th style="width:48mm">Seri No</th>`
-              : `<th style="width:22mm" class="center">Miktar</th>`
+              : `<th style="width:24mm" class="center">Miktar</th>`
           }
         </tr>
       </thead>
@@ -195,22 +273,13 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
       </div>
     </div>
 
-    <footer>
-      Bu fiş fiyat bilgisi içermez; KDV hesaplaması yapılmamıştır.
-    </footer>
+    <footer>${FIS_NOTU}</footer>
   </div>
+  ${printScript}
 </body>
 </html>`);
   win.document.close();
   win.focus();
-
-  if (autoPrint) {
-    // document.write sonrası load olayı her tarayıcıda tetiklenmeyebilir;
-    // yazdırma penceresini kısa bir gecikmeyle doğrudan aç.
-    win.setTimeout(() => {
-      win.print();
-    }, 300);
-  }
 
   return true;
 }
