@@ -184,7 +184,7 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
                       <button
                         onClick={() => handlePrintSmall(device)}
                         className={btnGhost}
-                        title="Küçük cihaz etiketi (40x15 mm)"
+                        title="Küçük cihaz etiketi (50x20 mm, 300 DPI)"
                       >
                         <Printer className="w-3.5 h-3.5" /> Küçük etiket
                       </button>

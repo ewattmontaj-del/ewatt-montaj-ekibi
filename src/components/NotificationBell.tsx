@@ -63,7 +63,7 @@ export const NotificationBell: React.FC = () => {
   }, [version]);
 
   return (
-    <div ref={containerRef} className="relative shrink-0">
+    <div ref={containerRef} className="shrink-0 sm:relative">
       <button
         onClick={() => setOpen((v) => !v)}
         title="Bildirimler"
@@ -79,7 +79,7 @@ export const NotificationBell: React.FC = () => {
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full mt-2 w-[min(22rem,calc(100vw-2rem))] neon-glow-card rounded-2xl overflow-hidden z-50 shadow-2xl border border-slate-700">
+        <div className="absolute left-auto right-1 top-full mt-2 w-[min(400px,calc(100vw-32px))] max-h-[70vh] overflow-y-auto neon-glow-card rounded-2xl z-50 shadow-2xl border border-slate-700 sm:right-0 sm:w-[min(22rem,calc(100vw-2rem))] sm:max-h-none sm:overflow-hidden">
           <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-slate-700 bg-[#0e1b33]">
             <div className="flex items-center gap-2">
               <Bell className="w-4 h-4 text-[#2D9CDB]" />
@@ -107,7 +107,7 @@ export const NotificationBell: React.FC = () => {
               Henüz bildirim yok. Yeni kayıt, durum değişikliği ve stok işlemleri burada görünür.
             </div>
           ) : (
-            <div className="max-h-80 overflow-y-auto divide-y divide-slate-800">
+            <div className="max-h-none overflow-visible divide-y divide-slate-800 sm:max-h-80 sm:overflow-y-auto">
               {notifications.map((n) => {
                 const meta = TYPE_META[n.type] || TYPE_META.record;
                 return (

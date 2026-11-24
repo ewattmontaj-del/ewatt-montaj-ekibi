@@ -21,9 +21,18 @@ interface Props {
   bom: BomRow[];
   onReload: () => Promise<void> | void;
   onShowToast: (message: string, type?: 'success' | 'error' | 'info') => void;
+  /** Gömülü kullanımda başlık ve üstteki ekleme butonları gizlenir. */
+  hideHeader?: boolean;
 }
 
-export const BoxTypesScreen: React.FC<Props> = ({ boxTypes, parts, bom, onReload, onShowToast }) => {
+export const BoxTypesScreen: React.FC<Props> = ({
+  boxTypes,
+  parts,
+  bom,
+  onReload,
+  onShowToast,
+  hideHeader = false,
+}) => {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<StokKoliTipi | null>(null);
   const [ad, setAd] = useState('');
@@ -122,22 +131,24 @@ export const BoxTypesScreen: React.FC<Props> = ({ boxTypes, parts, bom, onReload
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-black text-white">Koli Tipleri</h2>
-          <p className="text-xs text-gray-400">
-            Her koli tipi, türü <b>koli</b> olan bir parçaya bağlanır. Üretimde koli seçilirse stoğu düşer.
-          </p>
+      {!hideHeader && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-black text-white">Koli Tipleri</h2>
+            <p className="text-xs text-gray-400">
+              Her koli tipi, türü <b>koli</b> olan bir parçaya bağlanır. Üretimde koli seçilirse stoğu düşer.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <button onClick={() => setPartOpen(true)} className={btnSecondary}>
+              <Plus className="w-4 h-4" /> Koli Parçası
+            </button>
+            <button onClick={openCreate} className={btnPrimary} disabled={koliParts.length === 0}>
+              <Plus className="w-4 h-4" /> Yeni Koli Tipi
+            </button>
+          </div>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <button onClick={() => setPartOpen(true)} className={btnSecondary}>
-            <Plus className="w-4 h-4" /> Koli Parçası
-          </button>
-          <button onClick={openCreate} className={btnPrimary} disabled={koliParts.length === 0}>
-            <Plus className="w-4 h-4" /> Yeni Koli Tipi
-          </button>
-        </div>
-      </div>
+      )}
 
       {koliParts.length === 0 && (
         <div className="rounded-xl border border-amber-500/40 bg-amber-950/30 p-3 text-xs text-amber-200">

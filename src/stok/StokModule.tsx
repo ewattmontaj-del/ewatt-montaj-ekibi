@@ -1,10 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Box,
   Boxes,
   Database,
   LayoutDashboard,
-  ListChecks,
   PackageCheck,
   PackageSearch,
   ReceiptText,
@@ -27,11 +25,10 @@ import { DashboardScreen } from './DashboardScreen';
 import { PartsScreen } from './PartsScreen';
 import { ModelsScreen } from './ModelsScreen';
 import { RecipeScreen } from './RecipeScreen';
-import { BoxTypesScreen } from './BoxTypesScreen';
 import { ReadyDevicesScreen } from './ReadyDevicesScreen';
 import { DevicesScreen } from './DevicesScreen';
 import { FislerScreen } from './FislerScreen';
-import { btnPrimary, cardCls, Spinner } from './ui';
+import { btnGhost, btnPrimary, cardCls, Spinner } from './ui';
 
 interface Props {
   currentUser: AppUser;
@@ -40,10 +37,8 @@ interface Props {
 
 const TABS: { id: StokTab; label: string; icon: React.ReactNode }[] = [
   { id: 'panel', label: 'Panel', icon: <LayoutDashboard className="w-4 h-4" /> },
-  { id: 'parcalar', label: 'Parçalar', icon: <PackageSearch className="w-4 h-4" /> },
+  { id: 'parcalar', label: 'Parçalar Deposu', icon: <PackageSearch className="w-4 h-4" /> },
   { id: 'modeller', label: 'Modeller', icon: <Boxes className="w-4 h-4" /> },
-  { id: 'recete', label: 'Reçete', icon: <ListChecks className="w-4 h-4" /> },
-  { id: 'koli', label: 'Koli Tipleri', icon: <Box className="w-4 h-4" /> },
   { id: 'hazir', label: 'Hazır Cihaz Stoğu', icon: <Warehouse className="w-4 h-4" /> },
   { id: 'cihazlar', label: 'Cihazlar', icon: <PackageCheck className="w-4 h-4" /> },
   { id: 'fisler', label: 'Fişler', icon: <ReceiptText className="w-4 h-4" /> },
@@ -140,7 +135,7 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
 
       <nav className={`${cardCls} px-2 py-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar`}>
         {TABS.map((item) => {
-          const active = tab === item.id;
+          const active = tab === item.id || (tab === 'recete' && item.id === 'modeller');
           return (
             <button
               key={item.id}
@@ -217,7 +212,7 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
               onShowToast={onShowToast}
             />
           )}
-          {tab === 'modeller' && (
+          {(tab === 'modeller' || tab === 'recete') && (
             <ModelsScreen
               models={models}
               bom={bom}
@@ -227,23 +222,22 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
             />
           )}
           {tab === 'recete' && (
-            <RecipeScreen
-              models={models}
-              parts={parts}
-              bom={bom}
-              initialModelId={recipeModelId}
-              onReload={reload}
-              onShowToast={onShowToast}
-            />
-          )}
-          {tab === 'koli' && (
-            <BoxTypesScreen
-              boxTypes={boxTypes}
-              parts={parts}
-              bom={bom}
-              onReload={reload}
-              onShowToast={onShowToast}
-            />
+            <div className="space-y-3">
+              <div className={`${cardCls} px-4 py-2.5 flex items-center justify-between gap-3`}>
+                <span className="text-xs font-bold text-gray-300">Modeller / Reçete</span>
+                <button onClick={() => setTab('modeller')} className={btnGhost}>
+                  Kapat
+                </button>
+              </div>
+              <RecipeScreen
+                models={models}
+                parts={parts}
+                bom={bom}
+                initialModelId={recipeModelId}
+                onReload={reload}
+                onShowToast={onShowToast}
+              />
+            </div>
           )}
           {tab === 'hazir' && (
             <ReadyDevicesScreen

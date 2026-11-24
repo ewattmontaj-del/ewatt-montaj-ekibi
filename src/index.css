@@ -12,10 +12,29 @@ body {
   transition: background-color 0.25s ease, color 0.25s ease;
 }
 
-/* Beyaz (Light) Mod için Zemin & Yazı */
-html[data-theme="light"] body {
-  background-color: #F1F5F9;
-  color: #0F172A;
+/* Beyaz (Light) Mod için palet — koyu tema (dark) kuralları değiştirilmez. */
+html[data-theme="light"] {
+  --lt-page-bg: #F8FAFC;
+  --lt-card-bg: #FFFFFF;
+  --lt-card-border: #CBD5E1;
+  --lt-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  --lt-surface-bg: #F1F5F9;
+  --lt-text-primary: #1E293B;
+  --lt-text-secondary: #475569;
+  --lt-text-tertiary: #94A3B8;
+  --lt-divider: #E2E8F0;
+  --lt-bar-bg: #FFFFFF;
+  --lt-bar-text: #1E293B;
+  --lt-critical: #DC2626;
+  --lt-success: #16A34A;
+  --lt-warning: #D97706;
+}
+
+/* Sayfa: yumuşak kırık beyaz; kartlar: temiz beyaz */
+html[data-theme="light"] body,
+html[data-theme="light"] .theme-light {
+  background-color: var(--lt-page-bg);
+  color: var(--lt-text-primary);
 }
 
 /* Düz ve Temiz Kartlar - Gölge ve Kutu Animasyonları Kaldırıldı */
@@ -35,163 +54,288 @@ html[data-theme="light"] body {
 
 /* ================= BEYAZ (LIGHT) MOD STİLLERİ ================= */
 html[data-theme="light"] .neon-glow-card {
-  background-color: #FFFFFF !important;
-  border: 1px solid #CBD5E1 !important;
-  box-shadow: none !important;
+  background-color: var(--lt-card-bg) !important;
+  border: 1px solid var(--lt-card-border) !important;
+  box-shadow: var(--lt-card-shadow) !important;
   animation: none !important;
 }
 
 html[data-theme="light"] .neon-border-pulse {
-  border: 1px solid #CBD5E1 !important;
+  border: 1px solid var(--lt-divider) !important;
   box-shadow: none !important;
   animation: none !important;
 }
 
+/* Üst menü çubuğu, sekme çubukları ve tablo başlık bandı açık renkli olur */
+html[data-theme="light"] .theme-header-bg,
+html[data-theme="light"] header .neon-glow-card,
+html[data-theme="light"] nav.neon-glow-card {
+  background-color: var(--lt-bar-bg) !important;
+  border-color: var(--lt-divider) !important;
+  box-shadow: none !important;
+}
+
 html[data-theme="light"] .theme-header-bg {
-  background-color: rgba(255, 255, 255, 0.95) !important;
-  border-bottom: 1px solid rgba(226, 232, 240, 0.9) !important;
+  border-bottom: 1px solid var(--lt-divider) !important;
 }
 
-html[data-theme="light"] .theme-text-primary {
-  color: #0F172A !important;
+html[data-theme="light"] thead,
+html[data-theme="light"] thead.bg-\[\#0e1b33\] {
+  background-color: var(--lt-surface-bg) !important;
+  color: var(--lt-text-secondary) !important;
+  border-bottom: 1px solid var(--lt-divider) !important;
 }
 
-/* Beyaz Modda Başlık ve Yazı Renkleri (Siyah ve Koyu Gri, Okunabilir) */
+/* Yazı kontrastları: açık zeminde koyu lacivert-gri */
+html[data-theme="light"] .theme-text-primary,
 html[data-theme="light"] h1,
 html[data-theme="light"] h2,
 html[data-theme="light"] h3,
 html[data-theme="light"] h4,
 html[data-theme="light"] h5,
-html[data-theme="light"] .neon-glow-card .text-white,
-html[data-theme="light"] main .text-white {
-  color: #0F172A !important;
+html[data-theme="light"] .text-white,
+html[data-theme="light"] .text-gray-200,
+html[data-theme="light"] .text-gray-300 {
+  color: var(--lt-text-primary) !important;
 }
 
-html[data-theme="light"] .neon-glow-card .text-gray-200,
-html[data-theme="light"] main .text-gray-200 {
-  color: #1E293B !important;
+html[data-theme="light"] .text-gray-400 {
+  color: var(--lt-text-secondary) !important;
 }
 
-html[data-theme="light"] .neon-glow-card .text-gray-300,
-html[data-theme="light"] main .text-gray-300 {
-  color: #334155 !important;
-}
-
-html[data-theme="light"] .neon-glow-card .text-gray-400,
-html[data-theme="light"] main .text-gray-400 {
-  color: #64748B !important;
-}
-
-/* Beyaz Modda İç Kutu ve Rozet Zeminleri */
-html[data-theme="light"] .bg-\[\#0e1b33\] {
-  background-color: #F1F5F9 !important;
-  color: #0F172A !important;
-}
-
-html[data-theme="light"] .bg-\[\#13233F\] {
-  background-color: #FFFFFF !important;
-  color: #0F172A !important;
-}
-
+/* Koyu zeminli kutular, rozetler ve ikincil düğmeler açık temaya uyar */
+html[data-theme="light"] .bg-\[\#0e1b33\],
+html[data-theme="light"] .bg-\[\#0e1b33\]\/40,
+html[data-theme="light"] .bg-\[\#0e1b33\]\/50,
+html[data-theme="light"] .bg-\[\#0e1b33\]\/60,
+html[data-theme="light"] .bg-\[\#0e1b33\]\/70,
+html[data-theme="light"] .bg-\[\#0e1b33\]\/80,
+html[data-theme="light"] .bg-\[\#0d182e\],
+html[data-theme="light"] .bg-\[\#10203d\],
+html[data-theme="light"] .bg-\[\#0f1a2e\],
+html[data-theme="light"] .bg-\[\#16264a\],
+html[data-theme="light"] .bg-\[\#13233F\],
 html[data-theme="light"] .bg-\[\#0B132B\] {
-  background-color: #F8FAFC !important;
+  background-color: var(--lt-surface-bg) !important;
+  color: var(--lt-text-primary) !important;
+  border-color: var(--lt-divider) !important;
 }
 
-/* Beyaz Modda Renkli Uyarı / Durum Kutuları (Pastel & Net Okunur) */
-html[data-theme="light"] .bg-red-950\/40,
-html[data-theme="light"] .bg-red-950\/30 {
-  background-color: #FEF2F2 !important;
+/* Etiketler (Badge): açık pastel zemin + koyu yazı */
+html[data-theme="light"] .bg-red-950\/30,
+html[data-theme="light"] .bg-red-950\/40 {
+  background-color: #FEE2E2 !important;
+  color: var(--lt-critical) !important;
   border-color: #FECACA !important;
 }
 
 html[data-theme="light"] .bg-amber-950\/30,
 html[data-theme="light"] .bg-amber-950\/40,
 html[data-theme="light"] .bg-amber-950\/60 {
-  background-color: #FFFBEB !important;
+  background-color: #FEF3C7 !important;
+  color: var(--lt-warning) !important;
   border-color: #FDE68A !important;
 }
 
 html[data-theme="light"] .bg-emerald-950\/40,
+html[data-theme="light"] span.bg-emerald-950\/50,
 html[data-theme="light"] .bg-emerald-950\/60 {
-  background-color: #ECFDF5 !important;
-  border-color: #A7F3D0 !important;
+  background-color: #DCFCE7 !important;
+  color: #166534 !important;
+  border-color: #BBF7D0 !important;
 }
 
-/* Beyaz Modda Renkli Metin Kontrastları */
-html[data-theme="light"] .text-amber-300 {
-  color: #B45309 !important;
+html[data-theme="light"] .bg-sky-950\/50 {
+  background-color: #E0F2FE !important;
+  color: #0369A1 !important;
+  border-color: #BAE6FD !important;
 }
 
-html[data-theme="light"] .text-amber-400 {
-  color: #D97706 !important;
+/* Durum metinleri */
+html[data-theme="light"] .text-amber-300,
+html[data-theme="light"] .text-amber-400,
+html[data-theme="light"] .text-yellow-400,
+html[data-theme="light"] .text-yellow-500 {
+  color: var(--lt-warning) !important;
 }
 
-html[data-theme="light"] .text-red-400 {
-  color: #DC2626 !important;
+html[data-theme="light"] .text-red-300,
+html[data-theme="light"] .text-red-400,
+html[data-theme="light"] .text-red-500 {
+  color: var(--lt-critical) !important;
 }
 
-/* Beyaz Modda Form Elemanları */
+html[data-theme="light"] .text-\[\#2ED9A0\],
+html[data-theme="light"] .text-\[\#5EBE2F\],
+html[data-theme="light"] .text-emerald-300,
+html[data-theme="light"] .text-emerald-400,
+html[data-theme="light"] .text-green-400,
+html[data-theme="light"] .text-green-500 {
+  color: var(--lt-success) !important;
+}
+
+html[data-theme="light"] .text-sky-300,
+html[data-theme="light"] .text-sky-400,
+html[data-theme="light"] .text-\[\#2D9CDB\],
+html[data-theme="light"] .text-\[\#8FD3FF\] {
+  color: #0369A1 !important;
+}
+
+/* Form elemanları */
 html[data-theme="light"] input,
 html[data-theme="light"] select,
 html[data-theme="light"] textarea {
-  background-color: #FFFFFF !important;
-  color: #0F172A !important;
-  border-color: #CBD5E1 !important;
+  background-color: var(--lt-card-bg) !important;
+  color: var(--lt-text-primary) !important;
+  border-color: var(--lt-card-border) !important;
 }
 
 html[data-theme="light"] input::placeholder,
 html[data-theme="light"] textarea::placeholder {
-  color: #94A3B8 !important;
+  color: var(--lt-text-tertiary) !important;
 }
 
-/* Beyaz Modda Çizgiler ve Ayırıcılar */
+/* İnce ayırıcılar */
 html[data-theme="light"] .divide-gray-800\/80 > :not([hidden]) ~ :not([hidden]),
 html[data-theme="light"] .divide-gray-800 > :not([hidden]) ~ :not([hidden]),
+html[data-theme="light"] .border-\[\#1E3A5F\],
+html[data-theme="light"] .border-\[\#1E3A5F\]\/60,
+html[data-theme="light"] .border-\[\#2D9CDB\],
+html[data-theme="light"] .border-\[\#2D9CDB\]\/20,
+html[data-theme="light"] .border-\[\#2D9CDB\]\/25,
+html[data-theme="light"] .border-\[\#2D9CDB\]\/30,
+html[data-theme="light"] .border-\[\#2D9CDB\]\/40,
+html[data-theme="light"] .border-\[\#2D9CDB\]\/60,
+html[data-theme="light"] .border-\[\#2ED9A0\]\/40,
+html[data-theme="light"] .border-\[\#5EBE2F\]\/30,
+html[data-theme="light"] .border-slate-700,
+html[data-theme="light"] .border-gray-700,
 html[data-theme="light"] .border-gray-800 {
-  border-color: #E2E8F0 !important;
+  border-color: var(--lt-divider) !important;
 }
 
-html[data-theme="light"] .border-slate-700 {
-  border-color: #CBD5E1 !important;
-}
-
-/* Beyaz Modda Hover Durumları */
+/* Hover durumları */
 html[data-theme="light"] .hover\:bg-\[\#0e1b33\]\/60:hover,
 html[data-theme="light"] .hover\:bg-\[\#0e1b33\]:hover,
 html[data-theme="light"] .hover\:bg-\[\#152a4e\]:hover,
+html[data-theme="light"] .hover\:bg-\[\#1a3158\]:hover,
 html[data-theme="light"] .hover\:bg-\[\#1a3158\]\/50:hover {
-  background-color: #F1F5F9 !important;
+  background-color: var(--lt-surface-bg) !important;
 }
 
-/* Beyaz Modda Buton Metin Koruması (Yeşil, Kırmızı, Mavi butonların yazısı beyaz kalmalı) */
+html[data-theme="light"] .hover\:text-white:hover {
+  color: var(--lt-text-primary) !important;
+}
+
+/* Renkli / koyu zeminlerde beyaz yazı korunur */
 html[data-theme="light"] button.bg-\[\#5EBE2F\],
 html[data-theme="light"] button.bg-\[\#5EBE2F\] span,
-html[data-theme="light"] button.bg-red-600,
-html[data-theme="light"] button.bg-red-600 span,
+html[data-theme="light"] .bg-\[\#5EBE2F\],
+html[data-theme="light"] .bg-\[\#5EBE2F\] span,
+html[data-theme="light"] .bg-\[\#16a34a\],
+html[data-theme="light"] .bg-\[\#16a34a\] span,
 html[data-theme="light"] button.bg-\[\#0090D9\],
 html[data-theme="light"] button.bg-\[\#0090D9\] span,
+html[data-theme="light"] .bg-\[\#0090D9\],
+html[data-theme="light"] .bg-\[\#0090D9\] span,
+html[data-theme="light"] .bg-\[\#2D9CDB\],
+html[data-theme="light"] .bg-\[\#2D9CDB\] span,
+html[data-theme="light"] .bg-\[\#2563EB\],
+html[data-theme="light"] .bg-\[\#2563EB\] span,
+html[data-theme="light"] .bg-\[\#10B981\],
+html[data-theme="light"] .bg-\[\#10B981\] span,
+html[data-theme="light"] .bg-\[\#2B2B2B\],
+html[data-theme="light"] .bg-\[\#2B2B2B\] span,
+html[data-theme="light"] button.bg-red-600,
+html[data-theme="light"] button.bg-red-600 span,
+html[data-theme="light"] .bg-red-500,
+html[data-theme="light"] .bg-red-500 span,
 html[data-theme="light"] .bg-red-600,
-html[data-theme="light"] .bg-red-600 span {
+html[data-theme="light"] .bg-red-600 span,
+html[data-theme="light"] .bg-emerald-600,
+html[data-theme="light"] .bg-emerald-600 span {
   color: #FFFFFF !important;
 }
 
-/* Beyaz Modda Navigasyon Sekmeleri */
-html[data-theme="light"] nav button:not(.bg-\[\#2ED9A0\]) {
-  color: #475569 !important;
-}
-html[data-theme="light"] nav button:not(.bg-\[\#2ED9A0\]):hover {
-  background-color: #F1F5F9 !important;
-  color: #0F172A !important;
+/* Aktif sekmedeki koyu rozet içindeki yeşil yazı korunur */
+html[data-theme="light"] .bg-slate-950 .text-\[\#2ED9A0\] {
+  color: #2ED9A0 !important;
 }
 
-/* Beyaz Modda Footer */
-html[data-theme="light"] footer {
-  background-color: #FFFFFF !important;
-  border-color: #E2E8F0 !important;
-  color: #64748B !important;
+/* Sekmeler: açık zemin, koyu pasif yazı; aktif yeşil sekme korunur */
+html[data-theme="light"] nav button:not(.bg-\[\#2ED9A0\]) {
+  color: var(--lt-text-secondary) !important;
 }
-html[data-theme="light"] footer .text-gray-300 {
-  color: #1E293B !important;
+
+html[data-theme="light"] nav button:not(.bg-\[\#2ED9A0\]):hover {
+  background-color: var(--lt-surface-bg) !important;
+  color: var(--lt-text-primary) !important;
+}
+
+/* Footer */
+html[data-theme="light"] footer {
+  background-color: var(--lt-bar-bg) !important;
+  border-color: var(--lt-divider) !important;
+  color: var(--lt-text-secondary) !important;
+}
+
+/* ================= İŞLEM GEÇMİŞİ / LİSTE ROZETLERİ ================= */
+/* Mor / pembe rozetler ve ikon kutuları (Müşteri, Sipariş) */
+html[data-theme="light"] .bg-violet-950\/60,
+html[data-theme="light"] .bg-pink-950\/60 {
+  background-color: #F3E8FF !important;
+  color: #6B21A8 !important;
+  border-color: #E9D5FF !important;
+}
+
+/* Mavi / indigo / slate rozetler ve ikon kutuları (Teknik Servis) */
+html[data-theme="light"] .bg-sky-950\/60,
+html[data-theme="light"] .bg-indigo-950\/60,
+html[data-theme="light"] .bg-cyan-950\/60,
+html[data-theme="light"] .bg-teal-950\/60,
+html[data-theme="light"] .bg-slate-700\/60,
+html[data-theme="light"] .bg-slate-800\/60,
+html[data-theme="light"] .bg-blue-500\/20 {
+  background-color: #E0F2FE !important;
+  color: #075985 !important;
+  border-color: #BAE6FD !important;
+}
+
+/* Rozet ve ikon yazı renkleri */
+html[data-theme="light"] .text-violet-300,
+html[data-theme="light"] .text-pink-300 {
+  color: #6B21A8 !important;
+}
+
+html[data-theme="light"] .text-indigo-300,
+html[data-theme="light"] .text-sky-300,
+html[data-theme="light"] .text-cyan-300,
+html[data-theme="light"] .text-teal-300 {
+  color: #075985 !important;
+}
+
+html[data-theme="light"] .bg-sky-950\/60.text-\[\#2D9CDB\],
+html[data-theme="light"] .bg-\[\#2D9CDB\]\/15.text-\[\#2D9CDB\] {
+  color: #075985 !important;
+}
+
+/* Stok rozetinin koyu yeşil yazısı korunur */
+html[data-theme="light"] span.bg-emerald-950\/40,
+html[data-theme="light"] span.bg-emerald-950\/60 {
+  color: #166534 !important;
+}
+
+/* Liste alt satırlarındaki camgöbeği ikon / kullanıcı yazıları */
+html[data-theme="light"] .text-gray-400 .text-\[\#2ED9A0\] {
+  color: #0F766E !important;
+}
+
+html[data-theme="light"] .text-gray-400 .text-\[\#2D9CDB\] {
+  color: #075985 !important;
+}
+
+html[data-theme="light"] .text-gray-400 span.font-bold {
+  color: #334155 !important;
 }
 
 .logo-wave-ring-1,

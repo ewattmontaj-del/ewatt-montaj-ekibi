@@ -3,6 +3,7 @@
 // Kamera yalnızca çağıran (Kamera ile okut butonu) tarafından başlatılır.
 
 import type { IScannerControls } from '@zxing/browser';
+import type { DecodeHintType as DecodeHintTypeKey } from '@zxing/library';
 
 export interface BarcodeScanner {
   /**
@@ -56,12 +57,32 @@ export const zxingBarcodeScanner: BarcodeScanner = {
       video.setAttribute('playsinline', 'true');
 
       // Kütüphane yalnızca kamera açıldığında yüklenir; ilk açılış paketini büyütmez.
-      // Cihaz etiketleri Code 128 (1D) olduğu için yalnızca 1D okuyucu kullanılır.
-      const { BrowserMultiFormatOneDReader } = await import('@zxing/browser');
-      const reader = new BrowserMultiFormatOneDReader();
-      controls = await reader.decodeFromStream(stream, video, (result) => {
+      // Cihaz etiketleri CODE128 olduğu için okuyucu açıkça CODE_128 ile sınırlandırılır.
+      const [{ BrowserMultiFormatOneDReader, BarcodeFormat }, { DecodeHintType }] =
+        await Promise.all([import('@zxing/browser'), import('@zxing/library')]);
+
+      const hints = new Map<DecodeHintTypeKey, unknown>();
+      hints.set(DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.CODE_128]);
+      const reader = new BrowserMultiFormatOneDReader(hints);
+
+      // ZXing her karede "bulunamadı" döndürebilir; aynı hatayı tekrar tekrar basmayız.
+      let failureLogged = false;
+      const logFailure = (message: string, detail?: unknown) => {
+        if (failureLogged) return;
+        failureLogged = true;
+        console.error(`[barcodeScanner] ${message}`, detail);
+      };
+
+      controls = await reader.decodeFromStream(stream, video, (result, error) => {
+        if (error) {
+          logFailure('Barkod okuma başarısız.', error);
+          return;
+        }
         const value = result?.getText()?.trim();
-        if (!value) return;
+        if (!value) {
+          logFailure('Barkod okuma başarısız: okunan değer boş.');
+          return;
+        }
         stop();
         onDetected(value);
       });

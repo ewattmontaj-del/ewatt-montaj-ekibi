@@ -63,8 +63,8 @@ export function sendNewJobNotification(customerName: string, model?: string | nu
     if ('Notification' in window && Notification.permission === 'granted') {
       new Notification(title, {
         body,
-        icon: '/logo.png',
-        badge: '/logo.png',
+        icon: '/ewatt-logo.png',
+        badge: '/ewatt-logo.png',
         tag: 'new-job-' + Date.now(),
       });
     }

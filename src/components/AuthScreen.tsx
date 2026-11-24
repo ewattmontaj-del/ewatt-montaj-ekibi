@@ -3,7 +3,7 @@ import { UserRole, AppUser } from '../types';
 import { signInSupabase, registerSupabase } from '../authSupabase';
 import { validateAvatarFile } from '../lib/avatar';
 import { UserAvatar } from './UserAvatar';
-import { BrandLogo } from './BrandLogo';
+import { CorporateTitle } from './BrandLogo';
 import { 
   User, 
   Mail, 
@@ -15,8 +15,7 @@ import {
   LogIn, 
   UserPlus,
   Wrench,
-  Check,
-  Sparkles
+  Check
 } from 'lucide-react';
 
 interface AuthScreenProps {
@@ -133,20 +132,20 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
       <div className="w-full max-w-md neon-glow-card rounded-3xl overflow-hidden relative z-10 transition-all">
         {/* Brand Header with neon frame & pulsing wave rings */}
         <div className="bg-[#0e1b33] p-6 sm:p-7 text-center relative border-b border-[#2D9CDB]/30 overflow-visible">
-          {/* Logo - Giriş ekranı ortada büyük, dikdörtgen orijinal logo, etrafında beyaz boşluk, object-contain, ışıksız */}
+          {/* Logo - Giriş ekranı ortada büyük, yeni EWatt logosu; kutuya orantılı sığdır */}
           <div className="flex justify-center mb-3 pt-2 pb-2">
             <div className="logo-pulse-ring bg-white p-3.5 sm:p-4 rounded-2xl shadow-lg relative inline-flex items-center justify-center">
               <img
-                src="/logo.png"
-                alt="EWatt Teknik Servis Logo"
-                className="h-28 sm:h-36 w-auto object-contain shrink-0"
+                src="/ewatt-logo.png"
+                alt="EWatt Logo"
+                className="h-28 sm:h-36 w-auto max-w-full object-contain shrink-0"
               />
             </div>
           </div>
-          <p className="text-xs text-[#2ED9A0] font-bold tracking-wide mt-2 flex items-center justify-center gap-1.5 relative z-10">
-            <Sparkles className="w-3.5 h-3.5 text-[#2D9CDB] animate-pulse" />
-            <span>EWatt Teknik Servis & Montaj Portalı</span>
-          </p>
+          <CorporateTitle
+            className="items-center text-center relative z-10 mt-1.5 w-full"
+            variant="auth"
+          />
         </div>
 
         {/* Tab Switcher: Giriş Yap / Kayıt Ol */}

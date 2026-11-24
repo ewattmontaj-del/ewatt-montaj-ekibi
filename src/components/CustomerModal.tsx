@@ -26,6 +26,8 @@ import {
   ScanLine,
 } from 'lucide-react';
 
+type ScanMode = 'kamera' | 'usb';
+
 interface CustomerModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -93,7 +95,9 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
   const [seriNo, setSeriNo] = useState('');
   const [serialLookup, setSerialLookup] = useState<SerialLookupResult | null>(null);
   const [lookupNotice, setLookupNotice] = useState('');
-  const [cameraOpen, setCameraOpen] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [scanMode, setScanMode] = useState<ScanMode>('kamera');
+  const [usbValue, setUsbValue] = useState('');
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const stopScannerRef = useRef<(() => void) | null>(null);
   const cameraOpenRef = useRef(false);
@@ -145,8 +149,14 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
     cameraOpenRef.current = false;
     stopScannerRef.current?.();
     stopScannerRef.current = null;
-    setCameraOpen(false);
   }, []);
+
+  const closeScanner = useCallback(() => {
+    closeCamera();
+    setScannerOpen(false);
+    setScanMode('kamera');
+    setUsbValue('');
+  }, [closeCamera]);
 
   // Seri numarası elle yazıldığında veya kamerayla okutulduğunda bilgileri getir.
   useEffect(() => {
@@ -190,16 +200,13 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
 
   // Modal kapanırken / bileşen sökülürken kamera kesinlikle kapanır.
   useEffect(() => {
-    if (!isOpen) closeCamera();
-  }, [isOpen, closeCamera]);
+    if (!isOpen) closeScanner();
+  }, [isOpen, closeScanner]);
 
-  useEffect(() => () => closeCamera(), [closeCamera]);
+  useEffect(() => () => closeScanner(), [closeScanner]);
 
-  const openCamera = async () => {
-    setError('');
-    setLookupNotice('');
+  const startCamera = async () => {
     cameraOpenRef.current = true;
-    setCameraOpen(true);
     try {
       // Video elementinin mount olmasını bekler (sekme arka plandaysa rAF çalışmayabilir).
       await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
@@ -208,7 +215,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
 
       const stop = await barcodeScanner.start(video, (value) => {
         setSeriNo(value);
-        closeCamera();
+        closeScanner();
       });
       // Okuma callback'i start() dönmeden çalışırsa kamera hemen kapatılır.
       if (!cameraOpenRef.current) {
@@ -217,13 +224,48 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
         stopScannerRef.current = stop;
       }
     } catch (err: any) {
-      closeCamera();
+      console.error('[CustomerModal] Kamera ile barkod okuma başlatılamadı:', err);
+      closeScanner();
       if (isPermissionDenied(err)) {
         setLookupNotice('Kamera izni verilmedi; seri numarasını elle yazabilirsiniz.');
       } else {
         setLookupNotice(err?.message || 'Kamera açılamadı; seri numarasını elle yazabilirsiniz.');
       }
     }
+  };
+
+  // Varsayılan mod kameradır; okuyucu her açılışta kamera ile başlar.
+  const openScanner = () => {
+    setError('');
+    setLookupNotice('');
+    setUsbValue('');
+    setScanMode('kamera');
+    setScannerOpen(true);
+    void startCamera();
+  };
+
+  const handleScanMode = (mode: ScanMode) => {
+    if (mode === scanMode) return;
+    setError('');
+    setLookupNotice('');
+    setUsbValue('');
+    setScanMode(mode);
+
+    if (mode === 'usb') {
+      closeCamera();
+      return;
+    }
+    if (!cameraOpenRef.current) void startCamera();
+  };
+
+  const handleUsbKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    const value = usbValue.trim();
+    if (!value) return;
+    setSeriNo(value);
+    setUsbValue('');
+    setLookupNotice('');
   };
 
   const handleStatusSelect = (newStatus: DeviceStatus) => {
@@ -392,7 +434,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
               />
               <button
                 type="button"
-                onClick={() => void openCamera()}
+                onClick={openScanner}
                 className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#2D9CDB] hover:bg-[#2487c0] text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Camera className="w-4 h-4" /> Kamera ile okut
@@ -772,33 +814,83 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
         </form>
       </div>
 
-      {/* KAMERA İLE BARKOD OKUTMA — yalnızca butona basılınca açılır */}
-      {cameraOpen && (
+      {/* BARKOD OKUTMA — kamera / USB okuyucu */}
+      {scannerOpen && (
         <div className="fixed inset-0 z-[60] bg-black/90 flex items-center justify-center p-4">
           <div className="w-full max-w-lg rounded-2xl border border-[#2D9CDB]/40 bg-[#0e1b33] overflow-hidden">
             <div className="flex items-center justify-between px-4 py-3 border-b border-[#2D9CDB]/30">
               <h3 className="text-sm font-black text-white flex items-center gap-2">
-                <Camera className="w-4 h-4 text-[#2ED9A0]" /> Barkod okut
+                <ScanLine className="w-4 h-4 text-[#2ED9A0]" /> Barkod okut
               </h3>
               <button
                 type="button"
-                onClick={closeCamera}
+                onClick={closeScanner}
                 className="text-gray-400 hover:text-white p-1.5 rounded-lg cursor-pointer"
-                aria-label="Kamerayı kapat"
+                aria-label="Barkod okuyucuyu kapat"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
+
+            <div className="flex items-center gap-2 px-4 pt-3" role="tablist" aria-label="Barkod okuma modu">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={scanMode === 'kamera'}
+                onClick={() => handleScanMode('kamera')}
+                className={`flex-1 px-3 py-2 rounded-xl text-xs font-black transition-colors cursor-pointer ${
+                  scanMode === 'kamera'
+                    ? 'bg-[#2D9CDB] text-white'
+                    : 'bg-[#13233F] text-gray-300 hover:text-white'
+                }`}
+              >
+                📷 Kamera ile Tara
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={scanMode === 'usb'}
+                onClick={() => handleScanMode('usb')}
+                className={`flex-1 px-3 py-2 rounded-xl text-xs font-black transition-colors cursor-pointer ${
+                  scanMode === 'usb'
+                    ? 'bg-[#2D9CDB] text-white'
+                    : 'bg-[#13233F] text-gray-300 hover:text-white'
+                }`}
+              >
+                🔌 USB Okuyucu
+              </button>
+            </div>
+
+            {/* Video her iki modda da mount kalır; USB modunda kamera akışı kapatılır. */}
             <video
               ref={videoRef}
-              className="w-full h-72 bg-black object-cover"
+              className={`w-full h-72 bg-black object-cover ${scanMode === 'kamera' ? '' : 'hidden'}`}
               autoPlay
               muted
               playsInline
             />
-            <p className="px-4 py-3 text-[11px] text-gray-300">
-              Barkodu kamera kadrajına tutun; okununca kamera kendiliğinden kapanır.
-            </p>
+
+            {scanMode === 'kamera' ? (
+              <p className="px-4 py-3 text-[11px] text-gray-300">
+                Barkodu kamera kadrajına tutun; okununca kamera kendiliğinden kapanır.
+              </p>
+            ) : (
+              <div className="p-4 space-y-2">
+                <input
+                  autoFocus
+                  type="text"
+                  value={usbValue}
+                  onChange={(event) => setUsbValue(event.target.value)}
+                  onKeyDown={handleUsbKeyDown}
+                  placeholder="Barkod okuyucuyu tutun ve okutun..."
+                  aria-label="USB barkod okuyucu"
+                  className="w-full px-3.5 py-3 rounded-xl border border-slate-700 focus:outline-none focus:ring-2 focus:ring-[#2ED9A0] text-base font-mono text-white bg-[#13233F]"
+                />
+                <p className="text-[11px] text-gray-400">
+                  USB okuyucu Enter ile bitirir; seri no otomatik doldurulur.
+                </p>
+              </div>
+            )}
           </div>
         </div>
       )}

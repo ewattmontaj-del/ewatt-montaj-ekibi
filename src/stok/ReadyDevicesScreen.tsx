@@ -36,6 +36,7 @@ import {
 } from './stokApi';
 import { FisData, printFis } from './fisYazdir';
 import { printDeviceLabels, printSmallDeviceLabels } from './Barcode128';
+import { downloadEwattLabelPdf, downloadEwattLabelPng } from './ewattLabel';
 import { ProductionEntryPanel } from './ProductionScreen';
 import {
   Badge,
@@ -685,6 +686,23 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
     await onReload();
   };
 
+  const printProductionLabels = () => {
+    const seriler = (productionResult?.seri_nolar || []).filter(Boolean);
+    if (seriler.length === 0) return;
+    if (!printSmallDeviceLabels(seriler)) {
+      onShowToast('Yazdırma penceresi engellendi. Popup iznini kontrol edin.', 'error');
+    }
+  };
+
+  const downloadProductionLabel = async (seri: string, tur: 'png' | 'pdf') => {
+    try {
+      if (tur === 'png') await downloadEwattLabelPng(seri);
+      else await downloadEwattLabelPdf(seri);
+    } catch (err: any) {
+      onShowToast(err?.message || `${tur.toUpperCase()} etiketi indirilemedi.`, 'error');
+    }
+  };
+
   const handleSubmit = async () => {
     if (!Number.isInteger(parsedAdet) || parsedAdet < 1) {
       onShowToast('Adet en az 1 olmalıdır.', 'error');
@@ -860,16 +878,35 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
 
           {productionResult.seri_nolar.length > 0 ? (
             <>
-              <div className="text-xs text-gray-400">
-                Üretilen seri numaraları ({productionResult.seri_nolar.length})
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs text-gray-400">
+                  Üretilen seri numaraları ({productionResult.seri_nolar.length})
+                </div>
+                <button onClick={printProductionLabels} className={btnSecondary}>
+                  <Printer className="w-3.5 h-3.5" /> Etiketleri yazdır
+                </button>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {productionResult.seri_nolar.map((seri) => (
                   <span
                     key={seri}
-                    className="font-mono text-[11px] px-2 py-1 rounded-lg bg-[#0e1b33] border border-[#2ED9A0]/40 text-gray-100"
+                    className="flex items-center gap-2 font-mono text-[11px] px-2 py-1 rounded-lg bg-[#0e1b33] border border-[#2ED9A0]/40 text-gray-100"
                   >
                     {seri}
+                    <button
+                      onClick={() => void downloadProductionLabel(seri, 'png')}
+                      className="text-[10px] font-bold text-[#2ED9A0] hover:text-white"
+                      title="PNG indir"
+                    >
+                      PNG
+                    </button>
+                    <button
+                      onClick={() => void downloadProductionLabel(seri, 'pdf')}
+                      className="text-[10px] font-bold text-[#2ED9A0] hover:text-white"
+                      title="PDF indir"
+                    >
+                      PDF
+                    </button>
                   </span>
                 ))}
               </div>
@@ -1590,11 +1627,12 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
               />
               <span>
                 <span className="block text-sm font-bold text-white flex items-center gap-1.5">
-                  <Printer className="w-3.5 h-3.5" /> Küçük etiket (cihaz üstü, 40x15 mm)
+                  <Printer className="w-3.5 h-3.5" /> Küçük etiket (cihaz üstü, 50x20 mm)
                 </span>
                 <span className="block text-[11px] text-gray-400">
-                  Termal etiket yazıcısı için. Her etikette yalnızca seri numarası ve Code 128
-                  barkod bulunur. Büyük etiketle birlikte seçilebilir.
+                  Termal etiket yazıcısı için 50 × 20 mm, 300 DPI. Logolu yeni EWatt tasarımı,
+                  seri numarası ve gerçek Code 128 barkod içerir. Büyük etiketle birlikte
+                  seçilebilir.
                 </span>
               </span>
             </label>

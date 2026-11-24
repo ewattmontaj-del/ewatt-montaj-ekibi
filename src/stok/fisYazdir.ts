@@ -25,7 +25,7 @@ export interface FisData {
   items: FisItem[];
 }
 
-const LOGO_URL = '/logo.png';
+const LOGO_URL = '/ewatt-logo.png';
 const FIS_NOTU = 'Bu fiş fiyat bilgisi içermez, KDV hesaplaması yapılmamıştır.';
 
 function escapeHtml(value: string): string {

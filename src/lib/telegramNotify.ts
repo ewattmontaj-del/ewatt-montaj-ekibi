@@ -7,7 +7,7 @@
  */
 import { supabase } from '../supabaseClient';
 
-const ENDPOINT = '/.netlify/functions/telegram-notify';
+const ENDPOINT = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/telegram-notify`;
 
 export async function sendTelegramNotification(input: {
   title: string;
