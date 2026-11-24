@@ -7,25 +7,26 @@ interface BrandLogoProps {
   variant?: 'inline' | 'full';
 }
 
-// Crisp circular Turkish Flag SVG attached tightly to the 't'
-export const TurkishFlagIcon: React.FC<{ size?: number; className?: string }> = ({ 
-  size = 14, 
-  className = '' 
+// Keskin, yuvarlak Türk bayrağı SVG'si. Emoji kullanılmaz; Windows'ta "TR"
+// olarak bozulmaz. Beden, çağrı yerindeki responsive Tailwind sınıflarıyla verilir.
+export const TurkishFlagIcon: React.FC<{ size?: number; className?: string }> = ({
+  size,
+  className = '',
 }) => (
-  <svg 
-    width={size} 
-    height={size} 
-    viewBox="0 0 32 32" 
-    className={`inline-block rounded-full shadow-xs shrink-0 select-none align-middle ${className}`}
-    style={{ minWidth: size, minHeight: size }}
+  <svg
+    {...(size ? { width: size, height: size } : {})}
+    viewBox="0 0 24 24"
+    aria-label="Türkiye"
+    role="img"
+    className={`inline-block aspect-square shrink-0 rounded-full overflow-hidden ring-1 ring-black/15 dark:ring-white/30 select-none align-middle ${className}`}
+    style={size ? { minWidth: size, minHeight: size } : undefined}
   >
-    <title>Türkiye</title>
-    <circle cx="16" cy="16" r="16" fill="#E30A17" />
-    <circle cx="14.8" cy="16" r="7.8" fill="#FFFFFF" />
-    <circle cx="17.2" cy="16" r="6.2" fill="#E30A17" />
-    <polygon 
-      points="19.5,13.2 20.3,15.4 22.5,15.4 20.7,16.8 21.4,18.8 19.5,17.4 17.6,18.8 18.3,16.8 16.5,15.4 18.7,15.4" 
-      fill="#FFFFFF" 
+    <circle cx="12" cy="12" r="12" fill="#E30A17" />
+    <circle cx="11.1" cy="12" r="5.85" fill="#FFFFFF" />
+    <circle cx="12.9" cy="12" r="4.65" fill="#E30A17" />
+    <polygon
+      points="14.63,9.9 15.23,11.55 16.88,11.55 15.53,12.6 16.05,14.1 14.63,13.05 13.2,14.1 13.73,12.6 12.38,11.55 14.03,11.55"
+      fill="#FFFFFF"
     />
   </svg>
 );
@@ -41,7 +42,7 @@ interface CorporateTitleProps {
  * Kurumsal başlık: EWATT | STK • MFG • SRV
  * Mobil: sıkı harf aralığı + tek satır • Masaüstü: dengeli tracking-wider.
  * Noktalar logonun yeşil / mavi tonlarıyla vurgulanır.
- * min-w-0 + truncate sayesinde yanındaki butonlar asla sıkışmaz.
+ * min-w-0 + whitespace-nowrap sayesinde yanındaki butonlar sıkışmaz; rozet kırpılmaz.
  */
 export const CorporateTitle: React.FC<CorporateTitleProps> = ({
   className = '',
@@ -53,11 +54,20 @@ export const CorporateTitle: React.FC<CorporateTitleProps> = ({
   return (
     <div className={`flex flex-col min-w-0 select-none ${className}`}>
       <div
-        className={`whitespace-nowrap truncate leading-tight theme-text-primary tracking-tight sm:tracking-normal ${
+        className={`whitespace-nowrap leading-normal py-0.5 min-w-0 theme-text-primary tracking-tight sm:tracking-normal ${
           isAuth ? 'text-base sm:text-xl' : 'text-xs sm:text-base'
         }`}
       >
-        <span className="font-extrabold">EWATT</span>{' '}
+        <span className="inline-flex items-center gap-1.5">
+          <span className="font-extrabold">EWATT</span>
+          <TurkishFlagIcon
+            className={
+              isAuth
+                ? 'w-3.5 h-3.5 sm:w-4 sm:h-4'
+                : 'w-3 h-3 sm:w-3.5 sm:h-3.5'
+            }
+          />
+        </span>{' '}
         <span className="mx-0.5 sm:mx-1 font-light text-[#8FD3FF]" aria-hidden="true">
           |
         </span>{' '}

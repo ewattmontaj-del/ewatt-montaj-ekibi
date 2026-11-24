@@ -2,6 +2,7 @@ import React from 'react';
 import { DeviceRecord } from '../types';
 import { formatEkleyen } from '../storage';
 import { Printer, X } from 'lucide-react';
+import { TurkishFlagIcon } from './BrandLogo';
 
 interface ServiceReceiptModalProps {
   isOpen: boolean;
@@ -71,8 +72,11 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
               />
             </div>
             <div className="flex flex-col items-center text-center mt-1 select-none">
-              <div className="whitespace-nowrap text-xs sm:text-sm font-extrabold tracking-tight text-[#2B2B2B]">
-                EWATT{' '}
+              <div className="whitespace-nowrap leading-normal py-0.5 text-xs sm:text-sm font-extrabold tracking-tight text-[#2B2B2B]">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="font-extrabold">EWATT</span>
+                  <TurkishFlagIcon className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                </span>{' '}
                 <span className="mx-0.5 font-light text-[#8FD3FF]" aria-hidden="true">
                   |
                 </span>{' '}

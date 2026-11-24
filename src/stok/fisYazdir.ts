@@ -28,6 +28,15 @@ export interface FisData {
 const LOGO_URL = '/ewatt-logo.png';
 const FIS_NOTU = 'Bu fiş fiyat bilgisi içermez, KDV hesaplaması yapılmamıştır.';
 
+// Emoji yerine keskin inline SVG: Windows'ta "TR" bozulması olmaz.
+// 24x24 viewBox ve r=12 daire, başlıktaki rozetle birebir aynı geometri.
+const TR_FLAG_SVG = `<svg class="tr-flag" viewBox="0 0 24 24" role="img" aria-label="Türkiye">
+  <circle cx="12" cy="12" r="12" fill="#E30A17" />
+  <circle cx="11.1" cy="12" r="5.85" fill="#FFFFFF" />
+  <circle cx="12.9" cy="12" r="4.65" fill="#E30A17" />
+  <polygon points="14.63,9.9 15.23,11.55 16.88,11.55 15.53,12.6 16.05,14.1 14.63,13.05 13.2,14.1 13.73,12.6 12.38,11.55 14.03,11.55" fill="#FFFFFF" />
+</svg>`;
+
 function escapeHtml(value: string): string {
   return (value || '')
     .replace(/&/g, '&amp;')
@@ -144,6 +153,15 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
       white-space: nowrap;
     }
     .brand-main .pipe { color: #8FD3FF; font-weight: 400; margin: 0 1mm; }
+    .brand-main .tr-flag {
+      display: inline-block;
+      width: 3.2mm;
+      height: 3.2mm;
+      vertical-align: middle;
+      margin-left: 0.6mm;
+      border-radius: 50%;
+      border: 1px solid rgba(0, 0, 0, 0.15);
+    }
     .brand-main .dot-green { color: var(--yesil); }
     .brand-main .dot-blue { color: var(--mavi); }
     .brand-sub {
@@ -235,7 +253,7 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
       <div class="brand">
         <img src="${escapeHtml(logoUrl)}" alt="EWatt Logo" />
         <div class="brand-copy">
-          <div class="brand-main">EWATT <span class="pipe">|</span> STK <span class="dot-green">•</span> MFG <span class="dot-blue">•</span> SRV</div>
+          <div class="brand-main">EWATT${TR_FLAG_SVG} <span class="pipe">|</span> STK <span class="dot-green">•</span> MFG <span class="dot-blue">•</span> SRV</div>
           <div class="brand-sub">STOK • ÜRETİM • TEKNİK SERVİS</div>
         </div>
       </div>

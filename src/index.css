@@ -720,3 +720,13 @@ html[data-theme="light"] .bg-slate-950 .text-\[\#2ED9A0\] {
     display: none;
   }
 }
+
+/* Kurumsal başlıktaki SVG Türk bayrağı rozetinin tema çerçevesi.
+   Uygulama `dark:` sınıfı yerine data-theme kullandığı için dark değişkeni burada da uygulanır. */
+html[data-theme="dark"] svg[aria-label="Türkiye"] {
+  --tw-ring-color: rgba(255, 255, 255, 0.3);
+}
+
+html[data-theme="light"] svg[aria-label="Türkiye"] {
+  --tw-ring-color: rgba(0, 0, 0, 0.15);
+}
