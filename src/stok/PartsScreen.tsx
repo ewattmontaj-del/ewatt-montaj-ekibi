@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { AlertTriangle, PackagePlus, Pencil, Plus, Power, Search, Trash2 } from 'lucide-react';
 import { AppUser } from '../types';
-import { isAksesuar, PART_TYPE_LABELS, PART_TYPES, PART_UNITS, StokPart } from './types';
+import { isAksesuar, partTypeLabel, PART_TYPES, PART_UNITS, StokPart } from './types';
 import {
   createPart,
   deletePart,
@@ -126,7 +126,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
         : []),
       ...turler.map((tur) => ({
         key: tur,
-        label: PART_TYPE_LABELS[tur] || (tur === 'koli' ? 'Koli' : tur),
+        label: partTypeLabel(tur),
         parts: digerler
           .filter((part) => part.tur === tur)
           .sort((a, b) => a.ad.localeCompare(b.ad, 'tr')),
@@ -388,7 +388,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
             title={parts.length === 0 ? 'Henüz parça eklenmedi' : 'Aramanızla eşleşen parça yok'}
             description={
               parts.length === 0
-                ? 'Reçete oluşturmadan önce kutu, kablo, devre gibi parçaları ekleyin.'
+                ? 'Reçete oluşturmadan önce kasa, kablo, PCB gibi parçaları ekleyin.'
                 : 'Arama kelimesini değiştirin veya pasif parçaları gösterin.'
             }
             action={
@@ -422,7 +422,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-bold text-white text-sm">{part.ad}</span>
-                          <Badge tone="blue">{part.tur}</Badge>
+                          <Badge tone="blue">{partTypeLabel(part.tur)}</Badge>
                           {metre !== null && <Badge tone="green">{metre} metre</Badge>}
                           {part.renge_bagli && <Badge tone="amber">renge bağlı</Badge>}
                           {!part.aktif && <Badge tone="red">pasif</Badge>}
@@ -502,7 +502,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
                 setAdModified(true);
                 updateForm({ ad: e.target.value });
               }}
-              placeholder="Örn: Wallbox ana kutu"
+              placeholder="Örn: Wallbox ana kasa"
               className={inputCls}
               autoFocus
             />
@@ -520,7 +520,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
               >
                 {PART_TYPES.map((tur) => (
                   <option key={tur} value={tur}>
-                    {PART_TYPE_LABELS[tur] || tur}
+                    {partTypeLabel(tur)}
                   </option>
                 ))}
               </select>

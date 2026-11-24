@@ -11,6 +11,10 @@ import {
   lookupServiceDeviceBySerial,
   type SerialLookupResult,
 } from '../stok/stokApi';
+import {
+  lookupServiceHistoryBySerial,
+  type ServiceHistorySummary,
+} from '../stok/serviceHistory';
 import { normalizeEwattSerial } from '../stok/serial';
 import {
   X,
@@ -25,6 +29,11 @@ import {
   Truck,
   Camera,
   ScanLine,
+  History,
+  ChevronDown,
+  ChevronUp,
+  CheckCircle2,
+  Clock3,
 } from 'lucide-react';
 
 type ScanMode = 'kamera' | 'usb';
@@ -61,6 +70,85 @@ const DEVICE_STATUSES: DeviceStatus[] = [
   'Teslim Edildi',
 ];
 
+interface ServiceStatusBadgeProps {
+  history: ServiceHistorySummary | null;
+  loading: boolean;
+  error: boolean;
+}
+
+/** Seri no alanının hemen altında görünen tek net durum rozeti. */
+function ServiceStatusBadge({ history, loading, error }: ServiceStatusBadgeProps) {
+  const cls =
+    'w-full flex items-start gap-2 rounded-lg border px-3 py-2 text-[11px] leading-relaxed';
+  const iconCls = 'w-3.5 h-3.5 shrink-0 mt-0.5';
+
+  if (loading) {
+    return (
+      <div role="status" aria-live="polite" className={`${cls} bg-slate-800/70 border-slate-600/60 text-slate-200`}>
+        <Clock3 className={iconCls} />
+        <span>Servis sicili sorgulanıyor...</span>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div role="status" className={`${cls} bg-red-950/40 border-red-500/40 text-red-100`}>
+        <AlertCircle className={`${iconCls} text-red-300`} />
+        <span>Servis geçmişi sorgulanamadı; kayıtlar kontrol edilemedi.</span>
+      </div>
+    );
+  }
+
+  if (!history) return null;
+
+  const sonTamamlananGelis =
+    history.kayitlar
+      .filter((entry) => entry.tamamlandi)
+      .map((entry) => entry.receivedDate)
+      .filter(Boolean)
+      .sort()
+      .pop() || history.sonGelis;
+
+  if (history.acik > 0) {
+    return (
+      <div role="status" className={`${cls} bg-red-950/50 border-red-500/60 text-red-100`}>
+        <AlertCircle className={`${iconCls} text-red-300`} />
+        <div className="min-w-0 space-y-0.5">
+          <span className="font-bold">Dikkat: Bu cihaz şu an zaten serviste görünüyor!</span>
+          {history.tamamlanan > 0 && (
+            <span className="block text-amber-200">
+              Daha Önce {history.tamamlanan} Kez Servise Geldi (Son geliş:{' '}
+              {sonTamamlananGelis ? formatLookupDate(sonTamamlananGelis) : '—'})
+            </span>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (history.tamamlanan > 0) {
+    return (
+      <div role="status" className={`${cls} bg-amber-950/40 border-amber-500/50 text-amber-100`}>
+        <History className={`${iconCls} text-amber-300`} />
+        <span className="font-bold">
+          Daha Önce {history.tamamlanan} Kez Servise Geldi (Son geliş:{' '}
+          {sonTamamlananGelis ? formatLookupDate(sonTamamlananGelis) : '—'})
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div role="status" className={`${cls} bg-emerald-950/50 border-emerald-500/50 text-emerald-100`}>
+      <CheckCircle2 className={`${iconCls} text-emerald-400`} />
+      <span className="font-bold">
+        İlk Kez Servise Geliyor — Daha önce teknik servis kaydı bulunmuyor.
+      </span>
+    </div>
+  );
+}
+
 export const CustomerModal: React.FC<CustomerModalProps> = ({
   isOpen,
   onClose,
@@ -95,6 +183,10 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
   // Barkod / seri ile otomatik doldurma ve kamera durumu.
   const [seriNo, setSeriNo] = useState('');
   const [serialLookup, setSerialLookup] = useState<SerialLookupResult | null>(null);
+  const [serviceHistory, setServiceHistory] = useState<ServiceHistorySummary | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [lookupNotice, setLookupNotice] = useState('');
   const [scannerOpen, setScannerOpen] = useState(false);
   const [scanMode, setScanMode] = useState<ScanMode>('kamera');
@@ -113,6 +205,10 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
       setBrandModel(deviceToEdit.brandModel || '');
       setSeriNo(deviceToEdit.seriNo || '');
       setSerialLookup(null);
+      setServiceHistory(null);
+      setHistoryLoading(false);
+      setHistoryError(false);
+      setHistoryOpen(false);
       setLookupNotice('');
       setComplaint(deviceToEdit.complaint);
       setReplacedParts(deviceToEdit.replacedParts || '');
@@ -132,6 +228,10 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
       setBrandModel('');
       setSeriNo('');
       setSerialLookup(null);
+      setServiceHistory(null);
+      setHistoryLoading(false);
+      setHistoryError(false);
+      setHistoryOpen(false);
       setLookupNotice('');
       setComplaint('');
       setReplacedParts('');
@@ -167,49 +267,75 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
   }, [isOpen, scannerOpen]);
 
   // USB / kamera / elle giriş aynı arama ve doldurma fonksiyonunu kullanır.
-  const runSerialLookup = useCallback(async (value: string) => {
-    const istek = ++lookupRequestRef.current;
-    const seri = normalizeEwattSerial(value);
-    if (!seri) return;
+  // Stok/fiş bilgileri ile teknik servis geçmişi aynı anda sorgulanır.
+  const runSerialLookup = useCallback(
+    async (value: string) => {
+      const istek = ++lookupRequestRef.current;
+      const seri = normalizeEwattSerial(value);
+      if (!seri) return;
 
-    try {
-      const info = await lookupServiceDeviceBySerial(seri);
+      setHistoryLoading(true);
+      setHistoryError(false);
+
+      const duzenlenenId = deviceToEdit?.id;
+      const [infoResult, historyResult] = await Promise.allSettled([
+        lookupServiceDeviceBySerial(seri),
+        lookupServiceHistoryBySerial(seri, duzenlenenId),
+      ]);
+
       if (istek !== lookupRequestRef.current) return;
+
+      if (infoResult.status === 'rejected') {
+        const historyFallback = historyResult.status === 'fulfilled' ? historyResult.value : null;
+        if (historyResult.status === 'rejected') setHistoryError(true);
+        setServiceHistory(historyFallback);
+        setHistoryLoading(false);
+        setHistoryOpen(false);
+        setSerialLookup(null);
+        setLookupNotice(infoResult.reason?.message || 'Seri bilgileri sorgulanamadı.');
+        return;
+      }
+
+      const info = infoResult.value;
+      const history = historyResult.status === 'fulfilled' ? historyResult.value : null;
+      if (historyResult.status === 'rejected') setHistoryError(true);
+      setServiceHistory(history);
+      setHistoryLoading(false);
+      setHistoryOpen(false);
       setSerialLookup(info);
 
       const doldurulan: string[] = [];
-      if (info.musteriAdi) {
-        setFullName(info.musteriAdi);
-        doldurulan.push('Müşteri');
-      }
-      if (info.telefon) {
-        setPhone(info.telefon);
-        doldurulan.push('Telefon');
-      }
-      if (info.email) {
-        setEmail(info.email);
-        doldurulan.push('E-posta');
-      }
-      if (info.modelAdi) {
-        setBrandModel(info.modelAdi);
-        doldurulan.push('Marka/Model');
-      }
+      const doldur = (dee: unknown, setter: React.Dispatch<React.SetStateAction<string>>, etiket: string) => {
+        const value = typeof dee === 'string' ? dee.trim() : '';
+        if (!value || doldurulan.includes(etiket)) return;
+        setter(value);
+        doldurulan.push(etiket);
+      };
+
+      doldur(info.musteriAdi, setFullName, 'Müşteri');
+      doldur(info.telefon, setPhone, 'Telefon');
+      doldur(info.email, setEmail, 'E-posta');
+      doldur(info.modelAdi, setBrandModel, 'Marka/Model');
+
+      // Stok/fiş kaydı yoksa en son servis kaydından da doldur.
+      const sonServis = history?.kayitlar[history.kayitlar.length - 1] || null;
+      doldur(sonServis?.fullName, setFullName, 'Müşteri');
+      doldur(sonServis?.brandModel, setBrandModel, 'Marka/Model');
 
       if (doldurulan.length > 0) {
         setLookupNotice(`${doldurulan.join(', ')} bilgileri seri numarasından dolduruldu.`);
-      } else if (!info.found) {
+      } else if (!info.found && (!history || history.toplam === 0)) {
         setLookupNotice('Bu seri numarası kayıtlarda bulunamadı.');
+      } else if (!info.found && history && history.toplam > 0) {
+        setLookupNotice('Bu seri için teknik servis kayıtları bulundu; sicil özeti aşağıda.');
       } else if (info.durum && info.durum !== 'musteride') {
         setLookupNotice('Bu cihaz müşteriye çıkmamış; stok ve model bilgileri gösteriliyor.');
       } else {
         setLookupNotice('');
       }
-    } catch (err: any) {
-      if (istek === lookupRequestRef.current) {
-        setLookupNotice(err?.message || 'Seri bilgileri sorgulanamadı.');
-      }
-    }
-  }, []);
+    },
+    [deviceToEdit?.id]
+  );
 
   // Seri numarası elle yazıldığında veya kamerayla okutulduğunda bilgileri getir.
   useEffect(() => {
@@ -217,6 +343,10 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
     if (!isOpen || !value) {
       lookupRequestRef.current += 1;
       setSerialLookup(null);
+      setServiceHistory(null);
+      setHistoryLoading(false);
+      setHistoryError(false);
+      setHistoryOpen(false);
       setLookupNotice('');
       return;
     }
@@ -462,47 +592,119 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
             </div>
           )}
 
-          {/* SERİ NO / BARKOD — kamera ile okutma ve otomatik doldurma */}
-          <div className="p-3.5 rounded-xl border border-[#2D9CDB]/40 bg-[#0e1b33] space-y-2">
-            <label className="block text-sm font-bold text-gray-200 flex items-center gap-1.5">
-              <ScanLine className="w-4 h-4 text-[#2ED9A0]" />
-              <span>Seri No / Barkod</span>
-              <span className="text-xs font-normal text-gray-400">(İsteğe bağlı)</span>
-            </label>
-            <div className="flex items-stretch gap-2">
-              <input
-                ref={seriInputRef}
-                autoFocus
-                type="text"
-                value={seriNo}
-                onChange={(e) => setSeriNo(e.target.value)}
-                onKeyDown={handleSerialKeyDown}
-                placeholder="Örn: EWA-000123"
-                aria-label="Seri No / Barkod"
-                className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-700 focus:outline-none focus:ring-2 focus:ring-[#2ED9A0] text-base font-mono text-white bg-[#13233F]"
+          {/* SERİ NO / BARKOD — kamera ile okutma, otomatik doldurma ve servis sicili */}
+          <div className="space-y-2">
+            <div className="p-3.5 rounded-xl border border-[#2D9CDB]/40 bg-[#0e1b33] space-y-2">
+              <label className="block text-sm font-bold text-gray-200 flex items-center gap-1.5">
+                <ScanLine className="w-4 h-4 text-[#2ED9A0]" />
+                <span>Seri No / Barkod</span>
+                <span className="text-xs font-normal text-gray-400">(İsteğe bağlı)</span>
+              </label>
+              <div className="flex items-stretch gap-2">
+                <input
+                  ref={seriInputRef}
+                  autoFocus
+                  type="text"
+                  value={seriNo}
+                  onChange={(e) => setSeriNo(e.target.value)}
+                  onKeyDown={handleSerialKeyDown}
+                  placeholder="Örn: EWA-000123"
+                  aria-label="Seri No / Barkod"
+                  className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-700 focus:outline-none focus:ring-2 focus:ring-[#2ED9A0] text-base font-mono text-white bg-[#13233F]"
+                />
+                <button
+                  type="button"
+                  onClick={openScanner}
+                  className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#2D9CDB] hover:bg-[#2487c0] text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Camera className="w-4 h-4" /> Kamera ile okut
+                </button>
+              </div>
+
+              {lookupNotice && (
+                <p className="text-[11px] text-amber-300 bg-amber-950/30 border border-amber-500/30 rounded-lg px-3 py-2 flex items-start gap-1.5">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <span>{lookupNotice}</span>
+                </p>
+              )}
+
+              <ServiceStatusBadge
+                history={serviceHistory}
+                loading={historyLoading}
+                error={historyError}
               />
-              <button
-                type="button"
-                onClick={openScanner}
-                className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#2D9CDB] hover:bg-[#2487c0] text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Camera className="w-4 h-4" /> Kamera ile okut
-              </button>
+
+              {serialLookup?.found && (
+                <div className="text-[11px] text-gray-300 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 pt-1">
+                  <div>Model: <b className="text-white">{serialLookup.modelAdi || '—'}</b></div>
+                  <div>Fiş no: <b className="font-mono text-white break-all">{serialLookup.fisNo || '—'}</b></div>
+                  <div>Üretim / Çıkış tarihi: <b className="text-white">{formatLookupDate(serialLookup.cikisTarihi)}</b></div>
+                  <div>Stok durumu: <b className="text-white">{serialLookup.durum || '—'}</b></div>
+                </div>
+              )}
             </div>
 
-            {lookupNotice && (
-              <p className="text-[11px] text-amber-300 bg-amber-950/30 border border-amber-500/30 rounded-lg px-3 py-2 flex items-start gap-1.5">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                <span>{lookupNotice}</span>
-              </p>
-            )}
+            {serviceHistory && serviceHistory.toplam > 0 && (
+              <div className="rounded-xl border border-[#2D9CDB]/30 bg-[#0e1b33] overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setHistoryOpen((open) => !open)}
+                  aria-expanded={historyOpen}
+                  className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 text-left hover:bg-[#13233F] transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-2 text-xs font-bold text-gray-100 min-w-0">
+                    <History className="w-4 h-4 shrink-0 text-[#2ED9A0]" />
+                    <span className="truncate">
+                      {historyOpen ? 'Önceki Servis Kayıtlarını Gizle' : 'Önceki Servis Kayıtlarını Göster'} ({serviceHistory.toplam})
+                    </span>
+                  </span>
+                  {historyOpen ? (
+                    <ChevronUp className="w-4 h-4 shrink-0 text-gray-300" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 shrink-0 text-gray-300" />
+                  )}
+                </button>
 
-            {serialLookup?.found && (
-              <div className="text-[11px] text-gray-300 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 pt-1">
-                <div>Model: <b className="text-white">{serialLookup.modelAdi || '—'}</b></div>
-                <div>Fiş no: <b className="font-mono text-white">{serialLookup.fisNo || '—'}</b></div>
-                <div>Çıkış tarihi: <b className="text-white">{formatLookupDate(serialLookup.cikisTarihi)}</b></div>
-                <div>Stok durumu: <b className="text-white">{serialLookup.durum || '—'}</b></div>
+                {historyOpen && (
+                  <div className="border-t border-[#2D9CDB]/20 px-3.5 py-3 space-y-2.5 max-h-64 overflow-y-auto">
+                    {serviceHistory.kayitlar.map((entry, index) => (
+                      <article
+                        key={`${entry.id}-${index}`}
+                        className="rounded-lg border border-slate-700/70 bg-[#13233F] p-3 space-y-1.5 text-[11px] text-gray-200"
+                      >
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="font-black text-white">#{serviceHistory.kayitlar.length - index}</span>
+                          <span className="font-mono text-[#8fd3ff] break-all">{entry.trackingCode || '—'}</span>
+                          <span className="rounded-md bg-slate-700/70 px-1.5 py-0.5 text-[10px] font-semibold text-gray-100">
+                            {entry.statusLabel}
+                          </span>
+                        </div>
+                        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1">
+                          <div>
+                            <dt className="text-gray-400">Geliş tarihi</dt>
+                            <dd className="font-semibold text-white">{formatLookupDate(entry.receivedDate)}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-gray-400">Teslim tarihi</dt>
+                            <dd className="font-semibold text-white">{formatLookupDate(entry.deliveredDate)}</dd>
+                          </div>
+                          <div className="sm:col-span-2">
+                            <dt className="text-gray-400">Arıza / Şikayet Notu</dt>
+                            <dd className="whitespace-pre-wrap break-words text-gray-100">{entry.complaint || '—'}</dd>
+                          </div>
+                          <div className="sm:col-span-2">
+                            <dt className="text-gray-400">Yapılan İşlemler ve Değişen Parçalar</dt>
+                            <dd className="whitespace-pre-wrap break-words text-gray-100">{entry.replacedParts || '—'}</dd>
+                          </div>
+                          <div className="sm:col-span-2">
+                            <dt className="text-gray-400">İşlemi Yapan / Teslim Eden Personel</dt>
+                            <dd className="break-words text-gray-100">{entry.technician || '—'}</dd>
+                          </div>
+                        </dl>
+                      </article>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>

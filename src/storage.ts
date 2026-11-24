@@ -30,6 +30,7 @@ export function mapSupabaseDeviceToRecord(dev: any): DeviceRecord {
     phone: cust.telefon || '',
     device: dev.cihaz_adi || 'EWatt Şarj Cihazı',
     brandModel: dev.marka_model || '',
+    seriNo: dev.seri_no || dev.seriNo || dev.serial_no || dev.device_serial || '',
     complaint: dev.ariza || '',
     replacedParts: dev.yapilan_islem || '',
     technician: dev.teknisyen || dev.technician || '',

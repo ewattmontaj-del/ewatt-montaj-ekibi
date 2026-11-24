@@ -212,10 +212,35 @@ export const PART_TYPES = [
   'diger',
 ];
 
-/** Yalnızca yeni tür için özel etiket; diğer türler olduğu gibi gösterilir. */
+/**
+ * Ekranda görünen standart tür adları.
+ * DB değerleri (kutu/devre/diger) değiştirilmez; yalnızca görüntüleme katmanı
+ * yeni endüstriyel adları kullanır. Alias'lar eski/elle yazılmış kayıtlar içindir.
+ */
 export const PART_TYPE_LABELS: Record<string, string> = {
+  kutu: 'Kasa',
+  kablo: 'Kablo',
+  devre: 'PCB',
+  ekran: 'Ekran',
+  led: 'LED',
+  rfid: 'RFID',
+  koli: 'Koli',
+  etiket: 'Etiket',
   aksesuar: 'Aksesuar (bağımsız satış)',
+  diger: 'Diğer',
+  // Geriye dönük / elle girilmiş olası değerler.
+  kasa: 'Kasa',
+  pcb: 'PCB',
+  'diğer': 'Diğer',
 };
+
+/** DB'deki tür değerinden ekranda gösterilecek standart adı üretir. */
+export function partTypeLabel(tur: unknown): string {
+  const raw = String(tur ?? '').trim();
+  if (!raw) return '—';
+  const anahtar = raw.toLocaleLowerCase('tr-TR');
+  return PART_TYPE_LABELS[anahtar] || PART_TYPE_LABELS[raw] || raw;
+}
 
 /** Bağımsız satılan aksesuarlar reçete/üretim/koli akışlarından hariç tutulur. */
 export const isAksesuar = (part: { tur: string }): boolean => part.tur === 'aksesuar';

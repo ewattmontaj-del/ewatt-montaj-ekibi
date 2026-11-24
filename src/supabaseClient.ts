@@ -254,6 +254,8 @@ export async function createDeviceSupabase(record: {
   phone: string;
   device: string;
   brandModel?: string;
+  /** Yeni Cihaz Kaydı'nda okutulan EWA- seri numarası. */
+  seriNo?: string;
   complaint: string;
   replacedParts?: string;
   technician?: string;
@@ -305,6 +307,7 @@ export async function createDeviceSupabase(record: {
     takip_no: record.trackingCode,
     cihaz_adi: record.device?.trim() || 'EWatt Şarj Cihazı',
     marka_model: record.brandModel?.trim() || null,
+    seri_no: record.seriNo?.trim() || null,
     ariza: record.complaint?.trim() || '',
     yapilan_islem: record.replacedParts?.trim() || null,
     technician: record.technician?.trim() || null,
@@ -345,6 +348,18 @@ export async function createDeviceSupabase(record: {
     }
   }
 
+  // `seri_no` kolonu yoksa kayıt yine de oluşsun; servis sicili eski kayıtlarda
+  // metin aramasıyla bulunmaya devam eder.
+  if (dErr && devPayload.seri_no) {
+    console.warn('devices.seri_no kolonu bulunamadı; seri numarası atlanarak kaydediliyor. supabase/devices_seri_no_setup.sql çalıştırın.');
+    delete devPayload.seri_no;
+    const retryDevNoSerial = await supabase.from('devices').insert([devPayload]).select('*, customers(*)').single();
+    if (!retryDevNoSerial.error) {
+      dev = retryDevNoSerial.data;
+      dErr = null;
+    }
+  }
+
   if (dErr) {
     console.error('Supabase insert device error:', dErr);
     throw dErr;
@@ -365,6 +380,8 @@ export async function updateDeviceSupabase(
     phone: string;
     device: string;
     brandModel?: string;
+    /** Yeni Cihaz Kaydı'nda okutulan EWA- seri numarası. */
+    seriNo?: string;
     complaint: string;
     replacedParts?: string;
     technician?: string;
@@ -387,6 +404,7 @@ export async function updateDeviceSupabase(
   const devUpdates: any = {
     cihaz_adi: record.device?.trim() || 'EWatt Şarj Cihazı',
     marka_model: record.brandModel?.trim() || null,
+    seri_no: record.seriNo?.trim() || null,
     ariza: record.complaint?.trim() || '',
     yapilan_islem: record.replacedParts?.trim() || null,
     technician: record.technician?.trim() || null,
@@ -416,6 +434,22 @@ export async function updateDeviceSupabase(
       .single();
     if (!retryUpdate.error) {
       dev = retryUpdate.data;
+      dErr = null;
+    }
+  }
+
+  // `seri_no` kolonu yoksa diğer servis bilgileri yine güncellensin.
+  if (dErr && devUpdates.seri_no) {
+    console.warn('devices.seri_no kolonu bulunamadı; seri numarası atlanarak güncelleniyor. supabase/devices_seri_no_setup.sql çalıştırın.');
+    delete devUpdates.seri_no;
+    const retryUpdateNoSerial = await supabase
+      .from('devices')
+      .update(devUpdates)
+      .eq('id', deviceId)
+      .select('*, customers(*)')
+      .single();
+    if (!retryUpdateNoSerial.error) {
+      dev = retryUpdateNoSerial.data;
       dErr = null;
     }
   }

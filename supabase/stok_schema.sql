@@ -4,7 +4,9 @@
 create table if not exists stok_parts (
   id uuid primary key default gen_random_uuid(),
   ad text not null unique,
-  tur text not null,            -- kutu, kablo, devre, ekran, led, rfid, koli, etiket, diger
+  -- DB değerleri korunur: kutu, kablo, devre, ekran, led, rfid, koli, etiket, aksesuar, diger
+  -- Ekran adları: Kasa, Kablo, PCB, Ekran, LED, RFID, Koli, Etiket, Aksesuar (bağımsız satış), Diğer
+  tur text not null,
   birim text not null default 'adet',
   stok integer not null default 0,
   kritik_esik integer not null default 0,

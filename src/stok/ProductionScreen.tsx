@@ -11,6 +11,7 @@ import {
   BulkProductionResult,
   DEVICE_COLORS,
   isAksesuar,
+  partTypeLabel,
   StokKoliTipi,
   StokModel,
   StokPart,
@@ -437,7 +438,7 @@ export const ProductionEntryPanel: React.FC<Props> = ({
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-bold text-white text-sm">{part?.ad || 'Parça bulunamadı'}</span>
-                      {part && <Badge tone="blue">{part.tur}</Badge>}
+                      {part && <Badge tone="blue">{partTypeLabel(part.tur)}</Badge>}
                       {part?.renge_bagli && <Badge tone="amber">renk zorunlu</Badge>}
                       {line.manual && <Badge tone="amber">Elle değiştirildi</Badge>}
                       {insufficient && <Badge tone="red">stok yetersiz</Badge>}

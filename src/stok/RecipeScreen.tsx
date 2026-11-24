@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ListChecks, Plus, Save, Trash2 } from 'lucide-react';
-import { isAksesuar, PART_TYPE_LABELS, PART_TYPES, PART_UNITS, StokModel, StokPart } from './types';
+import { isAksesuar, partTypeLabel, PART_TYPES, PART_UNITS, StokModel, StokPart } from './types';
 import { BomRow, createPart, saveBom } from './stokApi';
 import {
   isKablo,
@@ -98,7 +98,8 @@ const PartPicker: React.FC<{
                   }`}
                 >
                   <span className="min-w-0 truncate">
-                    {part.ad} <span className="text-gray-500">({part.tur})</span>
+                    {part.ad}{' '}
+                    <span className="text-gray-500">({partTypeLabel(part.tur)})</span>
                   </span>
                   <span className="shrink-0 text-[10px] text-gray-400">
                     {metre !== null ? `${metre} metre · ` : ''}stok {part.stok}
@@ -539,7 +540,7 @@ export const RecipeScreen: React.FC<Props> = ({
               >
                 {PART_TYPES.filter((tur) => tur !== 'aksesuar').map((tur) => (
                   <option key={tur} value={tur}>
-                    {PART_TYPE_LABELS[tur] || tur}
+                    {partTypeLabel(tur)}
                   </option>
                 ))}
               </select>
@@ -644,7 +645,7 @@ export const RecipeScreen: React.FC<Props> = ({
             ) : (
               filteredPickerParts.map((part) => {
                 const used = usedPartIds.has(part.id);
-                const tur = PART_TYPE_LABELS[part.tur] || part.tur;
+                const tur = partTypeLabel(part.tur);
                 return (
                   <label
                     key={part.id}
