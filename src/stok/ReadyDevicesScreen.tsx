@@ -675,7 +675,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
         printedLabels.push(printDeviceLabels(printable));
       }
       if (labelSecenekleri.kucuk) {
-        printedLabels.push(printSmallDeviceLabels(saved.seri_nolar));
+        printedLabels.push(await printSmallDeviceLabels(saved.seri_nolar));
       }
       if (printedLabels.some((ok) => !ok)) {
         onShowToast('Yazdırma penceresi engellendi. Popup iznini kontrol edin.', 'error');
@@ -686,10 +686,10 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
     await onReload();
   };
 
-  const printProductionLabels = () => {
+  const printProductionLabels = async () => {
     const seriler = (productionResult?.seri_nolar || []).filter(Boolean);
     if (seriler.length === 0) return;
-    if (!printSmallDeviceLabels(seriler)) {
+    if (!(await printSmallDeviceLabels(seriler))) {
       onShowToast('Yazdırma penceresi engellendi. Popup iznini kontrol edin.', 'error');
     }
   };
@@ -1627,10 +1627,10 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
               />
               <span>
                 <span className="block text-sm font-bold text-white flex items-center gap-1.5">
-                  <Printer className="w-3.5 h-3.5" /> Küçük etiket (cihaz üstü, 50x20 mm)
+                  <Printer className="w-3.5 h-3.5" /> Küçük etiket (cihaz üstü, 30x10 mm)
                 </span>
                 <span className="block text-[11px] text-gray-400">
-                  Termal etiket yazıcısı için 50 × 20 mm, 300 DPI. Logolu yeni EWatt tasarımı,
+                  Termal etiket yazıcısı için 30 × 10 mm, 300 DPI. Logolu yeni EWatt tasarımı,
                   seri numarası ve gerçek Code 128 barkod içerir. Büyük etiketle birlikte
                   seçilebilir.
                 </span>

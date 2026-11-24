@@ -134,12 +134,25 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
       border-radius: 3mm;
       background: #fff;
     }
-    .brand-sub {
-      margin-top: 1.5mm;
-      font-size: 8pt;
+    .brand-main {
+      margin-top: 0.3mm;
+      font-size: 11pt;
       font-weight: 800;
-      letter-spacing: 1.2px;
+      letter-spacing: 0.2px;
+      line-height: 1.25;
       color: var(--lacivert);
+      white-space: nowrap;
+    }
+    .brand-main .pipe { color: #8FD3FF; font-weight: 400; margin: 0 1mm; }
+    .brand-main .dot-green { color: var(--yesil); }
+    .brand-main .dot-blue { color: var(--mavi); }
+    .brand-sub {
+      margin-top: 1mm;
+      font-size: 7.5pt;
+      font-weight: 600;
+      letter-spacing: 1.1px;
+      color: #5b6b80;
+      white-space: nowrap;
     }
     .doc-side { text-align: right; min-width: 62mm; }
     .doc-title {
@@ -221,8 +234,9 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
     <header>
       <div class="brand">
         <img src="${escapeHtml(logoUrl)}" alt="EWatt Logo" />
-        <div>
-          <div class="brand-sub">EWATT MONTAJ EKİBİ</div>
+        <div class="brand-copy">
+          <div class="brand-main">EWATT <span class="pipe">|</span> STK <span class="dot-green">•</span> MFG <span class="dot-blue">•</span> SRV</div>
+          <div class="brand-sub">STOK • ÜRETİM • TEKNİK SERVİS</div>
         </div>
       </div>
       <div class="doc-side">

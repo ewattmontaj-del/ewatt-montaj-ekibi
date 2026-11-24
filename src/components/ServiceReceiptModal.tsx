@@ -60,7 +60,7 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
           className="p-6 sm:p-8 space-y-5 text-[#2B2B2B] print:p-8 print:text-black"
           style={{ WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}
         >
-          {/* 1. EN ÜSTTE ORTADA YENİ LOGOMUZ: Tek logo görseli + altında EWATT MONTAJ EKİBİ */}
+          {/* 1. EN ÜSTTE ORTADA LOGO + KURUMSAL BAŞLIK */}
           <div className="text-center flex flex-col items-center justify-center pt-2">
             <div className="flex items-center justify-center gap-3 mb-1">
               <img
@@ -70,11 +70,20 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
                 style={{ WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}
               />
             </div>
-            <div 
-              className="text-xs sm:text-sm font-black text-[#2B2B2B] tracking-widest uppercase mt-0.5"
-              style={{ color: '#2B2B2B' }}
-            >
-              EWATT MONTAJ EKİBİ
+            <div className="flex flex-col items-center text-center mt-1 select-none">
+              <div className="whitespace-nowrap text-xs sm:text-sm font-extrabold tracking-tight text-[#2B2B2B]">
+                EWATT{' '}
+                <span className="mx-0.5 font-light text-[#8FD3FF]" aria-hidden="true">
+                  |
+                </span>{' '}
+                <span className="font-semibold tracking-wider">
+                  STK <span className="font-bold text-[#5EBE2F]">•</span> MFG{' '}
+                  <span className="font-bold text-[#2D9CDB]">•</span> SRV
+                </span>
+              </div>
+              <div className="mt-0.5 text-[10px] font-semibold tracking-[0.14em] text-[#5B6B80] print:text-[#41546D]">
+                STOK • ÜRETİM • TEKNİK SERVİS
+              </div>
             </div>
             <h2 className="text-lg sm:text-xl font-black text-[#2B2B2B] mt-1.5 tracking-tight uppercase">
               TEKNİK SERVİS TESLİM FİŞİ

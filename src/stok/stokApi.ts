@@ -30,6 +30,15 @@ import {
   normalizeEwattSerial,
   serialLookupCandidates,
 } from './serial';
+import { parseGeneratedFisNo } from './fisNo';
+
+export { isEwattFisNo, isLegacyFisNo, normalizeFisNo } from './fisNo';
+
+/** RPC sonucundaki yeni fiş numarasını doğrular; boşsa null döner. */
+function fisNoFromResult(value: unknown): string | null {
+  if (value === null || value === undefined || String(value).trim() === '') return null;
+  return parseGeneratedFisNo(value);
+}
 
 export interface BomRow extends StokBomItem {
   stok_parts?: StokPart | null;
@@ -443,7 +452,11 @@ export async function produce(payload: ProductionPayload): Promise<ProductionRes
     }
     fail(error, 'Üretim kaydı oluşturulamadı.');
   }
-  return (data || {}) as ProductionResult;
+  const result = (data || {}) as Partial<ProductionResult>;
+  return {
+    ...result,
+    fatura_no: fisNoFromResult(result.fatura_no),
+  } as ProductionResult;
 }
 
 /**
@@ -481,7 +494,7 @@ export async function bulkProduce(payload: BulkProductionPayload): Promise<BulkP
     cihaz_id: result.cihaz_id ?? null,
     cihaz_idler: Array.isArray(result.cihaz_idler) ? result.cihaz_idler : [],
     kalem_sayisi: result.kalem_sayisi ?? 0,
-    fatura_no: result.fatura_no ?? null,
+    fatura_no: fisNoFromResult(result.fatura_no),
   };
 }
 
@@ -510,7 +523,11 @@ export async function customerDeviceOutput(
     }
     fail(error, 'Müşteri çıkışı kaydedilemedi.');
   }
-  return (data || {}) as ProductionResult;
+  const result = (data || {}) as Partial<ProductionResult>;
+  return {
+    ...result,
+    fatura_no: fisNoFromResult(result.fatura_no),
+  } as ProductionResult;
 }
 
 /**
@@ -535,7 +552,11 @@ export async function readyDeviceOutput(
     }
     fail(error, 'Hazır cihaz çıkışı kaydedilemedi.');
   }
-  return (data || {}) as ProductionResult;
+  const result = (data || {}) as Partial<ProductionResult>;
+  return {
+    ...result,
+    fatura_no: fisNoFromResult(result.fatura_no),
+  } as ProductionResult;
 }
 
 /**
@@ -580,7 +601,7 @@ export async function readyDeviceBulkOutput(
     cihaz_id: result.cihaz_id ?? null,
     model_id: result.model_id ?? null,
     kalem_sayisi: result.kalem_sayisi ?? 0,
-    fatura_no: result.fatura_no ?? null,
+    fatura_no: fisNoFromResult(result.fatura_no),
   };
 }
 
@@ -627,7 +648,7 @@ export async function serialAssignAndExit(
     cihaz_id: result.cihaz_id ?? null,
     model_id: result.model_id ?? payload.modelId,
     kalem_sayisi: result.kalem_sayisi ?? 0,
-    fatura_no: result.fatura_no ?? null,
+    fatura_no: fisNoFromResult(result.fatura_no),
     yeni_seri_nolar: Array.isArray(result.yeni_seri_nolar) ? result.yeni_seri_nolar : [],
   };
 }
@@ -754,7 +775,7 @@ export async function sellParts(payload: PartSalePayload): Promise<PartSaleResul
     islem_id: result.islem_id || '',
     kalem_sayisi: result.kalem_sayisi ?? kalemler.length,
     toplam_adet: result.toplam_adet ?? kalemler.reduce((sum, item) => sum + item.miktar, 0),
-    fatura_no: result.fatura_no ?? null,
+    fatura_no: fisNoFromResult(result.fatura_no),
   };
 }
 

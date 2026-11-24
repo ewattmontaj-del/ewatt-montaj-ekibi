@@ -26,10 +26,25 @@ alter table stok_cihazlar add column if not exists fatura_no text;
 create sequence if not exists stok_fis_seq start 1;
 
 create or replace function stok_next_fis_no() returns text
-language sql
-as $$
-  select 'FIS-' || to_char(now() at time zone 'Europe/Istanbul', 'YYYY') || '-' ||
-         lpad(nextval('stok_fis_seq')::text, 6, '0');
+language plpgsql as $$
+declare
+  v_max integer := 0;
+  v_sira integer;
+begin
+  select greatest(
+    coalesce((select max(substring(fatura_no from '^FIS-([0-9]{6})$')::integer) from stok_islemler where fatura_no ~ '^FIS-[0-9]{6}$'), 0),
+    coalesce((select max(substring(fatura_no from '^FIS-[0-9]{4}-([0-9]{6})$')::integer) from stok_islemler where fatura_no ~ '^FIS-[0-9]{4}-[0-9]{6}$'), 0),
+    coalesce((select max(substring(fatura_no from '^FIS-([0-9]{6})$')::integer) from stok_cihazlar where fatura_no ~ '^FIS-[0-9]{6}$'), 0),
+    coalesce((select max(substring(fatura_no from '^FIS-[0-9]{4}-([0-9]{6})$')::integer) from stok_cihazlar where fatura_no ~ '^FIS-[0-9]{4}-[0-9]{6}$'), 0)
+  ) into v_max;
+
+  if v_max > 0 then
+    perform setval('stok_fis_seq', greatest(v_max, (select last_value from stok_fis_seq)), true);
+  end if;
+
+  v_sira := nextval('stok_fis_seq');
+  return 'FIS-' || lpad(v_sira::text, 6, '0');
+end;
 $$;
 
 -- ============================================================================

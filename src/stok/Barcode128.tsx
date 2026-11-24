@@ -1,5 +1,5 @@
 // Büyük etiketler ve detay görünümü için dahili Code 128-B çizici.
-// 50x20 mm ürün etiketi gerçek JsBarcode çıktısıyla ewattLabel.ts üzerinden üretilir.
+// 30x10 mm ürün etiketi gerçek JsBarcode çıktısıyla ewattLabel.ts üzerinden üretilir.
 import React from 'react';
 import { buildLabelPrintHtml } from './ewattLabel';
 
@@ -97,9 +97,9 @@ export function barcode128Svg(
   const { bars, totalWidth } = encodeCode128B(value);
   const height = options?.height ?? 80;
   const textHeight = options?.showText === false ? 0 : 16;
-  const aspectRatio = options?.preserveAspectRatio
-    ? ` preserveAspectRatio="${escapeXml(options.preserveAspectRatio)}"`
-    : '';
+  const aspectRatio = ` preserveAspectRatio="${escapeXml(
+    options?.preserveAspectRatio || 'xMidYMid meet'
+  )}"`;
   const rects = bars
     .map((bar) => `<rect x="${bar.x}" y="0" width="${bar.w}" height="${height}" fill="#000000"/>`)
     .join('');
@@ -112,7 +112,7 @@ export function barcode128Svg(
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalWidth} ${
     height + textHeight
-  }" width="${totalWidth * 2}" height="${(height + textHeight) * 2}"${aspectRatio} shape-rendering="crispEdges"><rect width="${totalWidth}" height="${
+  }" width="${totalWidth * 2}" height="${(height + textHeight) * 2}"${aspectRatio} style="max-width:100%;height:auto;display:block;" shape-rendering="crispEdges"><rect width="${totalWidth}" height="${
     height + textHeight
   }" fill="#ffffff"/>${rects}${text}</svg>`;
 }
@@ -132,6 +132,7 @@ export const Barcode128: React.FC<{
       style={{ width: '100%', maxWidth, height: 'auto', display: 'block' }}
       role="img"
       aria-label={`Barkod: ${value}`}
+      preserveAspectRatio="xMidYMid meet"
       shapeRendering="crispEdges"
     >
       <rect width={totalWidth} height={height} fill="#ffffff" />
@@ -296,19 +297,77 @@ export function printDeviceLabels(devices: PrintableDevice[]): boolean {
   return true;
 }
 
+/** Yazdırmadan önce popup içindeki tüm görsellerin decode edilmesini bekler. */
+async function waitForPrintAssets(win: Window): Promise<void> {
+  const kaynaklar = Array.from(win.document.querySelectorAll('img, image'))
+    .map((node) => {
+      if (node.tagName.toLowerCase() === 'img') {
+        const img = node as HTMLImageElement;
+        return img.currentSrc || img.src || '';
+      }
+      const image = node as SVGImageElement;
+      return (
+        image.getAttribute('href') ||
+        image.getAttributeNS('http://www.w3.org/1999/xlink', 'href') ||
+        ''
+      );
+    })
+    .filter(Boolean);
+
+  await Promise.all(
+    kaynaklar.map(
+      (src) =>
+        new Promise<void>((resolve) => {
+          let tamamlandi = false;
+          const bitir = () => {
+            if (tamamlandi) return;
+            tamamlandi = true;
+            window.clearTimeout(guvenlik);
+            resolve();
+          };
+          const guvenlik = window.setTimeout(bitir, 2000);
+          const probe = new Image();
+          probe.onload = bitir;
+          probe.onerror = bitir;
+          probe.src = src;
+          if (probe.complete) bitir();
+        })
+    )
+  );
+
+  // Gizli/arkaplan popup'ta rAF askıda kalabildiği için görünür ana pencere kullanılır.
+  await new Promise<void>((resolve) => {
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
+  });
+}
+
 /**
- * Müşteriye çıkışta/Cihazlar ekranında kullanılan 50x20 mm ürün etiketleri.
- * Tasarım, logo, ayırıcı, seri ve gerçek Code 128 barkod ewattLabel.ts üzerinden üretilir.
+ * Müşteriye çıkışta/Cihazlar ekranında kullanılan 30x10 mm ürün etiketleri.
+ * Logo data URL olarak gömülür; print() ancak tüm görseller decode edildikten sonra çağrılır.
  */
-export function printSmallDeviceLabels(seriler: string[]): boolean {
+export async function printSmallDeviceLabels(seriler: string[]): Promise<boolean> {
   const list = seriler.map((seri) => String(seri || '').trim()).filter(Boolean);
   if (list.length === 0) return false;
+
+  // Logo fetch + FileReader ile hazırlanır; window.open sonrası ağ isteği kalmaz.
+  let html: string;
+  try {
+    html = await buildLabelPrintHtml(list);
+  } catch {
+    return false;
+  }
 
   const win = window.open('', '_blank', 'width=420,height=240');
   if (!win) return false;
 
-  win.document.write(buildLabelPrintHtml(list));
-  win.document.close();
-  win.focus();
-  return true;
+  try {
+    win.document.write(html);
+    win.document.close();
+    win.focus();
+    await waitForPrintAssets(win);
+    win.print();
+    return true;
+  } catch {
+    return false;
+  }
 }

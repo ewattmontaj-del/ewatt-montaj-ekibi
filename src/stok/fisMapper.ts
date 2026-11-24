@@ -3,6 +3,7 @@
 // stok_models, stok_cihazlar ve stok_hareketler zaten yüklü verilerdir.
 
 import { FisData, FisItem } from './fisYazdir';
+import { normalizeFisNo } from './fisNo';
 import { StokCihaz, StokHareket, StokIslem } from './types';
 
 function modelLabel(islem: StokIslem): string {
@@ -32,7 +33,7 @@ export function islemToFisData(
   movements: StokHareket[] = []
 ): FisData {
   const base: FisData = {
-    fisNo: islem.fatura_no || '',
+    fisNo: normalizeFisNo(islem.fatura_no) || '',
     tarih: islem.fatura_tarihi || islem.created_at || '',
     musteriAdi: islem.musteri_adi || '—',
     notMetni: islem.not_metni,
