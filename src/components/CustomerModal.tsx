@@ -11,6 +11,7 @@ import {
   lookupServiceDeviceBySerial,
   type SerialLookupResult,
 } from '../stok/stokApi';
+import { normalizeEwattSerial } from '../stok/serial';
 import {
   X,
   User,
@@ -101,6 +102,8 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const stopScannerRef = useRef<(() => void) | null>(null);
   const cameraOpenRef = useRef(false);
+  const seriInputRef = useRef<HTMLInputElement | null>(null);
+  const lookupRequestRef = useRef(0);
 
   useEffect(() => {
     if (deviceToEdit) {
@@ -158,45 +161,72 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
     setUsbValue('');
   }, [closeCamera]);
 
+  // Yeni kayıt açıldığında / okuyucu kapandığında imleç seri no alanında olsun.
+  useEffect(() => {
+    if (isOpen && !scannerOpen) seriInputRef.current?.focus();
+  }, [isOpen, scannerOpen]);
+
+  // USB / kamera / elle giriş aynı arama ve doldurma fonksiyonunu kullanır.
+  const runSerialLookup = useCallback(async (value: string) => {
+    const istek = ++lookupRequestRef.current;
+    const seri = normalizeEwattSerial(value);
+    if (!seri) return;
+
+    try {
+      const info = await lookupServiceDeviceBySerial(seri);
+      if (istek !== lookupRequestRef.current) return;
+      setSerialLookup(info);
+
+      const doldurulan: string[] = [];
+      if (info.musteriAdi) {
+        setFullName(info.musteriAdi);
+        doldurulan.push('Müşteri');
+      }
+      if (info.telefon) {
+        setPhone(info.telefon);
+        doldurulan.push('Telefon');
+      }
+      if (info.email) {
+        setEmail(info.email);
+        doldurulan.push('E-posta');
+      }
+      if (info.modelAdi) {
+        setBrandModel(info.modelAdi);
+        doldurulan.push('Marka/Model');
+      }
+
+      if (doldurulan.length > 0) {
+        setLookupNotice(`${doldurulan.join(', ')} bilgileri seri numarasından dolduruldu.`);
+      } else if (!info.found) {
+        setLookupNotice('Bu seri numarası kayıtlarda bulunamadı.');
+      } else if (info.durum && info.durum !== 'musteride') {
+        setLookupNotice('Bu cihaz müşteriye çıkmamış; stok ve model bilgileri gösteriliyor.');
+      } else {
+        setLookupNotice('');
+      }
+    } catch (err: any) {
+      if (istek === lookupRequestRef.current) {
+        setLookupNotice(err?.message || 'Seri bilgileri sorgulanamadı.');
+      }
+    }
+  }, []);
+
   // Seri numarası elle yazıldığında veya kamerayla okutulduğunda bilgileri getir.
   useEffect(() => {
-    const value = seriNo.trim();
+    const value = normalizeEwattSerial(seriNo);
     if (!isOpen || !value) {
+      lookupRequestRef.current += 1;
       setSerialLookup(null);
       setLookupNotice('');
       return;
     }
 
-    let iptal = false;
-    const timer = window.setTimeout(async () => {
-      try {
-        const info = await lookupServiceDeviceBySerial(value);
-        if (iptal) return;
-        setSerialLookup(info);
-
-        if (!info.found) {
-          setLookupNotice('Bu seri numarası stok kayıtlarında bulunamadı.');
-          return;
-        }
-        if (info.durum && info.durum !== 'musteride') {
-          setLookupNotice('Bu cihaz müşteriye çıkmamış.');
-        } else {
-          setLookupNotice('');
-        }
-
-        // Kullanıcı daha sonra değiştirebilsin; yalnızca seri değiştiğinde doldurulur.
-        if (info.musteriAdi) setFullName(info.musteriAdi);
-        if (info.modelAdi) setBrandModel(info.modelAdi);
-      } catch (err: any) {
-        if (!iptal) setLookupNotice(err?.message || 'Seri bilgileri sorgulanamadı.');
-      }
+    const timer = window.setTimeout(() => {
+      void runSerialLookup(value);
     }, 350);
 
-    return () => {
-      iptal = true;
-      window.clearTimeout(timer);
-    };
-  }, [seriNo, isOpen]);
+    return () => window.clearTimeout(timer);
+  }, [seriNo, isOpen, runSerialLookup]);
 
   // Modal kapanırken / bileşen sökülürken kamera kesinlikle kapanır.
   useEffect(() => {
@@ -214,7 +244,9 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
       if (!video) throw new Error('Kamera görüntüsü başlatılamadı.');
 
       const stop = await barcodeScanner.start(video, (value) => {
-        setSeriNo(value);
+        const seri = normalizeEwattSerial(value);
+        setSeriNo(seri);
+        void runSerialLookup(seri);
         closeScanner();
       });
       // Okuma callback'i start() dönmeden çalışırsa kamera hemen kapatılır.
@@ -258,14 +290,28 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
     if (!cameraOpenRef.current) void startCamera();
   };
 
+  const commitScannedSerial = (rawValue: string, kapatOkuyucu: boolean) => {
+    const seri = normalizeEwattSerial(rawValue);
+    if (!seri) return;
+    setSeriNo(seri);
+    setUsbValue('');
+    setError('');
+    void runSerialLookup(seri);
+    if (kapatOkuyucu) closeScanner();
+  };
+
+  // USB okuyucu Enter gönderdiğinde form submit olmasın; seriyi arat.
   const handleUsbKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== 'Enter') return;
     event.preventDefault();
-    const value = usbValue.trim();
-    if (!value) return;
-    setSeriNo(value);
-    setUsbValue('');
-    setLookupNotice('');
+    commitScannedSerial(event.currentTarget.value, true);
+  };
+
+  // Ana seri alanına odaklıyken gelen USB Enter'ı da submit etmesin.
+  const handleSerialKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    commitScannedSerial(event.currentTarget.value, false);
   };
 
   const handleStatusSelect = (newStatus: DeviceStatus) => {
@@ -425,11 +471,14 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
             </label>
             <div className="flex items-stretch gap-2">
               <input
+                ref={seriInputRef}
+                autoFocus
                 type="text"
                 value={seriNo}
                 onChange={(e) => setSeriNo(e.target.value)}
+                onKeyDown={handleSerialKeyDown}
                 placeholder="Örn: EWA-000123"
-                aria-label="Seri No"
+                aria-label="Seri No / Barkod"
                 className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-700 focus:outline-none focus:ring-2 focus:ring-[#2ED9A0] text-base font-mono text-white bg-[#13233F]"
               />
               <button

@@ -28,6 +28,23 @@ html[data-theme="light"] {
   --lt-critical: #DC2626;
   --lt-success: #16A34A;
   --lt-warning: #D97706;
+
+  /* Tek standart pastel rozet / sayaç paleti (yalnızca açık tema) */
+  --lt-badge-red-bg: #FEE2E2;
+  --lt-badge-red-border: #FECACA;
+  --lt-badge-red-text: #DC2626;
+  --lt-badge-amber-bg: #FEF3C7;
+  --lt-badge-amber-border: #FDE68A;
+  --lt-badge-amber-text: #B45309;
+  --lt-badge-green-bg: #DCFCE7;
+  --lt-badge-green-border: #BBF7D0;
+  --lt-badge-green-text: #166534;
+  --lt-badge-blue-bg: #E0F2FE;
+  --lt-badge-blue-border: #BAE6FD;
+  --lt-badge-blue-text: #075985;
+  --lt-badge-purple-bg: #F3E8FF;
+  --lt-badge-purple-border: #E9D5FF;
+  --lt-badge-purple-text: #6B21A8;
 }
 
 /* Sayfa: yumuşak kırık beyaz; kartlar: temiz beyaz */
@@ -341,6 +358,291 @@ html[data-theme="light"] .text-gray-400 span.font-bold {
 .logo-wave-ring-1,
 .logo-wave-ring-2 {
   display: none !important;
+}
+
+/* ==========================================================================
+   TEK STANDART PASTEL ROZET / SAYAÇ PALETİ — YALNIZCA AÇIK (LIGHT) TEMA
+   Koyu / lacivert tema kurallarının hiçbirine dokunulmaz.
+   Bu blok dosyanın sonunda olduğu için önceki light kurallarını geçersiz kılar.
+   ========================================================================== */
+
+/* 1) Kırmızı tonlu tüm rozet, sayaç, bildirim ve durum etiketleri */
+html[data-theme="light"] .bg-rose-950\/15,
+html[data-theme="light"] .bg-rose-950\/20,
+html[data-theme="light"] .bg-rose-950\/30,
+html[data-theme="light"] .bg-rose-950\/40,
+html[data-theme="light"] .bg-rose-950\/50,
+html[data-theme="light"] .bg-rose-950\/60,
+html[data-theme="light"] .bg-red-950\/20,
+html[data-theme="light"] .bg-red-950\/30,
+html[data-theme="light"] .bg-red-950\/40,
+html[data-theme="light"] .bg-red-950\/50,
+html[data-theme="light"] .bg-red-950\/60,
+html[data-theme="light"] .bg-red-950\/80,
+html[data-theme="light"] .bg-red-500\/15,
+html[data-theme="light"] .bg-red-500\/20,
+html[data-theme="light"] .bg-rose-500\/20,
+html[data-theme="light"] .hover\:bg-red-950\/40:hover,
+html[data-theme="light"] .hover\:bg-red-900\/40:hover,
+html[data-theme="light"] .hover\:bg-red-900\/50:hover,
+html[data-theme="light"] .hover\:bg-red-900\/60:hover {
+  background-color: var(--lt-badge-red-bg) !important;
+  color: var(--lt-badge-red-text) !important;
+  border-color: var(--lt-badge-red-border) !important;
+}
+
+/* 2) Sarı / turuncu / kehribar tonlu tüm rozet ve sayaçlar */
+html[data-theme="light"] .bg-amber-950\/20,
+html[data-theme="light"] .bg-amber-950\/30,
+html[data-theme="light"] .bg-amber-950\/40,
+html[data-theme="light"] .bg-amber-950\/50,
+html[data-theme="light"] .bg-amber-950\/60,
+html[data-theme="light"] .bg-orange-950\/15,
+html[data-theme="light"] .bg-orange-950\/20,
+html[data-theme="light"] .bg-orange-950\/30,
+html[data-theme="light"] .bg-orange-950\/40,
+html[data-theme="light"] .bg-orange-950\/50,
+html[data-theme="light"] .bg-orange-950\/60,
+html[data-theme="light"] .bg-yellow-950\/15,
+html[data-theme="light"] .bg-yellow-950\/20,
+html[data-theme="light"] .bg-yellow-950\/30,
+html[data-theme="light"] .bg-yellow-950\/40,
+html[data-theme="light"] .bg-yellow-950\/50,
+html[data-theme="light"] .bg-yellow-950\/60,
+html[data-theme="light"] .bg-amber-500\/20,
+html[data-theme="light"] .bg-orange-500\/20,
+html[data-theme="light"] .bg-yellow-500\/20,
+html[data-theme="light"] .hover\:bg-amber-900\/40:hover {
+  background-color: var(--lt-badge-amber-bg) !important;
+  color: var(--lt-badge-amber-text) !important;
+  border-color: var(--lt-badge-amber-border) !important;
+}
+
+/* 3) Yeşil (emerald / green / brand) tonlu tüm rozet ve sayaçlar */
+html[data-theme="light"] .bg-emerald-950\/20,
+html[data-theme="light"] .bg-emerald-950\/30,
+html[data-theme="light"] .bg-emerald-950\/40,
+html[data-theme="light"] .bg-emerald-950\/50,
+html[data-theme="light"] .bg-emerald-950\/60,
+html[data-theme="light"] .bg-green-950\/15,
+html[data-theme="light"] .bg-green-950\/20,
+html[data-theme="light"] .bg-green-950\/30,
+html[data-theme="light"] .bg-green-950\/40,
+html[data-theme="light"] .bg-green-950\/50,
+html[data-theme="light"] .bg-green-950\/60,
+html[data-theme="light"] .bg-emerald-500\/20,
+html[data-theme="light"] .bg-green-500\/20,
+html[data-theme="light"] .bg-emerald-400\/10,
+html[data-theme="light"] .bg-\[\#2ED9A0\]\/5,
+html[data-theme="light"] .bg-\[\#2ED9A0\]\/10,
+html[data-theme="light"] .bg-\[\#2ED9A0\]\/15,
+html[data-theme="light"] .bg-\[\#2ED9A0\]\/20,
+html[data-theme="light"] .bg-\[\#5EBE2F\]\/5,
+html[data-theme="light"] .bg-\[\#5EBE2F\]\/10,
+html[data-theme="light"] .bg-\[\#5EBE2F\]\/15,
+html[data-theme="light"] .bg-\[\#5EBE2F\]\/20,
+html[data-theme="light"] .bg-\[\#5EBE2F\]\/30,
+html[data-theme="light"] .hover\:bg-\[\#2ED9A0\]\/10:hover {
+  background-color: var(--lt-badge-green-bg) !important;
+  color: var(--lt-badge-green-text) !important;
+  border-color: var(--lt-badge-green-border) !important;
+}
+
+/* 4) Mavi / camgöbeği (sky / blue / cyan / indigo / teal) tonlu tüm rozet ve sayaçlar */
+html[data-theme="light"] .bg-sky-950\/30,
+html[data-theme="light"] .bg-sky-950\/40,
+html[data-theme="light"] .bg-sky-950\/50,
+html[data-theme="light"] .bg-sky-950\/60,
+html[data-theme="light"] .bg-blue-950\/20,
+html[data-theme="light"] .bg-blue-950\/30,
+html[data-theme="light"] .bg-blue-950\/40,
+html[data-theme="light"] .bg-blue-950\/50,
+html[data-theme="light"] .bg-blue-950\/60,
+html[data-theme="light"] .bg-cyan-950\/60,
+html[data-theme="light"] .bg-teal-950\/60,
+html[data-theme="light"] .bg-indigo-950\/60,
+html[data-theme="light"] .bg-slate-700\/60,
+html[data-theme="light"] .bg-gray-700\/30,
+html[data-theme="light"] .bg-blue-500\/20,
+html[data-theme="light"] .bg-sky-500\/20,
+html[data-theme="light"] .bg-cyan-500\/20,
+html[data-theme="light"] .bg-teal-500\/20,
+html[data-theme="light"] .bg-indigo-500\/20,
+html[data-theme="light"] .bg-\[\#2D9CDB\]\/5,
+html[data-theme="light"] .bg-\[\#2D9CDB\]\/10,
+html[data-theme="light"] .bg-\[\#2D9CDB\]\/15,
+html[data-theme="light"] .bg-\[\#2D9CDB\]\/20,
+html[data-theme="light"] .bg-\[\#2D9CDB\]\/25,
+html[data-theme="light"] .bg-\[\#2D9CDB\]\/30,
+html[data-theme="light"] .bg-\[\#0090D9\]\/10,
+html[data-theme="light"] .bg-\[\#0090D9\]\/15,
+html[data-theme="light"] .bg-\[\#0090D9\]\/20,
+html[data-theme="light"] .bg-\[\#0090D9\]\/25,
+html[data-theme="light"] .hover\:bg-\[\#2D9CDB\]\/15:hover {
+  background-color: var(--lt-badge-blue-bg) !important;
+  color: var(--lt-badge-blue-text) !important;
+  border-color: var(--lt-badge-blue-border) !important;
+}
+
+/* 5) Mor (violet / purple / fuchsia / pink) tonlu tüm rozet ve sayaçlar */
+html[data-theme="light"] .bg-violet-950\/60,
+html[data-theme="light"] .bg-purple-950\/60,
+html[data-theme="light"] .bg-fuchsia-950\/60,
+html[data-theme="light"] .bg-pink-950\/60,
+html[data-theme="light"] .bg-violet-500\/20,
+html[data-theme="light"] .bg-purple-500\/20,
+html[data-theme="light"] .bg-fuchsia-500\/20,
+html[data-theme="light"] .bg-pink-500\/20 {
+  background-color: var(--lt-badge-purple-bg) !important;
+  color: var(--lt-badge-purple-text) !important;
+  border-color: var(--lt-badge-purple-border) !important;
+}
+
+/* Mavi zemin + yeşil yazı kullanan özel sayaçlar: yeşil pastel palete taşınır */
+html[data-theme="light"] .bg-\[\#0090D9\]\/25.text-\[\#2ED9A0\],
+html[data-theme="light"] .bg-\[\#0090D9\]\/25 .text-\[\#2ED9A0\] {
+  background-color: var(--lt-badge-green-bg) !important;
+  color: var(--lt-badge-green-text) !important;
+  border-color: var(--lt-badge-green-border) !important;
+}
+
+/* Gri/slate zeminli küçük durum etiketleri mavi pastel palete dahil edilir */
+html[data-theme="light"] .bg-slate-700\/60.text-gray-200,
+html[data-theme="light"] .bg-slate-700\/60 .text-gray-200,
+html[data-theme="light"] .bg-gray-700\/30.text-gray-300,
+html[data-theme="light"] .bg-gray-700\/30 .text-gray-300 {
+  color: var(--lt-badge-blue-text) !important;
+}
+
+/* Yeşil zemin + koyu nötr yazılı rozetlerde yazı koyu yeşile hizalanır */
+html[data-theme="light"] .bg-\[\#5EBE2F\]\/10.text-\[\#2B2B2B\],
+html[data-theme="light"] .bg-\[\#5EBE2F\]\/10 .text-\[\#2B2B2B\] {
+  color: var(--lt-badge-green-text) !important;
+}
+
+/* Kenarlıklar: pastel paletle birebir eşleşir */
+html[data-theme="light"] .border-rose-500\/40,
+html[data-theme="light"] .border-red-500\/30,
+html[data-theme="light"] .border-red-500\/40,
+html[data-theme="light"] .border-red-500\/50,
+html[data-theme="light"] .border-red-500\/60,
+html[data-theme="light"] .border-red-600\/40 {
+  border-color: var(--lt-badge-red-border) !important;
+}
+
+html[data-theme="light"] .border-amber-500\/30,
+html[data-theme="light"] .border-amber-500\/40,
+html[data-theme="light"] .border-amber-500\/50,
+html[data-theme="light"] .border-amber-600\/30,
+html[data-theme="light"] .border-amber-600\/40,
+html[data-theme="light"] .border-orange-500\/40,
+html[data-theme="light"] .border-yellow-500\/40 {
+  border-color: var(--lt-badge-amber-border) !important;
+}
+
+html[data-theme="light"] .border-emerald-400\/40,
+html[data-theme="light"] .border-emerald-500\/40,
+html[data-theme="light"] .border-emerald-500\/50,
+html[data-theme="light"] .border-green-500\/40,
+html[data-theme="light"] .border-\[\#2ED9A0\]\/30,
+html[data-theme="light"] .border-\[\#2ED9A0\]\/40,
+html[data-theme="light"] .border-\[\#2ED9A0\]\/50,
+html[data-theme="light"] .border-\[\#5EBE2F\]\/30,
+html[data-theme="light"] .border-\[\#5EBE2F\]\/40,
+html[data-theme="light"] .border-\[\#5EBE2F\] {
+  border-color: var(--lt-badge-green-border) !important;
+}
+
+html[data-theme="light"] .border-sky-500\/40,
+html[data-theme="light"] .border-blue-500\/40,
+html[data-theme="light"] .border-cyan-500\/40,
+html[data-theme="light"] .border-indigo-500\/40,
+html[data-theme="light"] .border-teal-500\/40,
+html[data-theme="light"] .border-slate-600,
+html[data-theme="light"] .border-gray-600,
+html[data-theme="light"] .border-\[\#2D9CDB\]\/30,
+html[data-theme="light"] .border-\[\#2D9CDB\]\/40,
+html[data-theme="light"] .border-\[\#2D9CDB\]\/50,
+html[data-theme="light"] .border-\[\#2D9CDB\]\/60,
+html[data-theme="light"] .border-\[\#0090D9\]\/30 {
+  border-color: var(--lt-badge-blue-border) !important;
+}
+
+html[data-theme="light"] .border-violet-500\/40,
+html[data-theme="light"] .border-purple-500\/40,
+html[data-theme="light"] .border-fuchsia-500\/40,
+html[data-theme="light"] .border-pink-500\/40 {
+  border-color: var(--lt-badge-purple-border) !important;
+}
+
+/* Rozet içi yazı / ikon renkleri: tek ton, yüksek kontrast */
+html[data-theme="light"] .text-red-100,
+html[data-theme="light"] .text-red-200,
+html[data-theme="light"] .text-red-300,
+html[data-theme="light"] .text-red-400,
+html[data-theme="light"] .text-red-500,
+html[data-theme="light"] .text-rose-200,
+html[data-theme="light"] .text-rose-300,
+html[data-theme="light"] .text-rose-400,
+html[data-theme="light"] .hover\:text-red-400:hover {
+  color: var(--lt-badge-red-text) !important;
+}
+
+html[data-theme="light"] .text-amber-200,
+html[data-theme="light"] .text-amber-200\/90,
+html[data-theme="light"] .text-amber-300,
+html[data-theme="light"] .text-amber-400,
+html[data-theme="light"] .text-amber-500,
+html[data-theme="light"] .text-yellow-300,
+html[data-theme="light"] .text-yellow-400,
+html[data-theme="light"] .text-yellow-500,
+html[data-theme="light"] .text-orange-300,
+html[data-theme="light"] .text-orange-400,
+html[data-theme="light"] .text-orange-500 {
+  color: var(--lt-badge-amber-text) !important;
+}
+
+html[data-theme="light"] .text-emerald-200,
+html[data-theme="light"] .text-emerald-300,
+html[data-theme="light"] .text-emerald-400,
+html[data-theme="light"] .text-emerald-500,
+html[data-theme="light"] .text-green-300,
+html[data-theme="light"] .text-green-400,
+html[data-theme="light"] .text-green-500,
+html[data-theme="light"] .text-\[\#2ED9A0\] {
+  color: var(--lt-badge-green-text) !important;
+}
+
+html[data-theme="light"] .text-sky-200,
+html[data-theme="light"] .text-sky-300,
+html[data-theme="light"] .text-sky-400,
+html[data-theme="light"] .text-blue-300,
+html[data-theme="light"] .text-blue-400,
+html[data-theme="light"] .text-blue-500,
+html[data-theme="light"] .text-cyan-300,
+html[data-theme="light"] .text-cyan-400,
+html[data-theme="light"] .text-teal-300,
+html[data-theme="light"] .text-teal-400,
+html[data-theme="light"] .text-indigo-200,
+html[data-theme="light"] .text-indigo-300,
+html[data-theme="light"] .text-\[\#2D9CDB\],
+html[data-theme="light"] .text-\[\#8FD3FF\],
+html[data-theme="light"] .text-\[\#0090D9\] {
+  color: var(--lt-badge-blue-text) !important;
+}
+
+html[data-theme="light"] .text-violet-200,
+html[data-theme="light"] .text-violet-300,
+html[data-theme="light"] .text-purple-300,
+html[data-theme="light"] .text-fuchsia-300,
+html[data-theme="light"] .text-pink-200,
+html[data-theme="light"] .text-pink-300 {
+  color: var(--lt-badge-purple-text) !important;
+}
+
+/* Aktif sekmenin koyu zemindeki yeşil yazısı korunur (light tema kuralı) */
+html[data-theme="light"] .bg-slate-950 .text-\[\#2ED9A0\] {
+  color: #2ED9A0 !important;
 }
 
 @media print {

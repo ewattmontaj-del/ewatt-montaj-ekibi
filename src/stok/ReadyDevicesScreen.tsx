@@ -1765,7 +1765,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
                           void handleSeriScan();
                         }
                       }}
-                      placeholder="EWA-..."
+                      placeholder="EWA-000123"
                       className={inputCls}
                     />
                     <button type="button" onClick={() => void handleSeriScan()} className={btnSecondary}>

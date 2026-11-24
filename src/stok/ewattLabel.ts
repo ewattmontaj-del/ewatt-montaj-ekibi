@@ -5,10 +5,22 @@
  * kullanılır. Sağ üstte seri numarası, sağ altta aynı seriyi taşıyan gerçek
  * CODE128 barkod bulunur. Ürün etiketinde ekip yazısı yer almaz.
  *
- * Seri numarası üretimi bu dosyada yapılmaz; çağıran taraf sağlar.
+ * Seri numarası standardı (EWA-000123) ve eski seri uyumluluğu serial.ts üzerinden
+ * yönetilir. Üretim yine çağıran tarafça (stok_next_serial) yapılır.
  */
 import JsBarcode from 'jsbarcode';
 import { jsPDF } from 'jspdf';
+
+export {
+  EWATT_SERIAL_PATTERN,
+  EWATT_SERIAL_PREFIX,
+  EWATT_SERIAL_SEQUENCE_DIGITS,
+  formatEwattSerial,
+  isEwattSerial,
+  isLegacyEwattSerial,
+  normalizeEwattSerial,
+  serialLookupCandidates,
+} from './serial';
 
 const LABEL_W_MM = 50;
 const LABEL_H_MM = 20;

@@ -3,6 +3,16 @@
 import React from 'react';
 import { buildLabelPrintHtml } from './ewattLabel';
 
+/** USB lazer okuyucu ve telefon kamerası için kalınlaştırılmış modül genişliği. */
+export const BARCODE_MODULE_PX = 2;
+/** İstenen asgari beyaz sessiz bölge; Code 128 için 10 modül kuralı da sağlanır. */
+export const BARCODE_MIN_QUIET_ZONE_PX = 14;
+const CODE128_QUIET_MODULES = 10;
+export const BARCODE_QUIET_ZONE_PX = Math.max(
+  BARCODE_MIN_QUIET_ZONE_PX,
+  CODE128_QUIET_MODULES * BARCODE_MODULE_PX
+);
+
 const CODE128_PATTERNS: string[] = [
   '212222', '222122', '222221', '121223', '121322', '131222', '122213', '122312', '132212', '221213',
   '221312', '231212', '112232', '122132', '122231', '113222', '123122', '123221', '223211', '221132',
@@ -22,7 +32,14 @@ export interface BarcodeBar {
   w: number;
 }
 
-export function encodeCode128B(value: string): { bars: BarcodeBar[]; totalModules: number } {
+export function encodeCode128B(value: string): {
+  bars: BarcodeBar[];
+  /** Modül cinsinden toplam genişlik (override / uyumluluk için korunur). */
+  totalModules: number;
+  /** SVG/viewBox için piksel cinsinden toplam genişlik (sessiz bölgeler dahil). */
+  totalWidth: number;
+  quietZone: number;
+} {
   const safe = Array.from(value || '')
     .filter((ch) => {
       const code = ch.charCodeAt(0);
@@ -38,7 +55,8 @@ export function encodeCode128B(value: string): { bars: BarcodeBar[]; totalModule
   codes.push(checksum % 103);
   codes.push(106); // STOP
 
-  const quiet = 10;
+  const quiet = BARCODE_QUIET_ZONE_PX;
+  let moduleX = 0;
   let x = quiet;
   const bars: BarcodeBar[] = [];
 
@@ -46,14 +64,21 @@ export function encodeCode128B(value: string): { bars: BarcodeBar[]; totalModule
     const pattern = CODE128_PATTERNS[code] || CODE128_PATTERNS[0];
     let isBar = true;
     for (const digit of pattern) {
-      const w = Number(digit);
-      if (isBar) bars.push({ x, w });
-      x += w;
+      const modules = Number(digit);
+      const widthPx = modules * BARCODE_MODULE_PX;
+      if (isBar) bars.push({ x, w: widthPx });
+      x += widthPx;
+      moduleX += modules;
       isBar = !isBar;
     }
   }
 
-  return { bars, totalModules: x + quiet };
+  return {
+    bars,
+    totalModules: moduleX + CODE128_QUIET_MODULES,
+    totalWidth: x + quiet,
+    quietZone: quiet,
+  };
 }
 
 function escapeXml(value: string): string {
@@ -69,7 +94,7 @@ export function barcode128Svg(
   value: string,
   options?: { height?: number; showText?: boolean; preserveAspectRatio?: string }
 ): string {
-  const { bars, totalModules } = encodeCode128B(value);
+  const { bars, totalWidth } = encodeCode128B(value);
   const height = options?.height ?? 80;
   const textHeight = options?.showText === false ? 0 : 16;
   const aspectRatio = options?.preserveAspectRatio
@@ -80,14 +105,14 @@ export function barcode128Svg(
     .join('');
   const text =
     textHeight > 0
-      ? `<text x="${totalModules / 2}" y="${height + 12}" font-family="monospace" font-size="11" text-anchor="middle" fill="#000000">${escapeXml(
+      ? `<text x="${totalWidth / 2}" y="${height + 12}" font-family="monospace" font-size="11" text-anchor="middle" fill="#000000">${escapeXml(
           value
         )}</text>`
       : '';
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalModules} ${
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalWidth} ${
     height + textHeight
-  }" width="${totalModules * 2}" height="${(height + textHeight) * 2}"${aspectRatio} shape-rendering="crispEdges"><rect width="${totalModules}" height="${
+  }" width="${totalWidth * 2}" height="${(height + textHeight) * 2}"${aspectRatio} shape-rendering="crispEdges"><rect width="${totalWidth}" height="${
     height + textHeight
   }" fill="#ffffff"/>${rects}${text}</svg>`;
 }
@@ -98,19 +123,28 @@ export const Barcode128: React.FC<{
   className?: string;
   maxWidth?: number;
 }> = ({ value, height = 80, className, maxWidth = 380 }) => {
-  const { bars, totalModules } = encodeCode128B(value);
+  const { bars, totalWidth } = encodeCode128B(value);
 
   return (
     <svg
-      viewBox={`0 0 ${totalModules} ${height}`}
+      viewBox={`0 0 ${totalWidth} ${height}`}
       className={className}
       style={{ width: '100%', maxWidth, height: 'auto', display: 'block' }}
       role="img"
       aria-label={`Barkod: ${value}`}
+      shapeRendering="crispEdges"
     >
-      <rect width={totalModules} height={height} fill="#ffffff" />
+      <rect width={totalWidth} height={height} fill="#ffffff" />
       {bars.map((bar, index) => (
-        <rect key={index} x={bar.x} y={0} width={bar.w} height={height} fill="#000000" />
+        <rect
+          key={index}
+          x={bar.x}
+          y={0}
+          width={bar.w}
+          height={height}
+          fill="#000000"
+          shapeRendering="crispEdges"
+        />
       ))}
     </svg>
   );

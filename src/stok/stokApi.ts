@@ -25,6 +25,11 @@ import {
   SerialAssignExitPayload,
   SerialGeneratePayload,
 } from './types';
+import {
+  EWATT_SERIAL_PATTERN,
+  normalizeEwattSerial,
+  serialLookupCandidates,
+} from './serial';
 
 export interface BomRow extends StokBomItem {
   stok_parts?: StokPart | null;
@@ -653,7 +658,13 @@ export async function generateReadyDeviceSerials(
     if (typeof data !== 'string' || !data.trim()) {
       throw new Error('Seri numarası üretilemedi (boş sonuç).');
     }
-    seriNolar.push(data.trim());
+    const seri = normalizeEwattSerial(data);
+    if (!EWATT_SERIAL_PATTERN.test(seri)) {
+      throw new Error(
+        'Seri numarası EWA-000123 standardında değil. Supabase SQL Editor üzerinde supabase/stok_schema_v13_seri_standard.sql dosyasını çalıştırın.'
+      );
+    }
+    seriNolar.push(seri);
   }
 
   const rows = seriNolar.map((seri_no) => ({
@@ -772,87 +783,252 @@ export async function fetchAvailableDevices(modelId: string): Promise<StokCihaz[
 }
 
 /** Barkod okutma / seri no araması için tek cihaz sorgusu. */
-export async function findDeviceBySerial(seriNo: string): Promise<StokCihaz | null> {
+export async function findDeviceBySerial(seriNoInput: string): Promise<StokCihaz | null> {
+  const adaylar = serialLookupCandidates(seriNoInput);
+  if (adaylar.length === 0) return null;
+
   const { data, error } = await supabase
     .from('stok_cihazlar')
     .select('*, stok_models(kisa_ad, tam_ad)')
-    .eq('seri_no', seriNo.trim())
-    .maybeSingle();
+    .in('seri_no', adaylar)
+    .limit(adaylar.length);
   if (error) fail(error, 'Seri no sorgulanamadı.');
-  return (data as StokCihaz) || null;
+
+  const kayitlar = (data || []) as StokCihaz[];
+  const eslesen = adaylar.map((aday) => kayitlar.find((kayit) => kayit.seri_no === aday)).find(Boolean);
+  return eslesen || kayitlar[0] || null;
 }
 
 /** Teknik servis formunu seri numarasına göre doldurmak için kullanılan bilgiler. */
 export interface SerialLookupResult {
   seriNo: string;
-  /** stok_cihazlar kaydı bulundu mu? */
+  /** Herhangi bir kaynakta (stok / sipariş / servis) eşleşme bulundu mu? */
   found: boolean;
   /** stok_cihazlar.durum (ör. hazir_stok / musteride). */
   durum: string | null;
-  /** stok_cihazlar'dan veya ilgili fişten gelen müşteri adı. */
+  /** Bulunan müşteri adı. */
   musteriAdi: string | null;
-  /** stok_models üzerinden oluşturulan model etiketi. */
+  /** Telefon / sipariş / eski servis kaydından gelen telefon. */
+  telefon: string | null;
+  /** Sipariş veya müşteri kaydından gelen e-posta. */
+  email: string | null;
+  /** stok_models veya sipariş/servis kaydından gelen marka/model. */
   modelAdi: string | null;
   /** stok_islemler.fatura_no */
   fisNo: string | null;
   /** stok_islemler.fatura_tarihi veya kayıt tarihi */
   cikisTarihi: string | null;
+  /** Eşleşmenin geldiği kaynak. */
+  kaynak: 'stok' | 'siparis' | 'servis' | null;
+}
+
+type VeriKaydi = Record<string, any>;
+
+function kayitNesnesi(value: unknown): VeriKaydi | null {
+  if (Array.isArray(value)) return (value[0] as VeriKaydi) || null;
+  if (value && typeof value === 'object') return value as VeriKaydi;
+  return null;
+}
+
+function ilkDeger(kayit: VeriKaydi | null, keys: string[]): string | null {
+  if (!kayit) return null;
+  for (const key of keys) {
+    const value = kayit[key];
+    if (typeof value === 'string' && value.trim()) return value.trim();
+    if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  }
+  return null;
+}
+
+function ilikeDeseni(value: string): string {
+  return `%${value.replace(/[\\%_]/g, '\\$&')}%`;
+}
+
+function kayitSeriIceriyor(kayit: VeriKaydi, adaylar: string[]): boolean {
+  return adaylar.some((aday) => {
+    const aranan = aday.toUpperCase();
+    const degerleriIceriyor = (value: unknown): boolean => {
+      if (value == null) return false;
+      if (typeof value === 'string') return value.toUpperCase().includes(aranan);
+      if (Array.isArray(value)) return value.some(degerleriIceriyor);
+      if (typeof value === 'object') return kayitSeriIceriyor(value as VeriKaydi, [aday]);
+      return false;
+    };
+    return Object.values(kayit).some(degerleriIceriyor);
+  });
+}
+
+function bosAlanlariDoldur(hedef: SerialLookupResult, kaynak: Partial<SerialLookupResult>): void {
+  if (!hedef.found && kaynak.found) hedef.found = true;
+  if (!hedef.musteriAdi && kaynak.musteriAdi) hedef.musteriAdi = kaynak.musteriAdi;
+  if (!hedef.telefon && kaynak.telefon) hedef.telefon = kaynak.telefon;
+  if (!hedef.email && kaynak.email) hedef.email = kaynak.email;
+  if (!hedef.modelAdi && kaynak.modelAdi) hedef.modelAdi = kaynak.modelAdi;
+  if (!hedef.kaynak && kaynak.kaynak) hedef.kaynak = kaynak.kaynak;
+}
+
+async function siparisleSeriBul(
+  adaylar: string[]
+): Promise<Partial<SerialLookupResult> | null> {
+  const { data, error } = await supabase
+    .from('jobs')
+    .select('*')
+    .order('id', { ascending: false })
+    .limit(500);
+  if (error) return null;
+
+  const kayit = ((data || []) as VeriKaydi[]).find((row) => kayitSeriIceriyor(row, adaylar));
+  if (!kayit) return null;
+
+  return {
+    found: true,
+    musteriAdi: ilkDeger(kayit, ['customer_name', 'musteri_adi', 'ad_soyad', 'full_name']),
+    telefon: ilkDeger(kayit, ['phone', 'telefon', 'customer_phone']),
+    email: ilkDeger(kayit, ['email', 'eposta', 'mail']),
+    modelAdi: ilkDeger(kayit, ['model', 'product', 'cihaz', 'urun']),
+    kaynak: 'siparis',
+  };
+}
+
+async function eskiServisleSeriBul(
+  adaylar: string[]
+): Promise<Partial<SerialLookupResult> | null> {
+  const { data, error } = await supabase
+    .from('devices')
+    .select('*, customers(*)')
+    .order('created_at', { ascending: false })
+    .limit(500);
+  if (error) return null;
+
+  const kayit = ((data || []) as VeriKaydi[]).find((row) => kayitSeriIceriyor(row, adaylar));
+  if (!kayit) return null;
+
+  const musteri = kayitNesnesi(kayit.customers);
+  const epostaKeys = ['email', 'eposta', 'e_mail', 'mail'];
+  return {
+    found: true,
+    musteriAdi:
+      ilkDeger(musteri, ['ad_soyad', 'full_name', 'name']) ||
+      ilkDeger(kayit, ['ad_soyad', 'musteri_adi', 'customer_name']),
+    telefon:
+      ilkDeger(musteri, ['telefon', 'phone']) || ilkDeger(kayit, ['telefon', 'phone']),
+    email: ilkDeger(musteri, epostaKeys) || ilkDeger(kayit, epostaKeys),
+    modelAdi: ilkDeger(kayit, ['marka_model', 'brand_model', 'cihaz_adi', 'model']),
+    kaynak: 'servis',
+  };
+}
+
+async function musteriIletisimBul(
+  musteriAdi: string | null
+): Promise<Partial<SerialLookupResult> | null> {
+  if (!musteriAdi) return null;
+  const { data, error } = await supabase
+    .from('customers')
+    .select('*')
+    .ilike('ad_soyad', ilikeDeseni(musteriAdi))
+    .limit(10);
+  if (error) return null;
+
+  const kayitlar = (data || []) as VeriKaydi[];
+  const eslesen =
+    kayitlar.find(
+      (row) =>
+        String(row.ad_soyad || '')
+          .toLocaleLowerCase('tr-TR')
+          .trim() === musteriAdi.toLocaleLowerCase('tr-TR')
+    ) || kayitlar[0];
+  if (!eslesen) return null;
+
+  return {
+    telefon: ilkDeger(eslesen, ['telefon', 'phone', 'telefon_no']),
+    email: ilkDeger(eslesen, ['email', 'eposta', 'e_mail', 'mail']),
+  };
 }
 
 /**
- * Seri no -> cihaz + fiş + model bilgisi.
- * Yeni tablo/kolon kullanılmaz; mevcut stok_cihazlar, stok_islemler ve
- * stok_models kayıtları salt okunur olarak sorgulanır.
+ * Seri no -> cihaz + fiş + model + müşteri iletişim bilgileri.
+ * Yeni tablo/kolon kullanılmaz; mevcut stok_cihazlar, stok_islemler,
+ * stok_models, jobs, devices ve customers kayıtları salt okunur sorgulanır.
+ * Eski uzun seriler normalize edilmeden birebir de aranır.
  */
 export async function lookupServiceDeviceBySerial(seriNoInput: string): Promise<SerialLookupResult> {
-  const seriNo = seriNoInput.trim();
+  const adaylar = serialLookupCandidates(seriNoInput);
+  const seriNo = adaylar[0] || '';
   const bos: SerialLookupResult = {
     seriNo,
     found: false,
     durum: null,
     musteriAdi: null,
+    telefon: null,
+    email: null,
     modelAdi: null,
     fisNo: null,
     cikisTarihi: null,
+    kaynak: null,
   };
   if (!seriNo) return bos;
 
-  // maybeSingle() kayıt yoksa PGRST116 döner; bu bir hata değil, "seri bulunamadı" demektir.
+  // maybeSingle() kayıt yoksa PGRST116 döner; birden fazla aday için .in kullanıyoruz.
   const { data: cihazData, error: cihazError } = await supabase
     .from('stok_cihazlar')
     .select('*, stok_models(kisa_ad, tam_ad)')
-    .eq('seri_no', seriNo)
-    .maybeSingle();
+    .in('seri_no', adaylar)
+    .limit(adaylar.length);
   if (cihazError && cihazError.code !== 'PGRST116') fail(cihazError, 'Seri no sorgulanamadı.');
-  const cihaz = (cihazData as StokCihaz) || null;
-  if (!cihaz) return bos;
+
+  const cihazlar = (cihazData || []) as StokCihaz[];
+  const cihaz =
+    adaylar.map((aday) => cihazlar.find((kayit) => kayit.seri_no === aday)).find(Boolean) ||
+    cihazlar[0] ||
+    null;
 
   let fis: any = null;
-  const { data: islemler, error } = await supabase
-    .from('stok_islemler')
-    .select('fatura_no, fatura_tarihi, musteri_adi, created_at, hedef, stok_models(kisa_ad, tam_ad)')
-    .contains('seri_nolar', [seriNo])
-    .order('created_at', { ascending: false })
-    .limit(1);
-  // Fiş sorgusu hata verirse form yine de cihaz/model bilgisiyle doldurulabilsin.
-  if (!error && islemler && islemler.length > 0) fis = islemler[0];
+  for (const aday of adaylar) {
+    const { data: islemler, error } = await supabase
+      .from('stok_islemler')
+      .select('fatura_no, fatura_tarihi, musteri_adi, created_at, hedef, stok_models(kisa_ad, tam_ad)')
+      .contains('seri_nolar', [aday])
+      .order('created_at', { ascending: false })
+      .limit(1);
+    // Fiş sorgusu hata verirse form yine de cihaz/model bilgisiyle doldurulabilsin.
+    if (!error && islemler && islemler.length > 0) {
+      fis = islemler[0];
+      break;
+    }
+  }
 
-  const model = cihaz.stok_models || fis?.stok_models || null;
+  const model = cihaz?.stok_models || fis?.stok_models || null;
   const modelAdi = model
     ? model.tam_ad
       ? `${model.kisa_ad} — ${model.tam_ad}`
       : model.kisa_ad
     : null;
 
-  return {
+  const sonuc: SerialLookupResult = {
     seriNo,
-    found: true,
-    durum: cihaz.durum || null,
-    musteriAdi: fis?.musteri_adi || cihaz.musteri_adi || null,
+    found: Boolean(cihaz || fis),
+    durum: cihaz?.durum || null,
+    musteriAdi: fis?.musteri_adi || cihaz?.musteri_adi || null,
+    telefon: null,
+    email: null,
     modelAdi,
-    fisNo: fis?.fatura_no || cihaz.fatura_no || null,
+    fisNo: fis?.fatura_no || cihaz?.fatura_no || null,
     cikisTarihi: fis?.fatura_tarihi || fis?.created_at || null,
+    kaynak: cihaz || fis ? 'stok' : null,
   };
+
+  // Sipariş / eski servis / müşteri kişisel bilgileri ek kaynaklar; biri hata
+  // verirse ana stok sonucu yine de formu doldurabilsin.
+  const ekKaynaklar = await Promise.allSettled([
+    siparisleSeriBul(adaylar),
+    eskiServisleSeriBul(adaylar),
+    musteriIletisimBul(sonuc.musteriAdi),
+  ]);
+  for (const ek of ekKaynaklar) {
+    if (ek.status === 'fulfilled' && ek.value) bosAlanlariDoldur(sonuc, ek.value);
+  }
+
+  return sonuc;
 }
 
 export async function fetchMovements(limit = 200): Promise<StokHareket[]> {

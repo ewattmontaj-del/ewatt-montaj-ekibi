@@ -87,20 +87,31 @@ create table if not exists stok_hareketler (
   created_at timestamptz not null default now()
 );
 
+-- EWatt seri standardı: EWA-000123 (10 karakter, global 6 haneli sıra).
+-- p_model_kodu imzası geriye dönük uyumluluk için korunur; sıra artık modele
+-- değil tüm cihazlara göre üretilir. Eski EWA-PT-... serileri sorgularda
+-- değiştirilmez; yeni üretimler mevcut EWA-###### kayıtlarının üzerinden devam eder.
 create or replace function stok_next_serial(p_model_kodu text)
 returns text language plpgsql as $$
 declare
-  v_yymm text := to_char(now() at time zone 'Europe/Istanbul', 'YYMM');
+  v_sayac_kodu text := '__ewatt_global__';
+  v_donem text := 'GLOBAL';
   v_sira integer;
 begin
   insert into stok_seri_sayac (model_kodu, yymm, son_sira)
-  values (p_model_kodu, v_yymm, 1)
+  select
+    v_sayac_kodu,
+    v_donem,
+    coalesce((
+      select max(substring(seri_no from '^EWA-([0-9]{6})$')::integer)
+      from stok_cihazlar
+      where seri_no ~ '^EWA-[0-9]{6}$'
+    ), 0) + 1
   on conflict (model_kodu, yymm)
-
-  do update set son_sira = stok_seri_sayac.son_sira + 1
+  do update set son_sira = greatest(stok_seri_sayac.son_sira, excluded.son_sira) + 1
   returning son_sira into v_sira;
 
-  return 'EWA-' || p_model_kodu || '-' || v_yymm || '-' || lpad(v_sira::text, 4, '0');
+  return 'EWA-' || lpad(v_sira::text, 6, '0');
 end;
 $$;
 
