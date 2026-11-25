@@ -265,7 +265,7 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-bold text-white text-sm">
                       {islem.hedef === 'parca_satis'
-                        ? 'Parça Satışı'
+                        ? 'Parça Çıkışı'
                         : islem.stok_models?.kisa_ad || 'Model silinmiş'}
                     </span>
                     <Badge
@@ -278,7 +278,7 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
                       }
                     >
                       {islem.hedef === 'parca_satis'
-                        ? 'Parça Satışı'
+                        ? 'Parça Çıkışı'
                         : islem.hedef === 'hazir_stok'
                           ? 'Hazır Stok'
                           : 'Müşteriye'}

@@ -25,6 +25,9 @@ export interface ServiceHistoryEntry {
   replacedParts: string;
   technician: string;
   customerName: string;
+  /** customers tablosundan (veya eski kayıt kolonlarından) gelen iletişim bilgileri. */
+  phone: string;
+  email: string;
 }
 
 export interface ServiceHistorySummary {
@@ -136,6 +139,21 @@ function entryFromRow(kayit: Kayit): ServiceHistoryEntry {
       metin(kayit.created_by_name) ||
       metin(kayit.createdByName) ||
       metin(kayit.created_by),
+    phone:
+      metin(musteri.telefon) ||
+      metin(musteri.phone) ||
+      metin(musteri.telefon_no) ||
+      metin(kayit.telefon) ||
+      metin(kayit.phone),
+    email:
+      metin(musteri.email) ||
+      metin(musteri.eposta) ||
+      metin(musteri.e_mail) ||
+      metin(musteri.mail) ||
+      metin(kayit.email) ||
+      metin(kayit.eposta) ||
+      metin(kayit.e_mail) ||
+      metin(kayit.mail),
   };
 }
 
@@ -216,6 +234,8 @@ export async function lookupServiceHistoryBySerial(
       received_at: record.receivedDate,
       teslim_tarihi: record.deliveredDate,
       musteri_adi: record.fullName,
+      telefon: record.phone,
+      email: record.email,
     }));
     return ozetOlustur(seriNo, yerel, excludeId);
   }

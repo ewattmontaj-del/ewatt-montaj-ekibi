@@ -27,7 +27,7 @@ export function mapSupabaseDeviceToRecord(dev: any): DeviceRecord {
     id: String(dev.id),
     trackingCode: dev.takip_no || generateTrackingCode(),
     fullName: cust.ad_soyad || 'İsimsiz Müşteri',
-    phone: cust.telefon || '',
+    phone: cust.telefon || cust.phone || '',
     device: dev.cihaz_adi || 'EWatt Şarj Cihazı',
     brandModel: dev.marka_model || '',
     seriNo: dev.seri_no || dev.seriNo || dev.serial_no || dev.device_serial || '',
@@ -43,6 +43,7 @@ export function mapSupabaseDeviceToRecord(dev: any): DeviceRecord {
     // Kargo alanları eski kayıtlarda yoktur; boş string olarak güvenle okunur.
     cargoCompany: dev.shipping_carrier || dev.kargo_firmasi || '',
     cargoTrackingNo: dev.tracking_number || dev.kargo_takip_no || '',
+    email: cust.email || cust.eposta || cust.e_mail || cust.mail || '',
     shippedAt: dev.shipped_at || '',
     receivedAt: dev.received_at || '',
     createdBy: dev.created_by_id || dev.createdBy || dev.created_by || 'Bilinmiyor',

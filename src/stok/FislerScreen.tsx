@@ -60,7 +60,7 @@ export const FislerScreen: React.FC<Props> = ({
             <ReceiptText className="w-4 h-4 text-[#2ED9A0]" /> Kayıtlı Çıkış Fişleri
           </h2>
           <p className="text-[11px] text-gray-400 mt-0.5">
-            Geçmiş çıkış ve parça satış fişleri kayıtlardan yeniden oluşturulur. {fisler.length} fiş
+            Geçmiş çıkış ve parça çıkış fişleri kayıtlardan yeniden oluşturulur. {fisler.length} fiş
             bulundu.
           </p>
         </div>
@@ -83,7 +83,7 @@ export const FislerScreen: React.FC<Props> = ({
             description={
               arama
                 ? 'Fiş numarası veya müşteri adı ile tekrar deneyin.'
-                : 'Müşteriye çıkış veya parça satışı yapıldığında fişler burada listelenir.'
+                : 'Müşteriye çıkış veya parça çıkışı yapıldığında fişler burada listelenir.'
             }
           />
         ) : (

@@ -55,6 +55,32 @@ function formatLookupDate(value: string | null): string {
   return date.toLocaleDateString('tr-TR');
 }
 
+/** stok_cihazlar.durum gibi ham anahtarları kullanıcı dostu Türkçe etiketlere çevirir. */
+const STOK_DURUMU_ETIKETLERI: Record<string, string> = {
+  hazir_stok: 'Hazır Stokta',
+  musteride: 'Müşteride',
+  serviste: 'Serviste',
+  uretimde: 'Üretimde',
+  kargoda: 'Kargoda',
+  teslim_edildi: 'Teslim Edildi',
+  duzeltildi: 'Düzeltilmiş',
+  hurda: 'Hurda',
+  kayip: 'Kayıp',
+};
+
+function formatStokDurumu(value: string | null): string {
+  if (!value?.trim()) return '—';
+  const anahtar = value.trim().toLocaleLowerCase('tr-TR');
+  const etiket = STOK_DURUMU_ETIKETLERI[anahtar];
+  if (etiket) return etiket;
+  // Bilinmeyen anahtarlar da snake_case olarak görünmesin.
+  return anahtar
+    .split('_')
+    .filter(Boolean)
+    .map((kelime) => kelime.charAt(0).toLocaleUpperCase('tr-TR') + kelime.slice(1))
+    .join(' ');
+}
+
 const WARRANTY_OPTIONS: WarrantyStatus[] = [
   'Garanti Kapsamında',
   'Garanti Dışı',
@@ -312,14 +338,18 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
         doldurulan.push(etiket);
       };
 
+      // Stok/fiş kaydı yoksa en son servis kaydından da doldur.
+      const sonServis = history?.kayitlar[history.kayitlar.length - 1] || null;
+
       doldur(info.musteriAdi, setFullName, 'Müşteri');
       doldur(info.telefon, setPhone, 'Telefon');
       doldur(info.email, setEmail, 'E-posta');
       doldur(info.modelAdi, setBrandModel, 'Marka/Model');
 
-      // Stok/fiş kaydı yoksa en son servis kaydından da doldur.
-      const sonServis = history?.kayitlar[history.kayitlar.length - 1] || null;
+      // customers tablosundaki iletişim bilgileri servis kaydından da gelebilir.
       doldur(sonServis?.fullName, setFullName, 'Müşteri');
+      doldur(sonServis?.phone, setPhone, 'Telefon');
+      doldur(sonServis?.email, setEmail, 'E-posta');
       doldur(sonServis?.brandModel, setBrandModel, 'Marka/Model');
 
       if (doldurulan.length > 0) {
@@ -637,9 +667,12 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
               {serialLookup?.found && (
                 <div className="text-[11px] text-gray-300 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 pt-1">
                   <div>Model: <b className="text-white">{serialLookup.modelAdi || '—'}</b></div>
-                  <div>Fiş no: <b className="font-mono text-white break-all">{serialLookup.fisNo || '—'}</b></div>
-                  <div>Üretim / Çıkış tarihi: <b className="text-white">{formatLookupDate(serialLookup.cikisTarihi)}</b></div>
-                  <div>Stok durumu: <b className="text-white">{serialLookup.durum || '—'}</b></div>
+                  <div>Fiş No (FIS-...): <b className="font-mono text-white break-all">{serialLookup.fisNo || '—'}</b></div>
+                  <div>Üretim / Çıkış Tarihi: <b className="text-white">{formatLookupDate(serialLookup.cikisTarihi)}</b></div>
+                  <div>
+                    Stok Durumu:{' '}
+                    <b className="text-white">{formatStokDurumu(serialLookup.durum)}</b>
+                  </div>
                 </div>
               )}
             </div>

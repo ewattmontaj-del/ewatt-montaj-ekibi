@@ -18,7 +18,7 @@ export interface FisData {
   /** Fiş üstünde ayrı satır olarak gösterilir: "Teslim Eden: <ad>". */
   teslimEden?: string | null;
   /**
-   * Renk ve seri no kolonlarını gösterir. Parça satışında false verilir.
+   * Renk ve seri no kolonlarını gösterir. Parça çıkışında false verilir.
    * Varsayılan true'dur; mevcut cihaz çıkış fişi davranışı korunur.
    */
   showDeviceColumns?: boolean;

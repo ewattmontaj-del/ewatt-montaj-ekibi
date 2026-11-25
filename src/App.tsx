@@ -360,6 +360,7 @@ export default function App() {
         await updateDeviceSupabase(savedRecord.id, {
           fullName: savedRecord.fullName,
           phone: savedRecord.phone,
+          email: savedRecord.email,
           device: savedRecord.device,
           brandModel: savedRecord.brandModel,
           seriNo: savedRecord.seriNo,
@@ -378,6 +379,7 @@ export default function App() {
           trackingCode: savedRecord.trackingCode,
           fullName: savedRecord.fullName,
           phone: savedRecord.phone,
+          email: savedRecord.email,
           device: savedRecord.device,
           brandModel: savedRecord.brandModel,
           seriNo: savedRecord.seriNo,

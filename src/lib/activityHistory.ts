@@ -229,7 +229,7 @@ const fromStokHareket = (hareket: StokHareket, islem: StokIslem | null): Unified
   } else if (neden === 'satis') {
     actionType =
       islem?.hedef === 'parca_satis'
-        ? 'Parça Satışı'
+        ? 'Parça Çıkışı'
         : islem?.hedef === 'musteriye'
           ? 'Hazır Cihaz Çıkışı'
           : 'Satış';
@@ -281,7 +281,7 @@ const fromStokIslem = (islem: StokIslem): UnifiedActivity => {
     module = 'Fiş';
     actionType =
       islem.hedef === 'parca_satis'
-        ? 'Parça Satış Fişi'
+        ? 'Parça Çıkış Fişi'
         : islem.hedef === 'musteriye'
           ? 'Hazır Cihaz Çıkış Fişi'
           : 'Fiş';

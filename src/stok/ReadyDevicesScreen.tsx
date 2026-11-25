@@ -3,10 +3,10 @@ import {
   CheckCircle2,
   Factory,
   FileDown,
+  PackageOpen,
   Plus,
   Printer,
   RefreshCw,
-  ShoppingCart,
   Trash2,
   Truck,
   Warehouse,
@@ -68,7 +68,7 @@ interface Props {
 /** Hazır cihaz düzeltme sebepleri. */
 const CORRECTION_REASONS = ['Kayıp', 'Hurda', 'Sayım farkı', 'Hatalı kayıt', 'Diğer'];
 
-/** Parça satışındaki tek satır. */
+/** Parça çıkışındaki tek satır. */
 interface PartSaleRow {
   key: number;
   partId: string;
@@ -112,7 +112,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
   const [seriInput, setSeriInput] = useState('');
   const [musteriAdi, setMusteriAdi] = useState('');
   const [notMetni, setNotMetni] = useState('');
-  /** Cihaz çıkışında teslim eden; parça satışındaki gibi oturum kullanıcısıyla başlar. */
+  /** Cihaz çıkışında teslim eden; parça çıkışındaki gibi oturum kullanıcısıyla başlar. */
   const defaultTeslimEden = () => currentUser.fullName || currentUser.email || '';
   const [teslimEden, setTeslimEden] = useState(defaultTeslimEden);
   const [saving, setSaving] = useState(false);
@@ -130,7 +130,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
   const [corrConfirming, setCorrConfirming] = useState(false);
   const [corrSaving, setCorrSaving] = useState(false);
 
-  // Parça satışı (müşteriye parça satışı; cihaz sayacına dokunmaz).
+  // Parça çıkışı (müşteriye parça çıkışı; cihaz sayacına dokunmaz).
   const saleRowKey = useRef(1);
   const nextSaleRowKey = () => saleRowKey.current++;
   const [saleOpen, setSaleOpen] = useState(false);
@@ -151,7 +151,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
   const partById = useMemo(() => new Map(parts.map((part) => [part.id, part])), [parts]);
 
   /**
-   * Parça satışında listelenecek parçalar: aktif parçalar, koli tipi hariç.
+   * Parça çıkışında listelenecek parçalar: aktif parçalar, koli tipi hariç.
    * Koli tipi parçalar stok_koli_tipleri.part_id üzerinden de ayıklanır.
    */
   const saleParts = useMemo(() => {
@@ -405,18 +405,18 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
 
   const handleSaleSubmit = () => {
     if (!saleMusteri.trim()) {
-      onShowToast('Parça satışında müşteri adı zorunludur.', 'error');
+      onShowToast('Parça çıkışında müşteri adı zorunludur.', 'error');
       return;
     }
     if (!saleTeslimEden.trim()) {
-      onShowToast('Parça satışında teslim eden zorunludur.', 'error');
+      onShowToast('Parça çıkışında teslim eden zorunludur.', 'error');
       return;
     }
 
     // Boş satırlar yok sayılır; miktarı değiştirilmiş ama parçası seçilmemiş satır hata verir.
     const rows = saleRows.filter((row) => row.partId || row.miktar.trim() !== '1');
     if (rows.length === 0) {
-      onShowToast('En az bir satış kalemi ekleyin.', 'error');
+      onShowToast('En az bir çıkış kalemi ekleyin.', 'error');
       return;
     }
     if (rows.some((row) => !row.partId)) {
@@ -464,7 +464,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
 
       notifyApp({
         type: 'stock',
-        title: 'Parça satışı',
+        title: 'Parça çıkışı',
         body: `${saleMusteri.trim()} • ${saved.toplam_adet} adet`,
         actor: currentUser.fullName || currentUser.email,
       });
@@ -485,13 +485,13 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
       });
 
       onShowToast(
-        `${saved.toplam_adet} adet parça satışı kaydedildi. Fiş no: ${saved.fatura_no || '—'}`,
+        `${saved.toplam_adet} adet parça çıkışı kaydedildi. Fiş no: ${saved.fatura_no || '—'}`,
         'success'
       );
 
       await onReload();
     } catch (err: any) {
-      onShowToast(err?.message || 'Parça satışı kaydedilemedi.', 'error');
+      onShowToast(err?.message || 'Parça çıkışı kaydedilemedi.', 'error');
     } finally {
       setSaleSaving(false);
     }
@@ -858,7 +858,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
             <Wrench className="w-4 h-4" /> Düzeltme
           </button>
           <button onClick={openSale} className={btnSecondary}>
-            <ShoppingCart className="w-4 h-4" /> Parça Satışı
+            <PackageOpen className="w-4 h-4" /> Parça Çıkışı
           </button>
         </div>
       </div>
@@ -1174,8 +1174,8 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
       <Modal
         open={saleOpen}
         onClose={() => setSaleOpen(false)}
-        title="Parça Satışı"
-        subtitle="Müşteriye parça satışı. Parçalar stoktan düşer, fiş oluşur; cihaz sayacına dokunulmaz."
+        title="Parça Çıkışı"
+        subtitle="Müşteriye parça çıkışı. Parçalar stoktan düşer, fiş oluşur; cihaz sayacına dokunulmaz."
         wide
         footer={
           saleResult ? (
@@ -1184,7 +1184,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
                 Kapat
               </button>
               <button onClick={startNewSale} className={btnSecondary}>
-                Yeni Satış
+                Yeni Çıkış
               </button>
             </>
           ) : saleConfirming ? (
@@ -1202,7 +1202,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
                 ) : (
                   <CheckCircle2 className="w-4 h-4" />
                 )}
-                {saleSaving ? 'Kaydediliyor...' : 'Onayla ve Kaydet'}
+                {saleSaving ? 'Kaydediliyor...' : 'Parça Çıkışını Onayla'}
               </button>
             </>
           ) : (
@@ -1211,7 +1211,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
                 Vazgeç
               </button>
               <button onClick={handleSaleSubmit} className={btnPrimary} disabled={saleSaving}>
-                <CheckCircle2 className="w-4 h-4" /> Satışı Kaydet
+                <CheckCircle2 className="w-4 h-4" /> Parça Çıkışını Kaydet
               </button>
             </>
           )
@@ -1221,7 +1221,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
           <div className="rounded-2xl border border-[#2ED9A0]/50 bg-emerald-950/40 p-4 space-y-3">
             <div className="flex items-center gap-2 text-[#2ED9A0] font-black text-sm">
               <CheckCircle2 className="w-5 h-5" />
-              Parça satışı tamamlandı · {saleResult.toplam_adet} adet
+              Parça çıkışı tamamlandı · {saleResult.toplam_adet} adet
             </div>
 
             <div className="text-xs text-gray-300 space-y-1">
@@ -1342,7 +1342,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="text-xs font-bold uppercase tracking-wide text-gray-400">
-                  Satış kalemleri
+                  Çıkış kalemleri
                 </div>
                 <button type="button" onClick={addSaleRow} className={btnGhost}>
                   <Plus className="w-3.5 h-3.5" /> Satır ekle
@@ -1436,7 +1436,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
             </div>
             <div className="text-[11px] text-gray-500">
               Bu işlem yalnızca parça stoğunu düşer; cihaz sayacına (hazir_stok) ve cihaz
-              kayıtlarına dokunmaz. Renk seçimi yoktur; renge bağlı parçalar renk sormadan satılır.
+              kayıtlarına dokunmaz. Renk seçimi yoktur; renge bağlı parçalar için renk sorulmaz.
             </div>
           </div>
         )}

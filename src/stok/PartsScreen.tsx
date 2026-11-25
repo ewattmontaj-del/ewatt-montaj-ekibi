@@ -608,7 +608,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
               )}
               <p className="text-[11px] text-gray-500">
                 Aksesuar bağımsız satılır; reçeteye ve üretime eklenmez, cihazla ilişkilendirilmez.
-                Parça Satışı’nda listelenir ve kritik stok listesinde takip edilir.
+                Parça Çıkışı’nda listelenir ve kritik stok listesinde takip edilir.
               </p>
             </div>
           )}

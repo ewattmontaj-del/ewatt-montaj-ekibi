@@ -746,7 +746,7 @@ export async function correctReadyDevice(
 }
 
 /**
- * Parça satışı: seçilen parçaları tek transaction'da stoktan düşer ve tek fiş üretir.
+ * Parça çıkışı: seçilen parçaları tek transaction'da stoktan düşer ve tek fiş üretir.
  * Cihaz sayacına (hazir_stok) ve stok_cihazlar kayıtlarına dokunmaz.
  */
 export async function sellParts(payload: PartSalePayload): Promise<PartSaleResult> {
@@ -764,10 +764,10 @@ export async function sellParts(payload: PartSalePayload): Promise<PartSaleResul
   if (error) {
     if (/could not find the function|function .* does not exist/i.test(error.message || '')) {
       throw new Error(
-        'Parça satışı fonksiyonu bulunamadı. Supabase SQL Editor üzerinde supabase/stok_schema_v10_parca_satis.sql dosyasını çalıştırın.'
+        'Parça çıkışı fonksiyonu bulunamadı. Supabase SQL Editor üzerinde supabase/stok_schema_v10_parca_satis.sql dosyasını çalıştırın.'
       );
     }
-    fail(error, 'Parça satışı kaydedilemedi.');
+    fail(error, 'Parça çıkışı kaydedilemedi.');
   }
 
   const result = (data || {}) as Partial<PartSaleResult>;
@@ -940,25 +940,40 @@ async function eskiServisleSeriBul(
 }
 
 async function musteriIletisimBul(
-  musteriAdi: string | null
+  musteriAdi: string | null,
+  telefon: string | null = null
 ): Promise<Partial<SerialLookupResult> | null> {
-  if (!musteriAdi) return null;
-  const { data, error } = await supabase
-    .from('customers')
-    .select('*')
-    .ilike('ad_soyad', ilikeDeseni(musteriAdi))
-    .limit(10);
-  if (error) return null;
+  if (!musteriAdi && !telefon) return null;
 
-  const kayitlar = (data || []) as VeriKaydi[];
+  const sorgular: any[] = [];
+  if (musteriAdi) {
+    sorgular.push(
+      supabase.from('customers').select('*').ilike('ad_soyad', ilikeDeseni(musteriAdi)).limit(10)
+    );
+  }
+  if (telefon) {
+    sorgular.push(supabase.from('customers').select('*').eq('telefon', telefon).limit(10));
+  }
+
+  const sonuclar = await Promise.allSettled(sorgular);
+  const kayitlar: VeriKaydi[] = [];
+  for (const sonuc of sonuclar) {
+    const yanit = sonuc.status === 'fulfilled' ? (sonuc.value as any) : null;
+    if (yanit && !yanit.error && Array.isArray(yanit.data)) {
+      kayitlar.push(...(yanit.data as VeriKaydi[]));
+    }
+  }
+  if (kayitlar.length === 0) return null;
+
   const eslesen =
-    kayitlar.find(
-      (row) =>
-        String(row.ad_soyad || '')
-          .toLocaleLowerCase('tr-TR')
-          .trim() === musteriAdi.toLocaleLowerCase('tr-TR')
-    ) || kayitlar[0];
-  if (!eslesen) return null;
+    (musteriAdi &&
+      kayitlar.find(
+        (row) =>
+          String(row.ad_soyad || '')
+            .toLocaleLowerCase('tr-TR')
+            .trim() === musteriAdi.toLocaleLowerCase('tr-TR')
+      )) ||
+    kayitlar[0];
 
   return {
     telefon: ilkDeger(eslesen, ['telefon', 'phone', 'telefon_no']),
@@ -1038,15 +1053,20 @@ export async function lookupServiceDeviceBySerial(seriNoInput: string): Promise<
     kaynak: cihaz || fis ? 'stok' : null,
   };
 
-  // Sipariş / eski servis / müşteri kişisel bilgileri ek kaynaklar; biri hata
-  // verirse ana stok sonucu yine de formu doldurabilsin.
+  // Sipariş / eski servis ek kaynaklar; biri hata verirse ana stok sonucu yine
+  // de formu doldurabilsin. Müşteri iletişim sorgusu bu kaynakların bulduğu
+  // isim/telefonla yapılır; böylece yalnızca servis kaydı varsa da e-posta gelir.
   const ekKaynaklar = await Promise.allSettled([
     siparisleSeriBul(adaylar),
     eskiServisleSeriBul(adaylar),
-    musteriIletisimBul(sonuc.musteriAdi),
   ]);
   for (const ek of ekKaynaklar) {
     if (ek.status === 'fulfilled' && ek.value) bosAlanlariDoldur(sonuc, ek.value);
+  }
+
+  if (!sonuc.telefon || !sonuc.email) {
+    const musteriBilgisi = await musteriIletisimBul(sonuc.musteriAdi, sonuc.telefon);
+    if (musteriBilgisi) bosAlanlariDoldur(sonuc, musteriBilgisi);
   }
 
   return sonuc;

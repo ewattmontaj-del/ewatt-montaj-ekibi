@@ -252,6 +252,8 @@ export async function createDeviceSupabase(record: {
   trackingCode: string;
   fullName: string;
   phone: string;
+  /** Müşteri e-postası; customers.email kolonu varsa kaydedilir. */
+  email?: string;
   device: string;
   brandModel?: string;
   /** Yeni Cihaz Kaydı'nda okutulan EWA- seri numarası. */
@@ -276,6 +278,9 @@ export async function createDeviceSupabase(record: {
     telefon: record.phone.trim(),
     adres: '',
   };
+  if (record.email?.trim()) {
+    custPayload.email = record.email.trim();
+  }
   if (creator) {
     custPayload.created_by = creator;
   }
@@ -288,6 +293,17 @@ export async function createDeviceSupabase(record: {
 
   if (cErr && custPayload.created_by) {
     delete custPayload.created_by;
+    const retryCust = await supabase.from('customers').insert([custPayload]).select().single();
+    if (!retryCust.error) {
+      cust = retryCust.data;
+      cErr = null;
+    }
+  }
+
+  // customers.email kolonu henüz eklenmediyse kayıt yine de oluşsun.
+  if (cErr && custPayload.email) {
+    console.warn('customers.email kolonu bulunamadı; e-posta atlanarak kaydediliyor. supabase/customers_email_setup.sql çalıştırın.');
+    delete custPayload.email;
     const retryCust = await supabase.from('customers').insert([custPayload]).select().single();
     if (!retryCust.error) {
       cust = retryCust.data;
@@ -378,6 +394,8 @@ export async function updateDeviceSupabase(
   record: {
     fullName: string;
     phone: string;
+    /** Müşteri e-postası; customers.email kolonu varsa güncellenir. */
+    email?: string;
     device: string;
     brandModel?: string;
     /** Yeni Cihaz Kaydı'nda okutulan EWA- seri numarası. */
@@ -461,15 +479,29 @@ export async function updateDeviceSupabase(
 
   // 2. Update Customer if customer_id exists
   if (dev.customer_id) {
+    const custUpdates: any = {
+      ad_soyad: record.fullName.trim(),
+      telefon: record.phone.trim(),
+    };
+    if (record.email !== undefined) {
+      custUpdates.email = record.email.trim() || null;
+    }
+
     const { error: cErr } = await supabase
       .from('customers')
-      .update({
-        ad_soyad: record.fullName.trim(),
-        telefon: record.phone.trim(),
-      })
+      .update(custUpdates)
       .eq('id', dev.customer_id);
 
-    if (cErr) {
+    // Eski şemada email kolonu yoksa diğer müşteri bilgileri yine güncellensin.
+    if (cErr && custUpdates.email !== undefined) {
+      console.warn('customers.email kolonu bulunamadı; e-posta güncellenemedi. supabase/customers_email_setup.sql çalıştırın.', cErr);
+      delete custUpdates.email;
+      const retryCust = await supabase
+        .from('customers')
+        .update(custUpdates)
+        .eq('id', dev.customer_id);
+      if (retryCust.error) console.warn('Supabase update customer warning:', retryCust.error);
+    } else if (cErr) {
       console.warn('Supabase update customer warning:', cErr);
     }
   }

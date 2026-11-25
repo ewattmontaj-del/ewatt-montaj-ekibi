@@ -70,7 +70,7 @@ export interface StokIslem {
   fatura_tarihi?: string | null;
   seri_nolar?: string[] | null;
   seri_takip?: boolean;
-  /** Parça satışında fişe yazılan teslim eden adı. */
+  /** Parça çıkışında fişe yazılan teslim eden adı. */
   teslim_eden?: string | null;
   olusturan: string | null;
   created_at: string;
@@ -126,7 +126,7 @@ export interface StockCorrectionResult {
   aciklama: string | null;
 }
 
-/** Parça satışının tek transaction sonucu. */
+/** Parça çıkışının tek transaction sonucu. */
 export interface PartSaleResult {
   islem_id: string;
   kalem_sayisi: number;
