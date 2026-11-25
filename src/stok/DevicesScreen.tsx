@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { DEVICE_STATUS_LABELS, StokCihaz, StokHareket, StokIslem } from './types';
 import { Barcode128, printDeviceLabel, printSmallDeviceLabels } from './Barcode128';
+import { DeviceRegistryModal } from './DeviceRegistryModal';
 import {
   Badge,
   btnGhost,
@@ -48,6 +49,7 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
   const [view, setView] = useState<View>('cihazlar');
   const [search, setSearch] = useState('');
   const [detail, setDetail] = useState<StokCihaz | null>(null);
+  const [registry, setRegistry] = useState<StokCihaz | null>(null);
 
   const filteredDevices = useMemo(() => {
     const q = search.trim().toLocaleLowerCase('tr-TR');
@@ -150,11 +152,23 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
                 {filteredDevices.map((device) => (
                   <div
                     key={device.id}
-                    className="p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3"
+                    onClick={() => setRegistry(device)}
+                    title="Cihaz Sicilini aç"
+                    className="p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3 cursor-pointer hover:bg-[#152a4e] transition-colors"
                   >
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-mono font-black text-white text-sm">{device.seri_no}</span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setRegistry(device);
+                          }}
+                          title="Cihaz Sicilini aç"
+                          className="font-mono font-black text-white text-sm underline decoration-dotted underline-offset-2 hover:text-[#2ED9A0] cursor-pointer"
+                        >
+                          {device.seri_no}
+                        </button>
                         {device.stok_models?.kisa_ad && (
                           <Badge tone="blue">{device.stok_models.kisa_ad}</Badge>
                         )}
@@ -170,19 +184,45 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
                         {device.musteri_adi ? ` · ${device.musteri_adi}` : ''}
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <button onClick={() => setDetail(device)} className={btnSecondary}>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setRegistry(device);
+                        }}
+                        title="Cihaz Sicilini aç"
+                        className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#2ED9A0]/10 hover:bg-[#2ED9A0]/20 border border-[#2ED9A0]/40 text-[#2ED9A0] font-bold text-xs transition-colors cursor-pointer"
+                      >
+                        <History className="w-3.5 h-3.5" /> Sicil
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDetail(device);
+                        }}
+                        className={btnSecondary}
+                      >
                         <Barcode className="w-3.5 h-3.5" /> Detay
                       </button>
                       <button
-                        onClick={() => handlePrintLarge(device)}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handlePrintLarge(device);
+                        }}
                         className={btnGhost}
                         title="Büyük koli etiketi (90x60 mm)"
                       >
                         <Printer className="w-3.5 h-3.5" /> Büyük etiket
                       </button>
                       <button
-                        onClick={() => handlePrintSmall(device)}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handlePrintSmall(device);
+                        }}
                         className={btnGhost}
                         title="Küçük cihaz etiketi (30x10 mm, 300 DPI)"
                       >
@@ -329,6 +369,12 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
           )}
         </div>
       )}
+
+      <DeviceRegistryModal
+        open={!!registry}
+        device={registry}
+        onClose={() => setRegistry(null)}
+      />
 
       <Modal
         open={!!detail}
