@@ -70,7 +70,11 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('panel');
   useEffect(() => {
-    const t = new URLSearchParams(location.search).get("tab");
+    const params = new URLSearchParams(location.search);
+    // Dış Kart Dizgi linki yenilense bile ?dizgi=TOKEN korunmalı; aksi halde
+    // ?tab= ile birlikte gelen link token'ı kaybeder ve giriş ekranına düşer.
+    if (params.has('dizgi')) return;
+    const t = params.get("tab");
     if (!t) return;
     // Kaldırılan CİHAZ FİYAT TABLOSU bağlantıları ana sayfaya yönlendirilir.
     const removedPriceTabs = ['fiyat', 'fiyat_tablosu', 'fiyat-tablosu', 'fiyattablosu', 'price_table'];

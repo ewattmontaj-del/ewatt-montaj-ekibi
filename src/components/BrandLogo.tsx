@@ -38,6 +38,8 @@ interface CorporateTitleProps {
   showSubtitle?: boolean;
   /** light zeminli yüzeylerde (fiş / müşteri sayfası) sabit koyu ton kullanılır. */
   tone?: 'auto' | 'dark';
+  /** 320px gibi dar ekranlarda başlığı satıra indirerek kırpılmasını önler. */
+  wrapOnMobile?: boolean;
 }
 
 /**
@@ -51,6 +53,7 @@ export const CorporateTitle: React.FC<CorporateTitleProps> = ({
   variant = 'header',
   showSubtitle = true,
   tone = 'auto',
+  wrapOnMobile = false,
 }) => {
   const isAuth = variant === 'auth';
 
@@ -84,10 +87,15 @@ export const CorporateTitle: React.FC<CorporateTitleProps> = ({
     );
   }
 
+  // Açık zeminli dış takip sayfalarında tema koyu olsa bile başlık koyu kalmalı.
+  const headerTone = tone === 'dark' ? 'text-[#2B2B2B]' : 'theme-text-primary';
+
   return (
     <div className={`flex flex-col min-w-0 select-none ${className}`}>
       <div
-        className={`whitespace-nowrap leading-normal py-0.5 min-w-0 theme-text-primary tracking-tight sm:tracking-normal ${
+        className={`leading-normal py-0.5 min-w-0 ${
+          wrapOnMobile ? 'whitespace-normal sm:whitespace-nowrap' : 'whitespace-nowrap'
+        } ${headerTone} tracking-tight sm:tracking-normal ${
           isAuth ? 'text-base sm:text-xl' : 'text-xs sm:text-base'
         }`}
       >

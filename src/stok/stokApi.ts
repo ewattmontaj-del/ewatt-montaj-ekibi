@@ -34,7 +34,7 @@ import {
   serialLookupCandidates,
 } from './serial';
 import { normalizeParcaKodu } from './parcaKodu';
-import { DIZGI_FASON_VARSAYILAN } from './dizgi';
+import { DIZGI_FASON_VARSAYILAN, dizgiFirmaAdi } from './dizgi';
 import { parseGeneratedFisNo } from './fisNo';
 
 export { isEwattFisNo, isLegacyFisNo, normalizeFisNo } from './fisNo';
@@ -1153,7 +1153,7 @@ function normalizeDizgiPublic(data: unknown): DizgiPublicKayit {
     takip_kodu: String(raw.takip_kodu || ''),
     part_ad: String(raw.part_ad || 'Parça'),
     adet: Number(raw.adet || 0),
-    firma_sorumlu: String(raw.firma_sorumlu || DIZGI_FASON_VARSAYILAN),
+    firma_sorumlu: dizgiFirmaAdi(raw.firma_sorumlu),
     durum: (raw.durum || 'gonderildi') as DizgiDurumu,
     hatali_adet: Number(raw.hatali_adet || 0),
     durum_gecmisi: Array.isArray(raw.durum_gecmisi) ? raw.durum_gecmisi : [],
@@ -1167,7 +1167,10 @@ export async function fetchDizgiEmirleri(): Promise<StokDizgi[]> {
     .select('*, stok_parts(ad, kod)')
     .order('created_at', { ascending: false });
   if (error) fail(error, 'Kart dizgi emirleri yüklenemedi.');
-  return (data || []) as StokDizgi[];
+  return ((data || []) as StokDizgi[]).map((row) => ({
+    ...row,
+    firma_sorumlu: dizgiFirmaAdi(row.firma_sorumlu),
+  }));
 }
 
 export interface DizgiEmriInput {

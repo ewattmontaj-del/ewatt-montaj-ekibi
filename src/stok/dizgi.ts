@@ -8,6 +8,9 @@ import { DizgiDurumu } from './types';
 export const DIZGI_FASON_VARSAYILAN = 'DIP Dizgi';
 export const DIZGI_ALICI_BIRIM = 'EWatt Şarj Montaj Ekibi';
 
+/** Yerel geliştirmede üretilen linklerin WhatsApp'ta tıklanabilir olması için gerçek canlı site. */
+export const DIZGI_CANLI_SITE_URL = 'https://ewatt-stk-mfg-srv.netlify.app';
+
 export const DIZGI_ASAMALAR: { durum: DizgiDurumu; label: string }[] = [
   { durum: 'gonderildi', label: 'Fasona Gönderildi' },
   { durum: 'smd_teslim_alindi', label: 'Kartlar Teslim Alındı' },
@@ -30,11 +33,57 @@ export function dizgiAsamaSirasi(durum: string): number {
 export const dizgiSaltOkunurMu = (durum: string): boolean =>
   dizgiAsamaSirasi(durum) >= dizgiAsamaSirasi('ewatt_devredildi');
 
-/** Dışarıya verilen TEK ortak takip linki. */
+/** .env içindeki henüz doldurulmamış örnek değer. Link üretiminde yok sayılır. */
+const DIZGI_URL_PLACEHOLDER = 'CANLI_SITE_URL_BURAYA';
+
+/** localhost, 127.0.0.1 ve 192.168.x.x gibi yerel ağ adresleri. */
+function dizgiYerelHostMi(hostname: string): boolean {
+  return (
+    hostname === 'localhost' ||
+    hostname === '127.0.0.1' ||
+    hostname === '::1' ||
+    hostname.endsWith('.local') ||
+    /^192\.168\./.test(hostname) ||
+    /^10\./.test(hostname) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(hostname)
+  );
+}
+
+/**
+ * WhatsApp'ta her zaman tıklanabilir mavi link üretmek için kullanılacak taban.
+ * 1) VITE_PUBLIC_SITE_URL gerçek bir adres ise o kullanılır (yerel ağda da).
+ * 2) Canlı sitede açılışta mevcut window.location.origin korunur.
+ * 3) Yerel/yerel ağ açılışta ve .env placeholder ise bilinen canlı adres kullanılır.
+ */
+export function dizgiSiteBaseUrl(): string {
+  const envDegeri = String(import.meta.env.VITE_PUBLIC_SITE_URL || '').trim();
+  const envGecerli =
+    envDegeri && envDegeri.toUpperCase() !== DIZGI_URL_PLACEHOLDER.toUpperCase();
+
+  if (envGecerli) {
+    const withProtocol = /^https?:\/\//i.test(envDegeri) ? envDegeri : `https://${envDegeri}`;
+    return withProtocol.replace(/\/+$/, '');
+  }
+
+  const origin = window.location.origin.replace(/\/+$/, '');
+  if (dizgiYerelHostMi(window.location.hostname)) {
+    return DIZGI_CANLI_SITE_URL;
+  }
+  return origin;
+}
+
+/** Eski kayıtlardaki fason adı arayüzde yeni birim adı olarak gösterilir. */
+export function dizgiFirmaAdi(value?: string | null): string {
+  const ad = String(value || '').trim();
+  if (!ad || ad.toLocaleLowerCase('tr-TR') === 'aktif ses') {
+    return DIZGI_FASON_VARSAYILAN;
+  }
+  return ad;
+}
+
+/** Dışarıya verilen TEK ortak takip linki (her zaman canlı site üzerinden). */
 export function dizgiTakipUrl(token: string): string {
-  const origin = window.location.origin;
-  const pathname = window.location.pathname;
-  return `${origin}${pathname}?dizgi=${encodeURIComponent(token)}`;
+  return `${dizgiSiteBaseUrl()}/?dizgi=${encodeURIComponent(token)}`;
 }
 
 /** Mevcut aşamada dış linkten yapılabilecek tek ileri hareket. */

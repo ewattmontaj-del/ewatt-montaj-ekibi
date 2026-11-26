@@ -17,6 +17,7 @@ import {
   DIZGI_FASON_VARSAYILAN,
   dizgiAsamaSirasi,
   dizgiDurumLabel,
+  dizgiFirmaAdi,
   dizgiTakipUrl,
 } from './dizgi';
 import { parcaKodu, parcaSecimEtiketi } from './parcaKodu';
@@ -51,13 +52,27 @@ const durumTonu = (durum: string): DurumTonu => {
   return 'gray';
 };
 
-/** Fason ekibine gönderilecek kısa, kibar WhatsApp daveti. */
-function dizgiWhatsappUrl(order: StokDizgi, partName: string, link: string): string {
+/** Fason ekibine gönderilecek kurumsal WhatsApp daveti. */
+function dizgiWhatsappUrl(
+  order: StokDizgi,
+  partDisplayName: string,
+  link: string
+): string {
   const mesaj = [
-    `Merhaba ${order.firma_sorumlu || DIZGI_FASON_VARSAYILAN} ekibi, kolay gelsin.`,
-    `EWATT kart dizgi takibini bu bağlantıdan kolayca güncelleyebilirsiniz (${order.takip_kodu} • ${partName} - ${order.adet} Adet):`,
+    'Merhaba SMD - DIP Dizgi Ekibi,',
+    'EWATT kart dizgi süreci başlatılmıştır.',
+    '',
+    `*İş Emri:* ${order.takip_kodu}`,
+    `*Kart / Kod:* ${partDisplayName}`,
+    `*Miktar:* ${order.adet} Adet`,
+    '',
+    'Süreç adımlarını aşağıdaki bağlantı üzerinden güncelleyebilirsiniz:',
+    '',
     link,
-    'Teşekkürler.',
+    '',
+    'İyi çalışmalar dileriz.',
+    '*EWATT | STK • MFG • SRV*',
+    '_Stok, Üretim & Teknik Servis Takip Sistemi_',
   ].join('\n');
   return `https://wa.me/?text=${encodeURIComponent(mesaj)}`;
 }
@@ -156,7 +171,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
       notifyApp({
         type: 'order',
         title: 'Yeni Kart Dizgi Emri',
-        body: `${olusturulan.takip_kodu} · ${olusturulan.adet} adet · ${olusturulan.firma_sorumlu}`,
+        body: `${olusturulan.takip_kodu} · ${olusturulan.adet} adet · ${dizgiFirmaAdi(olusturulan.firma_sorumlu)}`,
         actor: currentUser.fullName || currentUser.email,
       });
       setNewOpen(false);
@@ -277,12 +292,13 @@ export const KartDizgiScreen: React.FC<Props> = ({
             {orders.map((order) => {
               const kod = parcaKodu(order.stok_parts);
               const partName = order.stok_parts?.ad || 'Parça';
+              const partDisplayName = kod ? `${partName} (${kod})` : partName;
               const link = dizgiTakipUrl(order.public_token);
               const gecmis = Array.isArray(order.durum_gecmisi) ? order.durum_gecmisi : [];
               return (
                 <div key={order.id} className="p-3 sm:p-4 space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 flex-wrap min-w-0">
+                    <div className="flex w-full items-center gap-2 flex-wrap min-w-0">
                       <span className="font-mono text-sm font-black text-[#8FD3FF]">
                         {order.takip_kodu}
                       </span>
@@ -295,9 +311,9 @@ export const KartDizgiScreen: React.FC<Props> = ({
                         </Badge>
                       )}
                     </div>
-                    <div className="flex items-center justify-end gap-2 flex-wrap min-w-0">
+                    <div className="flex w-full items-center justify-end gap-2 flex-wrap min-w-0">
                       <a
-                        href={dizgiWhatsappUrl(order, partName, link)}
+                        href={dizgiWhatsappUrl(order, partDisplayName, link)}
                         target="_blank"
                         rel="noopener noreferrer"
                         title="WhatsApp'a Gönder"
@@ -343,7 +359,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
                     </span>
                     <span>
                       <span className="text-gray-500">Fason firma: </span>
-                      <b className="text-white">{order.firma_sorumlu}</b>
+                      <b className="text-white">{dizgiFirmaAdi(order.firma_sorumlu)}</b>
                     </span>
                     <span className="text-gray-500">
                       {formatDateTime(order.created_at)}

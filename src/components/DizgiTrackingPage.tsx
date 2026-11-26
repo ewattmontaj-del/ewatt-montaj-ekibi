@@ -7,11 +7,11 @@ import {
   ShieldCheck,
   Truck,
 } from 'lucide-react';
-import { BrandLogo, CorporateTitle } from './BrandLogo';
+import { CorporateTitle } from './BrandLogo';
 import {
   DIZGI_ALICI_BIRIM,
-  DIZGI_FASON_VARSAYILAN,
   dizgiAsamaSirasi,
+  dizgiFirmaAdi,
   dizgiDurumLabel,
   dizgiSaltOkunurMu,
   dizgiSonrakiAdim,
@@ -117,7 +117,7 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
   if (yukleniyor && !kayit) {
     return (
       <div className="min-h-screen bg-[#F6F8F6] flex flex-col items-center justify-center gap-4 font-sans text-[#3A3A3A]">
-        <BrandLogo size="md" showSubtitle />
+        <CorporateTitle variant="header" tone="dark" showSubtitle={false} />
         <div className="flex items-center gap-2 text-sm font-bold text-[#2B2B2B]">
           <RefreshCw className="w-4 h-4 animate-spin" />
           Dizgi bilgileri yükleniyor...
@@ -130,8 +130,8 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
   if (!kayit) {
     return (
       <div className="min-h-screen bg-[#F6F8F6] flex flex-col items-center justify-center p-6 text-center font-sans text-[#3A3A3A]">
-        <BrandLogo size="md" showSubtitle />
-        <div className="bg-white rounded-2xl p-8 border border-slate-200 max-w-md w-full shadow-sm mt-6">
+        <CorporateTitle variant="header" tone="dark" showSubtitle={false} />
+        <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 max-w-md w-full shadow-sm mt-6">
           <AlertCircle className="w-9 h-9 text-[#0090D9] mx-auto mb-4" />
           <h1 className="text-xl font-black text-[#2B2B2B] mb-2">
             Takip Linki Bulunamadı
@@ -157,8 +157,18 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
   return (
     <div className="min-h-screen bg-[#F6F8F6] flex flex-col font-sans text-[#3A3A3A]">
       <header className="bg-white px-4 sm:px-6 py-4 border-b border-slate-200 sticky top-0 z-30 shadow-sm">
-        <div className="max-w-xl mx-auto flex items-center justify-between gap-3">
-          <BrandLogo size="sm" showSubtitle />
+        <div className="max-w-xl mx-auto flex items-center justify-between gap-3 min-w-0">
+          <div className="min-w-0">
+            <CorporateTitle
+              variant="header"
+              tone="dark"
+              showSubtitle={false}
+              wrapOnMobile
+            />
+            <div className="hidden sm:block whitespace-nowrap truncate mt-0.5 font-semibold text-[10px] text-[#6B7280] tracking-[0.14em]">
+              STOK • ÜRETİM • TEKNİK SERVİS
+            </div>
+          </div>
           <button
             onClick={() => void yukle()}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-[#F6F8F6] hover:bg-slate-200 text-[#2B2B2B] text-xs font-bold rounded-lg transition-colors border border-slate-200 cursor-pointer shrink-0"
@@ -234,7 +244,7 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
             <div>
               <div className="text-[11px] text-[#6B7280]">Fason Firma</div>
               <div className="font-black text-[#2B2B2B]">
-                {kayit.firma_sorumlu || DIZGI_FASON_VARSAYILAN}
+                {dizgiFirmaAdi(kayit.firma_sorumlu)}
               </div>
             </div>
           </div>
@@ -245,7 +255,7 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
               <div className="min-w-0">
                 <div className="text-[10px] text-[#6B7280]">Fason</div>
                 <div className="font-bold text-[#2B2B2B] truncate">
-                  {kayit.firma_sorumlu || DIZGI_FASON_VARSAYILAN}
+                  {dizgiFirmaAdi(kayit.firma_sorumlu)}
                 </div>
               </div>
             </div>
@@ -282,8 +292,8 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
                     : 'bg-white border-[#0090D9]/50 shadow-sm'
                 }`}
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+                  <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span
                         className={`w-6 h-6 rounded-full flex items-center justify-center font-black text-xs shrink-0 ${
