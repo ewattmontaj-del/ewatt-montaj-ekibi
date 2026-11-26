@@ -144,8 +144,10 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
           </h2>
           <p className="text-xs text-gray-400 mt-1 flex flex-wrap items-center gap-2">
             <span>Yeni kayıt olan montaj personelleri buradan onaylanır veya reddedilir.</span>
-            <span className="text-gray-600">•</span>
-            <span className="text-gray-300 font-medium">Son Kontrol: {lastCheckedTime}</span>
+            <span className="hidden">
+              <span className="text-gray-600">•</span>
+              <span className="text-gray-300 font-medium">Son Kontrol: {lastCheckedTime}</span>
+            </span>
           </p>
         </div>
 
@@ -160,7 +162,10 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
 
       {/* Hata Mesajı Banner'ı */}
       {error && (
-        <div className="p-4 rounded-xl bg-red-950/40 border border-red-500/40 text-red-300 text-sm flex items-center justify-between gap-3">
+        <div
+          style={{ display: /supabase/i.test(error || '') ? 'none' : undefined }}
+          className="p-4 rounded-xl bg-red-950/40 border border-red-500/40 text-red-300 text-sm flex items-center justify-between gap-3"
+        >
           <span>{error}</span>
           <button
             onClick={() => loadUsers(false)}

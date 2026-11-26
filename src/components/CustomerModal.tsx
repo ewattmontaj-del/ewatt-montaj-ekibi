@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DeviceRecord, DeviceStatus, WarrantyStatus, AppUser } from '../types';
+import type { StokCihaz } from '../stok/types';
 import { getTodayDateString, generateTrackingCode } from '../storage';
 import { CARGO_COMPANIES, normalizeCargoCompanyName } from '../lib/cargoCompanies';
 import {
@@ -16,6 +17,8 @@ import {
   type ServiceHistorySummary,
 } from '../stok/serviceHistory';
 import { normalizeEwattSerial } from '../stok/serial';
+import { formatStokDurumu } from '../stok/stokDurumu';
+import { DeviceRegistryModal } from '../stok/DeviceRegistryModal';
 import {
   X,
   User,
@@ -53,32 +56,6 @@ function formatLookupDate(value: string | null): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleDateString('tr-TR');
-}
-
-/** stok_cihazlar.durum gibi ham anahtarları kullanıcı dostu Türkçe etiketlere çevirir. */
-const STOK_DURUMU_ETIKETLERI: Record<string, string> = {
-  hazir_stok: 'Hazır Stokta',
-  musteride: 'Müşteride',
-  serviste: 'Serviste',
-  uretimde: 'Üretimde',
-  kargoda: 'Kargoda',
-  teslim_edildi: 'Teslim Edildi',
-  duzeltildi: 'Düzeltilmiş',
-  hurda: 'Hurda',
-  kayip: 'Kayıp',
-};
-
-function formatStokDurumu(value: string | null): string {
-  if (!value?.trim()) return '—';
-  const anahtar = value.trim().toLocaleLowerCase('tr-TR');
-  const etiket = STOK_DURUMU_ETIKETLERI[anahtar];
-  if (etiket) return etiket;
-  // Bilinmeyen anahtarlar da snake_case olarak görünmesin.
-  return anahtar
-    .split('_')
-    .filter(Boolean)
-    .map((kelime) => kelime.charAt(0).toLocaleUpperCase('tr-TR') + kelime.slice(1))
-    .join(' ');
 }
 
 const WARRANTY_OPTIONS: WarrantyStatus[] = [
@@ -214,6 +191,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
   const [historyError, setHistoryError] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [lookupNotice, setLookupNotice] = useState('');
+  const [registryOpen, setRegistryOpen] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [scanMode, setScanMode] = useState<ScanMode>('kamera');
   const [usbValue, setUsbValue] = useState('');
@@ -272,6 +250,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
       setEmail('');
     }
     setError('');
+    setRegistryOpen(false);
   }, [deviceToEdit, isOpen]);
 
   const closeCamera = useCallback(() => {
@@ -587,30 +566,65 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
     onClose();
   };
 
+  // Sicil, formdaki verileri bozmadan üst katmanda açılır. Kimlik bilgileri
+  // modal tarafından seri no ile yeniden sorgulanır; eksik alanlar formdan gelir.
+  const sicilSerisi = normalizeEwattSerial(seriNo);
+  const sicilDevice: StokCihaz | null = sicilSerisi
+    ? {
+        id: deviceToEdit?.id || 'sicil-onizleme',
+        seri_no: sicilSerisi,
+        model_id: '',
+        renk: null,
+        durum: serialLookup?.durum || '',
+        musteri_adi: fullName.trim() || null,
+        fatura_no: serialLookup?.fisNo || null,
+        // Üretim tarihi stok kaydında tutulur; burada bilinmiyorsa boş bırakılır.
+        uretim_tarihi: '',
+        olusturan: technician.trim() || currentUser?.fullName || null,
+        stok_models: brandModel.trim()
+          ? { kisa_ad: brandModel.trim(), tam_ad: null }
+          : null,
+      }
+    : null;
+
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
       <div className="neon-glow-card rounded-2xl max-w-xl w-full shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 my-8 text-white">
         {/* Header */}
-        <div className="bg-[#0e1b33] text-white px-6 py-4 flex items-center justify-between border-b border-[#2D9CDB]/30">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-white/10 border border-[#2ED9A0]/50 rounded-xl flex items-center justify-center font-bold">
+        <div className="bg-[#0e1b33] text-white px-4 sm:px-6 py-4 flex items-center justify-between gap-2 border-b border-[#2D9CDB]/30">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div className="w-10 h-10 shrink-0 bg-white/10 border border-[#2ED9A0]/50 rounded-xl flex items-center justify-center font-bold">
               <Wrench className="w-5 h-5 text-[#2ED9A0]" />
             </div>
-            <div>
-              <h2 className="text-xl font-black text-white">
+            <div className="min-w-0">
+              <h2 className="text-lg sm:text-xl font-black text-white truncate">
                 {deviceToEdit ? 'Cihaz Kaydını Düzenle' : 'Yeni Cihaz Kaydı'}
               </h2>
-              <p className="text-xs text-gray-300">
+              <p className="text-xs text-gray-300 truncate">
                 Bize gelen cihaz için teknik servis teslim formu
               </p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="text-gray-400 hover:text-white p-2 rounded-lg transition-colors cursor-pointer"
-          >
-            <X className="w-6 h-6" />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            {sicilSerisi && (
+              <button
+                type="button"
+                onClick={() => setRegistryOpen(true)}
+                title="Cihaz Sicilini aç"
+                className="inline-flex items-center justify-center gap-1 text-xs px-2.5 py-1 rounded-lg bg-[#2ED9A0]/10 hover:bg-[#2ED9A0]/20 border border-[#2ED9A0]/40 text-[#2ED9A0] font-bold transition-colors cursor-pointer"
+              >
+                <History className="w-3.5 h-3.5" /> Sicil
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Kapat"
+              className="text-gray-400 hover:text-white p-1.5 sm:p-2 rounded-lg transition-colors cursor-pointer"
+            >
+              <X className="w-6 h-6" />
+            </button>
+          </div>
         </div>
 
         {/* Form */}
@@ -1178,6 +1192,13 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
           </div>
         </div>
       )}
+
+      <DeviceRegistryModal
+        open={registryOpen}
+        device={sicilDevice}
+        overlayClass="z-[70]"
+        onClose={() => setRegistryOpen(false)}
+      />
     </div>
   );
 };

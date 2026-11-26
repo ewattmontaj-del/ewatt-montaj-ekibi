@@ -2,7 +2,7 @@ import React from 'react';
 import { DeviceRecord } from '../types';
 import { formatEkleyen } from '../storage';
 import { Printer, X } from 'lucide-react';
-import { TurkishFlagIcon } from './BrandLogo';
+import { CorporateTitle, TurkishFlagIcon } from './BrandLogo';
 
 interface ServiceReceiptModalProps {
   isOpen: boolean;
@@ -250,17 +250,19 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
                   Teslim Alan
                 </span>
                 <div className="border-b border-dotted border-slate-400 w-3/4 mx-auto pb-1 text-[#3A3A3A]">
-                  (EWatt Montaj Ekibi)
+                  (EWATT <TurkishFlagIcon className="w-3 h-3" /> | STK • MFG • SRV)
                 </div>
               </div>
             </div>
           </div>
 
-          {/* EN ALTTA KÜÇÜK YAZIYLA: EWatt Montaj Ekibi - Teknik Servis & Ekleyen */}
+          {/* EN ALTTA KÜÇÜK YAZIYLA: kurumsal EWATT başlığı & Ekleyen */}
           <div className="text-center pt-2 border-t border-slate-200 print:border-slate-300 space-y-1">
-            <p className="text-[11px] font-bold text-[#2B2B2B] uppercase tracking-wide">
-              EWatt Montaj Ekibi - Teknik Servis
-            </p>
+            <CorporateTitle
+              variant="footer"
+              tone="dark"
+              className="justify-center"
+            />
             <p className="text-[10px] text-gray-500">
               {formatEkleyen(device.createdByName || device.createdBy || (device as any).created_by, device.createdAt)}
             </p>

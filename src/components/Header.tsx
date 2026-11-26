@@ -16,6 +16,8 @@ interface HeaderProps {
   pendingApprovalsCount?: number;
   theme: UserTheme;
   onToggleTheme: () => void;
+  /** Gerçek veritabanı bağlantı durumu: yeşil/kırmızı yanıp sönen LED. */
+  isDbConnected: boolean;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -29,6 +31,7 @@ export const Header: React.FC<HeaderProps> = ({
   pendingApprovalsCount = 0,
   theme,
   onToggleTheme,
+  isDbConnected,
 }) => {
   const isManager =
     currentUser.role === 'Müdür' ||
@@ -160,6 +163,15 @@ export const Header: React.FC<HeaderProps> = ({
         <nav className="neon-glow-card rounded-2xl px-2 sm:px-4 py-1.5 my-2 flex items-center gap-1.5 sm:gap-4 overflow-x-auto no-scrollbar">
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
+            // Yalnızca sol taraftaki ikon bağlantı durumuna göre yanıp söner; yazı sabit kalır.
+            // Aktif yeşil sekmede koyu ton, pasif sekmede parlak yeşil/kırmızı kullanılır.
+            const iconTone = isDbConnected
+              ? isActive
+                ? 'text-slate-950'
+                : 'text-emerald-400'
+              : isActive
+              ? 'text-red-950'
+              : 'text-red-500';
             return (
               <button
                 key={tab.id}
@@ -170,7 +182,13 @@ export const Header: React.FC<HeaderProps> = ({
                     : 'text-gray-300 hover:text-white hover:bg-[#0e1b33]'
                 }`}
               >
-                <span className={isActive ? 'text-slate-950' : 'text-gray-400'}>
+                <span
+                  className={`ewatt-nav-icon shrink-0 ${iconTone} ${
+                    isDbConnected ? '' : 'ewatt-nav-icon--offline'
+                  }`}
+                  aria-label={isDbConnected ? 'Veritabanı bağlı' : 'Veritabanı bağlantısı yok'}
+                  title={isDbConnected ? 'Veritabanı bağlı' : 'Veritabanı bağlantısı yok'}
+                >
                   {tab.icon}
                 </span>
                 <span>{tab.label}</span>

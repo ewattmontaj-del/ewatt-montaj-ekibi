@@ -34,6 +34,7 @@ import {
   sellParts,
   serialAssignAndExit,
 } from './stokApi';
+import { parcaSecimEtiketi } from './parcaKodu';
 import { FisData, printFis } from './fisYazdir';
 import { printDeviceLabels, printSmallDeviceLabels } from './Barcode128';
 import { downloadEwattLabelPdf, downloadEwattLabelPng } from './ewattLabel';
@@ -1284,7 +1285,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
             </div>
 
             {!saleFis.fisNo && (
-              <div className="text-[11px] text-amber-300">
+              <div className="hidden text-[11px] text-amber-300">
                 Fiş numarası alınamadı. Supabase SQL Editor'da{' '}
                 <b>supabase/stok_schema_v10_parca_satis.sql</b> dosyasını çalıştırın.
               </div>
@@ -1304,7 +1305,9 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
                     key={row.key}
                     className="flex items-center justify-between rounded-lg bg-[#0e1b33] border border-[#2D9CDB]/25 px-3 py-2 text-xs"
                   >
-                    <span className="text-gray-200">{part?.ad || 'Parça'}</span>
+                    <span className="text-gray-200">
+                      {part ? parcaSecimEtiketi(part) : 'Parça'}
+                    </span>
                     <span className="font-mono text-white">{row.miktar} adet</span>
                   </div>
                 );
@@ -1375,7 +1378,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
                             );
                             return (
                               <option key={salePart.id} value={salePart.id} disabled={used}>
-                                {salePart.ad} · {salePart.tur}
+                                {parcaSecimEtiketi(salePart)} · {salePart.tur}
                               </option>
                             );
                           })}
@@ -1568,7 +1571,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
             </div>
 
             {!lastFis.fisNo && (
-              <div className="text-[11px] text-amber-300">
+              <div className="hidden text-[11px] text-amber-300">
                 Fiş numarası alınamadı. Supabase SQL Editor'da{' '}
                 <b>supabase/stok_schema_v7_toplu_cikis.sql</b> dosyasını çalıştırın.
               </div>

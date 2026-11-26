@@ -2,7 +2,7 @@
   "name": "ewatt-montaj-ekibi",
   "private": true,
   "version": "1.0.0",
-  "description": "EWatt Montaj Ekibi - Teknik Servis Takip Sistemi",
+  "description": "EWATT | STK • MFG • SRV — Stok, Üretim & Teknik Servis Takip Sistemi",
   "author": "EWatt",
   "type": "module",
   "main": "electron/main.cjs",
@@ -51,7 +51,7 @@
   },
   "build": {
     "appId": "com.ewatt.montajekibi",
-    "productName": "EWatt Montaj Ekibi",
+    "productName": "EWATT STK MFG SRV",
     "copyright": "Copyright © 2026 EWatt",
     "directories": {
       "output": "release",
@@ -73,7 +73,7 @@
           ]
         }
       ],
-      "artifactName": "EWatt-Montaj-Ekibi-Setup-${version}.${ext}"
+      "artifactName": "EWATT-STK-MFG-SRV-Setup-${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -82,7 +82,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "EWatt Montaj Ekibi",
+      "shortcutName": "EWATT STK MFG SRV",
       "deleteAppDataOnUninstall": false
     },
     "publish": [

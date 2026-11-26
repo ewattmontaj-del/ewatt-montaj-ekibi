@@ -120,7 +120,8 @@ export const Customers: React.FC<CustomersProps> = ({
       {/* Top Bar: Başlık, Supabase Durumu ve Yeni Cihaz Kaydı Butonu */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 neon-glow-card p-6 rounded-2xl shadow-xl">
         <div>
-          <div className="flex items-center gap-2 mb-1.5">
+          {/* Görsel olarak gizli; veri akışı korunur. */}
+          <div className="hidden items-center gap-2 mb-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-[#2ED9A0] animate-pulse"></span>
             <span className="text-xs font-bold text-[#2ED9A0] uppercase tracking-wider">
               Supabase `customers` & `devices` Canlı Bağlı
@@ -133,10 +134,10 @@ export const Customers: React.FC<CustomersProps> = ({
           <p className="text-xs sm:text-sm text-gray-300 mt-1 flex flex-wrap items-center gap-2">
             <span>Bize gelen cihazlar, müşteri arıza bildirimleri ve servis durumları</span>
             {lastChecked && (
-              <>
+              <span className="hidden">
                 <span className="text-gray-600">•</span>
                 <span className="text-gray-400 font-medium">Son Kontrol: {lastChecked}</span>
-              </>
+              </span>
             )}
           </p>
         </div>
@@ -165,7 +166,10 @@ export const Customers: React.FC<CustomersProps> = ({
 
       {/* Hata Mesajı Banner'ı */}
       {error && (
-        <div className="p-4 rounded-xl bg-red-950/40 border border-red-500/40 text-red-300 text-sm flex items-center justify-between gap-3">
+        <div
+          style={{ display: /supabase/i.test(error || '') ? 'none' : undefined }}
+          className="p-4 rounded-xl bg-red-950/40 border border-red-500/40 text-red-300 text-sm flex items-center justify-between gap-3"
+        >
           <div className="flex items-center gap-2.5">
             <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
             <span>{error}</span>

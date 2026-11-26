@@ -9,6 +9,7 @@ import {
   onerilenKabloAdi,
   parcaAramayaUyar,
 } from './kablo';
+import { parcaGorunenAd, parcaKodu, parcaSecimEtiketi } from './parcaKodu';
 import {
   Badge,
   btnGhost,
@@ -19,6 +20,7 @@ import {
   Field,
   inputCls,
   Modal,
+  PartCodeBadge,
 } from './ui';
 
 interface Props {
@@ -64,7 +66,7 @@ const PartPicker: React.FC<{
       }}
     >
       <input
-        value={open ? q : secili ? `${secili.ad} (${secili.tur})` : ''}
+        value={open ? q : secili ? `${parcaSecimEtiketi(secili)} (${secili.tur})` : ''}
         onFocus={() => {
           setQ('');
           setOpen(true);
@@ -73,7 +75,7 @@ const PartPicker: React.FC<{
           setQ(e.target.value);
           setOpen(true);
         }}
-        placeholder="Parça ara: ad, tür veya '7 metre'"
+        placeholder="Parça ara: ad, kod, tür veya '7 metre'"
         className={inputCls}
       />
       {open && (
@@ -83,6 +85,7 @@ const PartPicker: React.FC<{
           ) : (
             eslesenler.map((part) => {
               const metre = isKablo(part) ? kabloMetre(part) : null;
+              const kod = parcaKodu(part);
               return (
                 <button
                   key={part.id}
@@ -98,7 +101,8 @@ const PartPicker: React.FC<{
                   }`}
                 >
                   <span className="min-w-0 truncate">
-                    {part.ad}{' '}
+                    {parcaGorunenAd(part)}{' '}
+                    {kod && <PartCodeBadge code={kod} className="mr-1" />}
                     <span className="text-gray-500">({partTypeLabel(part.tur)})</span>
                   </span>
                   <span className="shrink-0 text-[10px] text-gray-400">
@@ -134,6 +138,7 @@ export const RecipeScreen: React.FC<Props> = ({
     ad: '',
     tur: 'diger',
     birim: 'adet',
+    kod: '',
     kabloMetre: '',
     kabloOnEk: '',
   });
@@ -293,7 +298,7 @@ export const RecipeScreen: React.FC<Props> = ({
   };
 
   const openNewPart = () => {
-    setNewPart({ ad: '', tur: 'diger', birim: 'adet', kabloMetre: '', kabloOnEk: '' });
+    setNewPart({ ad: '', tur: 'diger', birim: 'adet', kod: '', kabloMetre: '', kabloOnEk: '' });
     newPartAdTouchedRef.current = false;
     setNewPartOpen(true);
   };
@@ -330,12 +335,13 @@ export const RecipeScreen: React.FC<Props> = ({
         birim: newPart.birim,
         kritik_esik: 0,
         renge_bagli: false,
+        kod: newPart.kod,
       });
       setExtraParts((prev) => [...prev, created]);
       setLines((prev) => [...prev, { key: nextKey(), part_id: created.id, miktar: '1' }]);
       setDirty(true);
       setNewPartOpen(false);
-      setNewPart({ ad: '', tur: 'diger', birim: 'adet', kabloMetre: '', kabloOnEk: '' });
+      setNewPart({ ad: '', tur: 'diger', birim: 'adet', kod: '', kabloMetre: '', kabloOnEk: '' });
       newPartAdTouchedRef.current = false;
       onShowToast(`${created.ad} eklendi ve reçeteye dahil edildi.`, 'success');
       await onReload();
@@ -456,7 +462,7 @@ export const RecipeScreen: React.FC<Props> = ({
                     />
                     {kullanim > 1 && part && (
                       <div className="mt-1 text-[10px] text-amber-200/90">
-                        Ortak parça: {part.ad}, {kullanim} modelde kullanılıyor
+                        Ortak parça: {parcaSecimEtiketi(part)}, {kullanim} modelde kullanılıyor
                       </div>
                     )}
                   </div>
@@ -526,6 +532,17 @@ export const RecipeScreen: React.FC<Props> = ({
               placeholder="Örn: 22 kW kart"
               className={inputCls}
               autoFocus
+            />
+          </Field>
+          <Field
+            label="Malzeme / Kart Kodu"
+            hint="Opsiyonel. Kaydederken büyük harfe çevrilir (örn. pcb-22e-v2 → PCB-22E-V2)."
+          >
+            <input
+              value={newPart.kod}
+              onChange={(e) => updateNewPart({ kod: e.target.value })}
+              placeholder="Örn: PCB-22E-V2, EKR-01"
+              className={`${inputCls} font-mono uppercase`}
             />
           </Field>
           <div className="grid grid-cols-2 gap-3">
@@ -626,11 +643,11 @@ export const RecipeScreen: React.FC<Props> = ({
         }
       >
         <div className="space-y-3">
-          <Field label="Parça ara" hint="Ad veya tür ile süzmek için yazın.">
+          <Field label="Parça ara" hint="Ad, malzeme kodu veya tür ile süzmek için yazın.">
             <input
               value={pickerSearch}
               onChange={(e) => setPickerSearch(e.target.value)}
-              placeholder="Parça adı veya türü..."
+              placeholder="Parça adı, kodu veya türü..."
               className={inputCls}
               autoFocus
             />
@@ -660,7 +677,9 @@ export const RecipeScreen: React.FC<Props> = ({
                       onChange={() => togglePickerPart(part.id)}
                       className="w-4 h-4 shrink-0 accent-[#5EBE2F]"
                     />
-                    <span className="min-w-0 flex-1 truncate text-gray-200">{part.ad}</span>
+                    <span className="min-w-0 flex-1 truncate text-gray-200">
+                      {parcaSecimEtiketi(part)}
+                    </span>
                     <span className="shrink-0 text-[10px] text-gray-400">
                       {tur}
                       {used ? ' · reçetede' : ''}

@@ -10,6 +10,8 @@ export interface StokPart {
   kritik_esik: number;
   renge_bagli: boolean;
   aktif: boolean;
+  /** İsteğe bağlı malzeme / kart kodu; eski kayıtlarda yok veya null. */
+  kod?: string | null;
   created_at?: string;
 }
 
@@ -35,7 +37,7 @@ export interface StokKoliTipi {
   id: string;
   ad: string;
   part_id: string;
-  stok_parts?: { ad: string; tur: string } | null;
+  stok_parts?: { ad: string; tur: string; kod?: string | null } | null;
 }
 
 export interface StokCihaz {
@@ -57,7 +59,7 @@ export interface StokIslemKalemi {
   part_id: string;
   miktar: number;
   renk: string | null;
-  stok_parts?: { ad: string; birim: string } | null;
+  stok_parts?: { ad: string; birim: string; kod?: string | null } | null;
 }
 
 export interface StokIslem {
@@ -91,7 +93,7 @@ export interface StokHareket {
   sebep?: string | null;
   /** Düzeltme hareketlerinde serbest açıklama. */
   aciklama?: string | null;
-  stok_parts?: { ad: string } | null;
+  stok_parts?: { ad: string; kod?: string | null } | null;
   stok_models?: { kisa_ad: string } | null;
 }
 
@@ -189,9 +191,70 @@ export interface ModelBottleneck {
   shortages: BottleneckPart[];
 }
 
+/** Kart Dizgi iş emrinin aşamaları. DB'de saklanan değerler değiştirilmez. */
+export type DizgiDurumu =
+  | 'gonderildi'
+  | 'smd_teslim_alindi'
+  | 'smd_diziliyor'
+  | 'dip_devredildi'
+  | 'dip_diziliyor'
+  | 'ewatt_devredildi'
+  | 'stok_onaylandi';
+
+/** durum_gecmisi dizisindeki tek adım. */
+export interface DizgiGecmisAdimi {
+  zaman: string;
+  asama: string;
+  not?: string | null;
+  yapan?: string | null;
+}
+
+/** İç yönetim ekranındaki dizgi emri (public_token yönetim için de görünür). */
+export interface StokDizgi {
+  id: string;
+  takip_kodu: string;
+  public_token: string;
+  part_id: string;
+  adet: number;
+  firma_sorumlu: string;
+  durum: DizgiDurumu;
+  saglam_adet: number | null;
+  hatali_adet: number;
+  firma_notu: string | null;
+  qc_notu: string | null;
+  qc_yapan: string | null;
+  durum_gecmisi: DizgiGecmisAdimi[] | null;
+  created_at: string;
+  updated_at?: string;
+  completed_at?: string | null;
+  stok_parts?: { ad: string; kod?: string | null } | null;
+}
+
+/** Dış public RPC'den dönen, erişim anahtarını içermeyen kayıt. */
+export interface DizgiPublicKayit {
+  id: string;
+  takip_kodu: string;
+  part_id: string;
+  part_ad: string;
+  part_kod?: string | null;
+  adet: number;
+  firma_sorumlu: string;
+  durum: DizgiDurumu;
+  saglam_adet: number | null;
+  hatali_adet: number;
+  firma_notu: string | null;
+  qc_notu: string | null;
+  qc_yapan: string | null;
+  durum_gecmisi: DizgiGecmisAdimi[];
+  created_at: string;
+  updated_at?: string;
+  completed_at?: string | null;
+}
+
 export type StokTab =
   | 'panel'
   | 'parcalar'
+  | 'kart_dizgi'
   | 'modeller'
   | 'recete'
   | 'koli'

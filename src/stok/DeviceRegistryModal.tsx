@@ -1,36 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, History } from 'lucide-react';
-import { DEVICE_STATUS_LABELS, StokCihaz } from './types';
+import { AlertCircle, CheckCircle2, FileDown, History } from 'lucide-react';
+import { StokCihaz } from './types';
 import { lookupServiceDeviceBySerial, type SerialLookupResult } from './stokApi';
 import { lookupServiceHistoryBySerial, type ServiceHistorySummary } from './serviceHistory';
+import { downloadCihazSiciliPdf } from './cihazSiciliPdf';
+import { formatStokDurumu } from './stokDurumu';
 import { Badge, btnSecondary, formatDate, Modal, Spinner } from './ui';
-
-/** Ham stok durum anahtarlarını sicil modalında okunur Türkçe etiketlere çevirir. */
-const DURUM_ETIKETLERI: Record<string, string> = {
-  ...DEVICE_STATUS_LABELS,
-  hazir_stok: 'Hazır Stokta',
-  musteride: 'Müşteride',
-  serviste: 'Serviste',
-  uretimde: 'Üretimde',
-  kargoda: 'Kargoda',
-  teslim_edildi: 'Teslim Edildi',
-  duzeltildi: 'Düzeltilmiş',
-  hurda: 'Hurda',
-  kayip: 'Kayıp',
-};
-
-function durumEtiketi(value: string | null | undefined): string {
-  if (!value?.trim()) return '—';
-  const anahtar = value.trim().toLocaleLowerCase('tr-TR');
-  return (
-    DURUM_ETIKETLERI[anahtar] ||
-    anahtar
-      .split('_')
-      .filter(Boolean)
-      .map((kelime) => kelime.charAt(0).toLocaleUpperCase('tr-TR') + kelime.slice(1))
-      .join(' ')
-  );
-}
 
 const OzetAlani: React.FC<{
   label: string;
@@ -115,14 +90,23 @@ interface Props {
   open: boolean;
   device: StokCihaz | null;
   onClose: () => void;
+  /** CustomerModal içinde üst katmanda açmak için kullanılır. */
+  overlayClass?: string;
 }
 
-/** Stok listesinden tek tıkla açılan, servis geçmişini de içeren cihaz sicili. */
-export const DeviceRegistryModal: React.FC<Props> = ({ open, device, onClose }) => {
+/** Stok listesinden veya servis formundan tek tıkla açılan cihaz sicili. */
+export const DeviceRegistryModal: React.FC<Props> = ({
+  open,
+  device,
+  onClose,
+  overlayClass,
+}) => {
   const [info, setInfo] = useState<SerialLookupResult | null>(null);
   const [history, setHistory] = useState<ServiceHistorySummary | null>(null);
   const [loading, setLoading] = useState(false);
   const [historyError, setHistoryError] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfError, setPdfError] = useState('');
   const requestRef = useRef(0);
 
   useEffect(() => {
@@ -132,6 +116,7 @@ export const DeviceRegistryModal: React.FC<Props> = ({ open, device, onClose }) 
       setHistory(null);
       setLoading(false);
       setHistoryError(false);
+      setPdfError('');
       return;
     }
 
@@ -139,6 +124,7 @@ export const DeviceRegistryModal: React.FC<Props> = ({ open, device, onClose }) 
     setInfo(null);
     setHistory(null);
     setHistoryError(false);
+    setPdfError('');
     setLoading(true);
 
     void Promise.allSettled([
@@ -170,6 +156,20 @@ export const DeviceRegistryModal: React.FC<Props> = ({ open, device, onClose }) 
   const firma = info?.fisNo || device?.fatura_no || '—';
   const cikisTarihi = info?.cikisTarihi || null;
 
+  const handleDownloadPdf = async () => {
+    if (!device || pdfBusy) return;
+    setPdfBusy(true);
+    setPdfError('');
+    try {
+      await downloadCihazSiciliPdf({ device, info, history });
+    } catch (error) {
+      console.error('[DeviceRegistryModal] PDF indirilemedi:', error);
+      setPdfError('PDF oluşturulamadı. Lütfen tekrar deneyin.');
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
   return (
     <Modal
       open={open}
@@ -177,10 +177,26 @@ export const DeviceRegistryModal: React.FC<Props> = ({ open, device, onClose }) 
       title="Cihaz Sicili"
       subtitle={device?.seri_no ? `${device.seri_no} · Üretim, çıkış ve teknik servis geçmişi` : undefined}
       wide
+      zIndexClass={overlayClass}
       footer={
-        <button onClick={onClose} className={btnSecondary}>
-          Kapat
-        </button>
+        <div className="flex flex-wrap items-center justify-end gap-2 w-full">
+          {pdfError && (
+            <span className="mr-auto text-[11px] font-semibold text-red-300">{pdfError}</span>
+          )}
+          <button
+            type="button"
+            onClick={() => void handleDownloadPdf()}
+            disabled={pdfBusy}
+            title="Kurumsal A4 Cihaz Sicil Raporunu indir"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#2ED9A0] hover:bg-[#23bf8b] active:bg-[#1aa87a] text-slate-950 font-bold text-sm transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <FileDown className="w-4 h-4" />
+            {pdfBusy ? 'PDF hazırlanıyor...' : 'PDF İndir'}
+          </button>
+          <button type="button" onClick={onClose} className={btnSecondary}>
+            Kapat
+          </button>
+        </div>
       }
     >
       {device && (
@@ -199,7 +215,7 @@ export const DeviceRegistryModal: React.FC<Props> = ({ open, device, onClose }) 
               </OzetAlani>
               <OzetAlani label="Güncel Müşteri">{musteri}</OzetAlani>
               <OzetAlani label="Stok Durumu">
-                <Badge tone="blue">{durumEtiketi(info?.durum || device.durum)}</Badge>
+                <Badge tone="blue">{formatStokDurumu(info?.durum || device.durum)}</Badge>
               </OzetAlani>
             </dl>
           </section>

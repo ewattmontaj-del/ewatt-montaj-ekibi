@@ -33,9 +33,11 @@ export const TurkishFlagIcon: React.FC<{ size?: number; className?: string }> = 
 
 interface CorporateTitleProps {
   className?: string;
-  /** header: kompakt mobil ölçek • auth: giriş ekranı için bir beden büyük */
-  variant?: 'header' | 'auth';
+  /** header: kompakt mobil ölçek • auth: giriş • footer: açıklamalı kurumsal satır */
+  variant?: 'header' | 'auth' | 'footer';
   showSubtitle?: boolean;
+  /** light zeminli yüzeylerde (fiş / müşteri sayfası) sabit koyu ton kullanılır. */
+  tone?: 'auto' | 'dark';
 }
 
 /**
@@ -48,8 +50,39 @@ export const CorporateTitle: React.FC<CorporateTitleProps> = ({
   className = '',
   variant = 'header',
   showSubtitle = true,
+  tone = 'auto',
 }) => {
   const isAuth = variant === 'auth';
+
+  if (variant === 'footer') {
+    const titleTone = tone === 'dark' ? 'text-[#2B2B2B]' : 'theme-text-primary';
+    const suffixTone = tone === 'dark' ? 'text-[#3A3A3A]' : 'text-gray-300';
+    const mutedTone = tone === 'dark' ? 'text-[#6B7280]' : 'text-gray-400';
+
+    return (
+      <div
+        className={`flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] leading-snug sm:text-xs ${className}`}
+      >
+        <span className={`inline-flex whitespace-nowrap items-center gap-1.5 font-extrabold ${titleTone}`}>
+          EWATT
+          <TurkishFlagIcon className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+        </span>
+        <span className="whitespace-nowrap font-light text-[#2D9CDB]" aria-hidden="true">
+          |
+        </span>
+        <span className={`whitespace-nowrap font-semibold ${titleTone}`}>
+          STK <span className="font-bold text-[#5EBE2F]">•</span> MFG{' '}
+          <span className="font-bold text-[#2D9CDB]">•</span> SRV
+        </span>
+        <span className={`w-full whitespace-nowrap sm:w-auto ${suffixTone}`}>
+          <span className={`mr-1 ${mutedTone}`} aria-hidden="true">
+            —
+          </span>
+          Stok, Üretim &amp; Teknik Servis Takip Sistemi
+        </span>
+      </div>
+    );
+  }
 
   return (
     <div className={`flex flex-col min-w-0 select-none ${className}`}>

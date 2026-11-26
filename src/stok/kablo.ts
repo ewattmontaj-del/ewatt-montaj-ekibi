@@ -3,6 +3,7 @@
 // (örn. "22 kW kablo 7 metre") ve buradan okunur.
 
 import { BomRow } from './stokApi';
+import { parcaKodu } from './parcaKodu';
 import { StokPart } from './types';
 
 export const KABLO_TURU = 'kablo';
@@ -51,13 +52,21 @@ export function kabloyaGoreSirala(parts: StokPart[]): StokPart[] {
   });
 }
 
-/** Parça araması: ad, tür veya "7 metre" gibi uzunluk ifadesi. */
+/** Parça araması: ad, malzeme/kart kodu, tür veya "7 metre" gibi uzunluk ifadesi. */
 export function parcaAramayaUyar(part: StokPart, arama: string): boolean {
   const q = arama.trim().toLocaleLowerCase('tr-TR');
   if (!q) return true;
   if (
     part.ad.toLocaleLowerCase('tr-TR').includes(q) ||
     part.tur.toLocaleLowerCase('tr-TR').includes(q)
+  ) {
+    return true;
+  }
+  // Kod büyük harf saklanır; hem yerel hem ASCII küçük harf karşılaştırması yapılır.
+  const kod = parcaKodu(part);
+  if (
+    kod &&
+    (kod.toLocaleLowerCase('tr-TR').includes(q) || kod.toLowerCase().includes(q.toLowerCase()))
   ) {
     return true;
   }

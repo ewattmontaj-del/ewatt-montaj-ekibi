@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const net = require('node:net');
 const http = require('node:http');
 
-const APP_TITLE = 'EWatt Montaj Ekibi';
+const APP_TITLE = 'EWATT | STK • MFG • SRV';
 const UPDATE_CHECK_INTERVAL_MS = 2 * 60 * 60 * 1000; // 2 saat
 
 let mainWindow = null;
@@ -431,7 +431,7 @@ if (!hasSingleInstanceLock) {
   }).catch((error) => {
     const message = error && error.message ? error.message : String(error);
     logUpdate('Uygulama başlatılamadı:', message);
-    dialog.showErrorBox('EWatt Montaj Ekibi başlatılamadı', message);
+    dialog.showErrorBox(`${APP_TITLE} başlatılamadı`, message);
     app.quit();
   });
 

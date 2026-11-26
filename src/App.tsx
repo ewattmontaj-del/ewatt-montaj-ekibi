@@ -30,6 +30,7 @@ import { DeviceTracking } from './components/DeviceTracking';
 import { CustomerModal } from './components/CustomerModal';
 import { ShippingModal } from './components/ShippingModal';
 import { CustomerTrackingPage } from './components/CustomerTrackingPage';
+import { DizgiTrackingPage } from './components/DizgiTrackingPage';
 import { ServiceReceiptModal } from './components/ServiceReceiptModal';
 import { Siparisler } from './components/Siparisler';
 import { AuthScreen } from './components/AuthScreen';
@@ -37,7 +38,7 @@ import { PendingApprovalScreen } from './components/PendingApprovalScreen';
 import { ProfileModal } from './components/ProfileModal';
 import { ApprovalManagement } from './components/ApprovalManagement';
 import { Toast, ToastMessage } from './components/Toast';
-import { BrandLogo } from './components/BrandLogo';
+import { BrandLogo, CorporateTitle } from './components/BrandLogo';
 import { AuditLog } from './components/AuditLog';
 import { StokModule } from './stok/StokModule';
 import { WifiOff, RefreshCw } from 'lucide-react';
@@ -107,16 +108,50 @@ export default function App() {
   // Online / Offline durumu (İnternet kesilince uygulama çökmesin, "Bağlantı yok, tekrar dene" göstersin)
   const [isOnline, setIsOnline] = useState<boolean>(() => typeof navigator !== 'undefined' ? navigator.onLine : true);
 
+  // Üst menü LED'lerinin tek kaynağı: tarayıcı İnternet durumu + Supabase sağlık sorgusu.
+  // İlk boyamada navigator.onLine kullanılır; ilk sağlık sorgusu gelince netleşir.
+  const [isDbConnected, setIsDbConnected] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : false
+  );
+
   useEffect(() => {
-    const handleOnline = () => setIsOnline(true);
-    const handleOffline = () => setIsOnline(false);
+    let cancelled = false;
+
+    const checkDbConnection = async () => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setIsOnline(false);
+        if (!cancelled) setIsDbConnected(false);
+        return;
+      }
+
+      setIsOnline(true);
+      try {
+        // Hafif sağlık sorgusu: tabloyu okur, satır döndürmez.
+        const { error } = await supabase.from('devices').select('id').limit(1);
+        if (!cancelled) setIsDbConnected(!error && !devicesError);
+      } catch {
+        if (!cancelled) setIsDbConnected(false);
+      }
+    };
+
+    const handleOnline = () => void checkDbConnection();
+    const handleOffline = () => {
+      setIsOnline(false);
+      setIsDbConnected(false);
+    };
+
+    void checkDbConnection();
+    const intervalId = window.setInterval(() => void checkDbConnection(), 15000);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+
     return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, []);
+  }, [devicesError]);
 
   // Oturum geri yükleme (Supabase Auth):
   // Sayfa yenilendiğinde geçerli oturum varsa rol / onay durumu profiles
@@ -239,6 +274,16 @@ export default function App() {
     }
   });
 
+  // Kart Dizgi ortak takip linki (?dizgi=TOKEN): giriş ekranını atlar,
+  // yalnızca public_token ile çalışan takip sayfasını açar.
+  const [dizgiToken, setDizgiToken] = useState<string | null>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('dizgi')?.trim() || null;
+    } catch {
+      return null;
+    }
+  });
+
   // Admin İçeriden Önizleme Durumu
   const [adminPreviewDevice, setAdminPreviewDevice] = useState<DeviceRecord | null>(null);
 
@@ -249,6 +294,7 @@ export default function App() {
     if (trackParam) {
       setCustomerCode(trackParam.trim().toUpperCase());
     }
+    setDizgiToken(searchParams.get('dizgi')?.trim() || null);
   }, []);
 
   useEffect(() => {
@@ -559,6 +605,12 @@ export default function App() {
     );
   }
 
+  // 0.5 KART DİZGİ ORTAK TAKİP LİNKİ — giriş yapılmadan, tek token ile açılır.
+  // Müşteri linki kilidi varsa bile dizgi linki önceliklidir.
+  if (dizgiToken) {
+    return <DizgiTrackingPage token={dizgiToken} />;
+  }
+
   // 1. GERÇEK MÜŞTERİ EKRANI (Link ile giren müşteri: Asla yönetim paneline giremez, menü görmez, geri tuşuyla gidemez)
   if (isDirectCustomer) {
     const trackedCustomer = devices.find(
@@ -686,6 +738,7 @@ export default function App() {
         pendingApprovalsCount={pendingApprovalsCount}
         theme={userTheme}
         onToggleTheme={handleToggleTheme}
+        isDbConnected={isDbConnected}
       />
 
       {/* Main Content Area */}
@@ -843,18 +896,18 @@ export default function App() {
       {/* Footer */}
       <footer className="bg-[#0e1b33] border-t border-[#2D9CDB]/30 text-gray-400 py-6 px-4 sm:px-6 lg:px-8 mt-auto">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <BrandLogo size="sm" showSubtitle={false} />
-            <span className="text-[#2D9CDB]/40">·</span>
-            <span className="font-bold text-gray-300">EWatt Montaj Ekibi · Cihaz & Sipariş Servis Takip Sistemi</span>
+            <CorporateTitle variant="footer" className="min-w-0 flex-1" />
           </div>
 
           <div className="flex items-center gap-4">
-            <span className="flex items-center gap-1.5 text-[#2ED9A0] font-bold">
+            {/* Görsel olarak gizli; Supabase bağlantı durumu artık üst sekmelerdeki noktalarda gösterilir. */}
+            <span className="hidden items-center gap-1.5 text-[#2ED9A0] font-bold">
               <span className="w-2 h-2 rounded-full bg-[#2ED9A0] animate-pulse"></span>
               <span>Supabase Canlı Veri Tabanı Bağlı</span>
             </span>
-            <span className="text-gray-600">|</span>
+            <span className="hidden text-gray-600">|</span>
             <span className="text-gray-400">Kalıcı Oturum</span>
           </div>
         </div>

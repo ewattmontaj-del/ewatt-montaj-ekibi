@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Boxes,
+  CircuitBoard,
   Database,
   LayoutDashboard,
   PackageCheck,
@@ -15,14 +16,25 @@ import {
   fetchAllBom,
   fetchBoxTypes,
   fetchDevices,
+  fetchDizgiEmirleri,
   fetchModels,
   fetchMovements,
   fetchParts,
   fetchTransactions,
 } from './stokApi';
-import { StokCihaz, StokHareket, StokIslem, StokKoliTipi, StokModel, StokPart, StokTab } from './types';
+import {
+  StokCihaz,
+  StokDizgi,
+  StokHareket,
+  StokIslem,
+  StokKoliTipi,
+  StokModel,
+  StokPart,
+  StokTab,
+} from './types';
 import { DashboardScreen } from './DashboardScreen';
 import { PartsScreen } from './PartsScreen';
+import { KartDizgiScreen } from './KartDizgiScreen';
 import { ModelsScreen } from './ModelsScreen';
 import { RecipeScreen } from './RecipeScreen';
 import { ReadyDevicesScreen } from './ReadyDevicesScreen';
@@ -38,6 +50,7 @@ interface Props {
 const TABS: { id: StokTab; label: string; icon: React.ReactNode }[] = [
   { id: 'panel', label: 'Panel', icon: <LayoutDashboard className="w-4 h-4" /> },
   { id: 'parcalar', label: 'Parçalar Deposu', icon: <PackageSearch className="w-4 h-4" /> },
+  { id: 'kart_dizgi', label: 'Kart Dizgi', icon: <CircuitBoard className="w-4 h-4" /> },
   { id: 'modeller', label: 'Modeller', icon: <Boxes className="w-4 h-4" /> },
   { id: 'hazir', label: 'Hazır Cihaz Stoğu', icon: <Warehouse className="w-4 h-4" /> },
   { id: 'cihazlar', label: 'Cihazlar', icon: <PackageCheck className="w-4 h-4" /> },
@@ -53,6 +66,7 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
   const [parts, setParts] = useState<StokPart[]>([]);
+  const [dizgiEmirleri, setDizgiEmirleri] = useState<StokDizgi[]>([]);
   const [models, setModels] = useState<StokModel[]>([]);
   const [bom, setBom] = useState<BomRow[]>([]);
   const [boxTypes, setBoxTypes] = useState<StokKoliTipi[]>([]);
@@ -64,9 +78,14 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
     if (!silent) setLoading(true);
     setError(null);
     try {
-      const [partsData, modelsData, bomData, boxData, deviceData, movementData, transactionData] =
+      const [partsData, dizgiData, modelsData, bomData, boxData, deviceData, movementData, transactionData] =
         await Promise.all([
           fetchParts(true),
+          // v17 SQL henüz uygulanmadıysa diğer stok ekranları etkilenmesin.
+          fetchDizgiEmirleri().catch(() => {
+            console.warn('Kart dizgi emirleri yüklenemedi; v17 SQL uygulanmamış olabilir.');
+            return [] as StokDizgi[];
+          }),
           fetchModels(true),
           fetchAllBom(),
           fetchBoxTypes(),
@@ -75,6 +94,7 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
           fetchTransactions(500),
         ]);
       setParts(partsData);
+      setDizgiEmirleri(dizgiData);
       setModels(modelsData);
       setBom(bomData);
       setBoxTypes(boxData);
@@ -107,6 +127,8 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
     /does not exist|schema cache|could not find the table|could not find the function|function .* does not exist|relation .* does not exist/i.test(
       error
     );
+  // Supabase içeren hata metinleri görsel olarak gizlenir; state korunur.
+  const hideSupabaseError = /supabase/i.test(error || '');
 
   return (
     <div className="space-y-4 pb-6">
@@ -167,9 +189,9 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
               <p className="font-bold">
                 {setupRequired ? 'Stok tabloları bulunamadı' : 'Stok verileri yüklenemedi'}
               </p>
-              <p>{error}</p>
+              <p className={hideSupabaseError ? 'hidden' : undefined}>{error}</p>
               {setupRequired && (
-                <p>
+                <p className="hidden">
                   Supabase SQL Editor'da sırasıyla <b>supabase/stok_schema.sql</b>,{' '}
                   <b>supabase/stok_schema_v2_v3.sql</b>,{' '}
                   <b>supabase/stok_schema_v4_fis.sql</b>,{' '}
@@ -206,6 +228,15 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
           )}
           {tab === 'parcalar' && (
             <PartsScreen
+              parts={parts}
+              currentUser={currentUser}
+              onReload={reload}
+              onShowToast={onShowToast}
+            />
+          )}
+          {tab === 'kart_dizgi' && (
+            <KartDizgiScreen
+              orders={dizgiEmirleri}
               parts={parts}
               currentUser={currentUser}
               onReload={reload}

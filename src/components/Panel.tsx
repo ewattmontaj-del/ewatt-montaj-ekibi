@@ -160,7 +160,8 @@ export const Panel: React.FC<PanelProps> = ({
     <div className="space-y-6 pb-12">
       {/* Supabase Canlı Durum & Son Kontrol Barı */}
       <div className="neon-glow-card p-4 sm:p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md">
-        <div className="flex items-center gap-3">
+        {/* Görsel olarak gizli; kod ve Supabase akışı korunur. */}
+        <div className="hidden items-center gap-3">
           <span className="w-2.5 h-2.5 rounded-full bg-[#2ED9A0] animate-pulse shrink-0"></span>
           <div>
             <div className="text-xs font-black text-[#2ED9A0] uppercase tracking-wider">
@@ -174,7 +175,7 @@ export const Panel: React.FC<PanelProps> = ({
 
         <div className="flex items-center gap-3 shrink-0 text-xs">
           {lastChecked && (
-            <span className="text-gray-400 font-medium">Son Kontrol: {lastChecked}</span>
+            <span className="hidden text-gray-400 font-medium">Son Kontrol: {lastChecked}</span>
           )}
           {onRefresh && (
             <button
@@ -244,7 +245,10 @@ export const Panel: React.FC<PanelProps> = ({
 
       {/* Hata Mesajı Banner'ı */}
       {error && (
-        <div className="p-4 rounded-xl bg-red-950/40 border border-red-500/40 text-red-300 text-sm flex items-center justify-between gap-3">
+        <div
+          style={{ display: /supabase/i.test(error || '') ? 'none' : undefined }}
+          className="p-4 rounded-xl bg-red-950/40 border border-red-500/40 text-red-300 text-sm flex items-center justify-between gap-3"
+        >
           <div className="flex items-center gap-2.5">
             <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
             <span>{error}</span>

@@ -134,7 +134,7 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
             </div>
             <div>
               <h3 className="text-lg font-bold text-white">Müdürden Yeni Sipariş / İş Gönder</h3>
-              <p className="text-xs text-[#2ED9A0]">Supabase veritabanına ve personele anında iletilir</p>
+              <p className="hidden text-xs text-[#2ED9A0]">Supabase veritabanına ve personele anında iletilir</p>
             </div>
           </div>
           <button

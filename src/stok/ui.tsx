@@ -55,6 +55,19 @@ export const Badge: React.FC<{
   );
 };
 
+/** Malzeme / kart kodu rozeti: kodu olan parçalarda adın yanında gösterilir. */
+export const PartCodeBadge: React.FC<{ code: string; className?: string }> = ({
+  code,
+  className = '',
+}) => (
+  <span
+    title={`Malzeme / Kart Kodu: ${code}`}
+    className={`inline-flex items-center rounded-md border border-[#2D9CDB]/40 bg-[#0d182e]/80 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wide text-[#8FD3FF] ${className}`}
+  >
+    {code}
+  </span>
+);
+
 export const Modal: React.FC<{
   open: boolean;
   title: string;
@@ -63,7 +76,9 @@ export const Modal: React.FC<{
   children: React.ReactNode;
   footer?: React.ReactNode;
   wide?: boolean;
-}> = ({ open, title, subtitle, onClose, children, footer, wide }) => {
+  /** Üst katmanda açılması gereken modallar için z-index sınıfı. */
+  zIndexClass?: string;
+}> = ({ open, title, subtitle, onClose, children, footer, wide, zIndexClass = 'z-50' }) => {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -77,7 +92,7 @@ export const Modal: React.FC<{
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/70 backdrop-blur-sm p-3 sm:p-6 overflow-y-auto"
+      className={`fixed inset-0 ${zIndexClass} flex items-start sm:items-center justify-center bg-black/70 backdrop-blur-sm p-3 sm:p-6 overflow-y-auto`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

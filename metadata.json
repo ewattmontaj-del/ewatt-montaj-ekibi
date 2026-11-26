@@ -1,6 +1,6 @@
 {
-  "name": "EWatt Montaj Ekibi - Teknik Servis Takip Sistemi",
-  "description": "EWatt montaj ekibi ve teknik servis saha yönetim, montaj takip ve müşteri canlı durum takip sistemi.",
+  "name": "EWATT | STK • MFG • SRV — Stok, Üretim & Teknik Servis Takip Sistemi",
+  "description": "EWATT | STK • MFG • SRV — Stok, Üretim & Teknik Servis Takip Sistemi",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

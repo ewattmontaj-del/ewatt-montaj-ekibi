@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { DeviceRecord, DeviceStatus } from '../types';
 import { getDeviceDisplayName } from '../storage';
-import { BrandLogo } from './BrandLogo';
+import { BrandLogo, CorporateTitle } from './BrandLogo';
 import { ServiceReceiptModal } from './ServiceReceiptModal';
 import { CustomerShipping } from './CustomerShipping';
 import { 
@@ -105,9 +105,11 @@ export const CustomerTrackingPage: React.FC<CustomerTrackingPageProps> = ({
           </p>
         </div>
 
-        <p className="text-xs font-black text-[#2B2B2B] tracking-wider uppercase mt-8 opacity-70">
-          EWATT MONTAJ EKİBİ
-        </p>
+        <CorporateTitle
+          variant="footer"
+          tone="dark"
+          className="justify-center mt-8 opacity-70"
+        />
       </div>
     );
   }
@@ -300,14 +302,9 @@ export const CustomerTrackingPage: React.FC<CustomerTrackingPageProps> = ({
             </div>
           </div>
 
-          {/* 7. Altında: EWATT MONTAJ EKİBİ */}
+          {/* 7. Altında: ortak kurumsal kimlik */}
           <div className="pt-5 border-t border-slate-100 text-center">
-            <p className="text-base font-black text-[#2B2B2B] tracking-wider uppercase">
-              EWATT MONTAJ EKİBİ
-            </p>
-            <p className="text-xs text-[#3A3A3A] opacity-70 mt-0.5">
-              Teknik Servis ve Cihaz Bakım Hizmetleri
-            </p>
+            <CorporateTitle variant="footer" tone="dark" className="justify-center" />
           </div>
         </div>
 
@@ -323,7 +320,7 @@ export const CustomerTrackingPage: React.FC<CustomerTrackingPageProps> = ({
       />
 
       <footer className="py-6 text-center text-xs text-[#3A3A3A] opacity-70 border-t border-slate-200 mt-auto">
-        © EWatt Montaj Ekibi · Cihaz Servis Takip Sistemi
+        © EWATT | STK • MFG • SRV — Stok, Üretim &amp; Teknik Servis Takip Sistemi
       </footer>
     </div>
   );

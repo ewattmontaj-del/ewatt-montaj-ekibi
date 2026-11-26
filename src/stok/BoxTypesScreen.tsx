@@ -3,6 +3,7 @@ import { Box, Pencil, Plus, Trash2 } from 'lucide-react';
 import { StokKoliTipi, StokPart } from './types';
 import { BomRow, createBoxType, createPart, deleteBoxType, updateBoxType } from './stokApi';
 import { kacModeldeKullaniliyor } from './kablo';
+import { parcaKodu } from './parcaKodu';
 import {
   Badge,
   btnGhost,
@@ -194,6 +195,11 @@ export const BoxTypesScreen: React.FC<Props> = ({
                     </div>
                     <div className="text-[11px] text-gray-400 mt-1">
                       Bağlı parça: <b className="text-gray-200">{part?.ad || 'bulunamadı'}</b>
+                      {parcaKodu(part) && (
+                        <span className="ml-1 font-mono text-[10px] text-[#8FD3FF]">
+                          [{parcaKodu(part)}]
+                        </span>
+                      )}
                       {full ? ` · Stok: ${full.stok} ${full.birim}` : ''}
                     </div>
                     {kullanim > 1 && (

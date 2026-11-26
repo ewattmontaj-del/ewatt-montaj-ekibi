@@ -233,7 +233,8 @@ export const Siparisler: React.FC<SiparislerProps> = ({
       {/* Top Header Card (with Blue-Green breathing neon frame) */}
       <div className="neon-glow-card rounded-2xl p-4 sm:p-6 shadow-xl flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 mb-1">
+          {/* Görsel olarak gizli; senkronizasyon mantığı değişmedi. */}
+          <div className="hidden items-center gap-2 mb-1">
             <span className="w-3 h-3 rounded-full bg-[#2ED9A0] animate-ping"></span>
             <span className="text-xs font-bold text-[#2ED9A0] uppercase tracking-wider">
               Supabase Canlı Veritabanı • Bilgisayar & Telefon Senkronize
@@ -242,7 +243,7 @@ export const Siparisler: React.FC<SiparislerProps> = ({
           <h2 className="text-2xl font-black text-white flex items-center gap-2">
             <span>SİPARİŞLER VE MONTAJ İŞ TAKİBİ</span>
           </h2>
-          <p className="text-xs text-gray-400 mt-0.5 flex items-center gap-2">
+          <p className="hidden text-xs text-gray-400 mt-0.5 flex items-center gap-2">
             <span>Supabase `jobs` tablosu bağlı</span>
             <span className="text-gray-600">•</span>
             <span>Son kontrol: {lastSyncTime.toLocaleTimeString('tr-TR')}</span>
@@ -285,7 +286,10 @@ export const Siparisler: React.FC<SiparislerProps> = ({
 
       {/* Hata Mesajı Banner'ı */}
       {error && (
-        <div className="p-4 rounded-xl bg-red-950/40 border border-red-500/40 text-red-300 text-sm flex items-center justify-between gap-3">
+        <div
+          style={{ display: /supabase/i.test(error || '') ? 'none' : undefined }}
+          className="p-4 rounded-xl bg-red-950/40 border border-red-500/40 text-red-300 text-sm flex items-center justify-between gap-3"
+        >
           <div className="flex items-center gap-2.5">
             <AlertTriangle className="w-5 h-5 text-red-400 shrink-0" />
             <span>{error}</span>
@@ -307,7 +311,7 @@ export const Siparisler: React.FC<SiparislerProps> = ({
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded text-[11px] font-black uppercase tracking-wide bg-[#2D9CDB] text-[#0B132B]">
+              <span className="hidden px-2 py-0.5 rounded text-[11px] font-black uppercase tracking-wide bg-[#2D9CDB] text-[#0B132B]">
                 Supabase Portalı
               </span>
               <span className="text-xs text-gray-400 font-medium">Model kutulu & Anında Bildirimli</span>
@@ -429,7 +433,7 @@ export const Siparisler: React.FC<SiparislerProps> = ({
           <div className="w-16 h-16 rounded-2xl bg-[#0e1b33] flex items-center justify-center text-[#2D9CDB] mx-auto mb-3 border border-[#2D9CDB]/30">
             <Box className="w-8 h-8" />
           </div>
-          <h4 className="text-lg font-bold text-white">Henüz Supabase kaydı bulunmuyor</h4>
+          <h4 className="hidden text-lg font-bold text-white">Henüz Supabase kaydı bulunmuyor</h4>
           <p className="text-xs text-gray-400 mt-1 max-w-sm mx-auto">
             Üstteki "+ Yeni Sipariş / İş Ekle" butonuna basarak ilk gerçek işinizi ekleyebilirsiniz.
           </p>

@@ -11,6 +11,7 @@ import {
 import { DEVICE_STATUS_LABELS, StokCihaz, StokHareket, StokIslem } from './types';
 import { Barcode128, printDeviceLabel, printSmallDeviceLabels } from './Barcode128';
 import { DeviceRegistryModal } from './DeviceRegistryModal';
+import { parcaKodu } from './parcaKodu';
 import {
   Badge,
   btnGhost,
@@ -19,6 +20,7 @@ import {
   EmptyState,
   inputCls,
   Modal,
+  PartCodeBadge,
   formatDate,
   formatDateTime,
 } from './ui';
@@ -249,6 +251,7 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
             <div className="divide-y divide-gray-800/80">
               {movements.map((movement) => {
                 const positive = movement.miktar > 0;
+                const kod = parcaKodu(movement.stok_parts);
                 return (
                   <div key={movement.id} className="p-3 sm:p-4 flex items-center gap-3">
                     <span className={positive ? 'text-[#2ED9A0]' : 'text-red-400'}>
@@ -265,6 +268,7 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
                             movement.stok_models?.kisa_ad ||
                             'Parça silinmiş'}
                         </span>
+                        {kod && <PartCodeBadge code={kod} />}
                         <Badge tone={positive ? 'green' : 'amber'}>
                           {REASON_LABELS[movement.neden] || movement.neden}
                         </Badge>
@@ -350,15 +354,24 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
                     <p className="text-[11px] text-gray-400 italic">{islem.not_metni}</p>
                   )}
                   <div className="flex flex-wrap gap-1.5">
-                    {(islem.stok_islem_kalemleri || []).map((kalem) => (
-                      <span
-                        key={kalem.id}
-                        className="text-[11px] px-2 py-0.5 rounded-lg bg-[#0e1b33] border border-[#2D9CDB]/30 text-gray-300"
-                      >
-                        {kalem.stok_parts?.ad || 'Parça'} × {kalem.miktar}
-                        {kalem.renk ? ` (${kalem.renk})` : ''}
-                      </span>
-                    ))}
+                    {(islem.stok_islem_kalemleri || []).map((kalem) => {
+                      const kalemKodu = parcaKodu(kalem.stok_parts);
+                      return (
+                        <span
+                          key={kalem.id}
+                          className="text-[11px] px-2 py-0.5 rounded-lg bg-[#0e1b33] border border-[#2D9CDB]/30 text-gray-300"
+                        >
+                          {kalem.stok_parts?.ad || 'Parça'}
+                          {kalemKodu && (
+                            <span className="ml-1 font-mono text-[10px] text-[#8FD3FF]">
+                              [{kalemKodu}]
+                            </span>
+                          )}{' '}
+                          × {kalem.miktar}
+                          {kalem.renk ? ` (${kalem.renk})` : ''}
+                        </span>
+                      );
+                    })}
                     {(islem.stok_islem_kalemleri || []).length === 0 && (
                       <span className="text-[11px] text-amber-300">Parça düşümü yapılmadı</span>
                     )}

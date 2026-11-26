@@ -17,6 +17,7 @@ import {
   StokPart,
 } from './types';
 import { BomRow, bulkProduce } from './stokApi';
+import { parcaKodu } from './parcaKodu';
 import { notifyApp } from '../lib/appNotifications';
 import {
   Badge,
@@ -26,6 +27,7 @@ import {
   EmptyState,
   Field,
   inputCls,
+  PartCodeBadge,
 } from './ui';
 
 interface Props {
@@ -418,6 +420,7 @@ export const ProductionEntryPanel: React.FC<Props> = ({
           <div className="divide-y divide-gray-800/80">
             {lines.map((line) => {
               const part = partById.get(line.part_id);
+              const kod = part ? parcaKodu(part) : null;
               const qty = Number(line.miktar) || 0;
               const insufficient = !!part && line.checked && part.stok < qty;
               return (
@@ -438,6 +441,7 @@ export const ProductionEntryPanel: React.FC<Props> = ({
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-bold text-white text-sm">{part?.ad || 'Parça bulunamadı'}</span>
+                      {kod && <PartCodeBadge code={kod} />}
                       {part && <Badge tone="blue">{partTypeLabel(part.tur)}</Badge>}
                       {part?.renge_bagli && <Badge tone="amber">renk zorunlu</Badge>}
                       {line.manual && <Badge tone="amber">Elle değiştirildi</Badge>}

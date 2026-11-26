@@ -317,7 +317,7 @@ export const AuditLog: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 self-start sm:self-auto">
-          <span className="text-[11px] text-gray-500 font-medium hidden sm:inline">
+          <span className="hidden text-[11px] text-gray-500 font-medium sm:inline">
             Son kontrol: {lastChecked}
           </span>
           <button

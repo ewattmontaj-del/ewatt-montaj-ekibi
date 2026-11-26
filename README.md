@@ -50,7 +50,7 @@ npm install
 | `npm run desktop:publish` | Kurulum dosyasını GitHub Releases'e yükler (güncelleme dosyalarıyla birlikte). |
 
 - `desktop:prepare` yalnızca `server.ts` dosyasını `server.cjs` olarak paketler (esbuild).
-- Electron ana süreci (`electron/main.cjs`) boş bir yerel port bulur, üretim modunda sunucuyu başlatır ve pencereyi `http://127.0.0.1:<port>` adresine bağlar. Pencere başlığı **EWatt Montaj Ekibi**'dir.
+- Electron ana süreci (`electron/main.cjs`) boş bir yerel port bulur, üretim modunda sunucuyu başlatır ve pencereyi `http://127.0.0.1:<port>` adresine bağlar. Pencere başlığı **EWATT | STK • MFG • SRV**'dir.
 - Paketleme `asar` olmadan yapılır; sunucunun yerel JSON yedekleri (`data/`) kurulum klasöründe yazılabilir kalır. Asıl veri Supabase'dedir.
 - `.env` dosyası paket içine **konmaz**. Gerçek anahtarları kullanmak isterseniz `%APPDATA%\ewatt-montaj-ekibi\.env` dosyasına koyabilirsiniz; bu dosya sürüm güncellemelerinden etkilenmez.
 

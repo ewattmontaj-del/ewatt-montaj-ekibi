@@ -19,6 +19,12 @@ import {
   parcaAramayaUyar,
   parseKabloBilgisi,
 } from './kablo';
+import {
+  normalizeParcaKodu,
+  parcaGorunenAd,
+  parcaKodu,
+  parcaSecimEtiketi,
+} from './parcaKodu';
 import { notifyApp } from '../lib/appNotifications';
 import {
   Badge,
@@ -30,6 +36,7 @@ import {
   Field,
   inputCls,
   Modal,
+  PartCodeBadge,
 } from './ui';
 
 interface Props {
@@ -48,7 +55,7 @@ interface PartForm {
   /** Kablo uzunluğu yalnızca formda tutulur; kayıtta adın içine yazılır. */
   kabloMetre: string;
   kabloOnEk: string;
-  /** Aksesuar kodu: stok_parts'ta kolon olmadığı için adın sonuna [KOD] olarak eklenir. */
+  /** Malzeme / Kart Kodu: kayıtta stok_parts.kod kolonuna yazılır (opsiyonel). */
   kod: string;
   /** Yeni aksesuar için ilk stok; kayıt sonrası Stok Girişi hareketiyle yazılır. */
   baslangicStok: string;
@@ -64,21 +71,6 @@ const emptyForm: PartForm = {
   kabloOnEk: '',
   kod: '',
   baslangicStok: '0',
-};
-
-const KOD_SON_EK = /\s*\[([^\]]+)\]\s*$/;
-
-/** "Tip 2 Konnektör [TIP2-001]" → { ad: "Tip 2 Konnektör", kod: "TIP2-001" }. */
-const adVeKodAyir = (ad: string) => {
-  const eslesme = ad.match(KOD_SON_EK);
-  if (!eslesme || eslesme.index === undefined) return { ad, kod: '' };
-  return { ad: ad.slice(0, eslesme.index).trim(), kod: eslesme[1].trim() };
-};
-
-const adVeKodBirlestir = (ad: string, kod: string) => {
-  const temelAd = adVeKodAyir(ad).ad.trim();
-  const temizKod = kod.trim();
-  return temizKod ? `${temelAd} [${temizKod}]` : temelAd;
 };
 
 type GrupFiltresi = 'tumu' | 'kablo' | 'koli' | 'diger';
@@ -148,8 +140,9 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
 
   const openEdit = (part: StokPart) => {
     const bilgi = parseKabloBilgisi(part.ad);
-    // Aksesuar kodu adın sonunda [KOD] olarak saklanır; düzenlemede alana geri alınır.
-    const { ad, kod } = isAksesuar(part) ? adVeKodAyir(part.ad) : { ad: part.ad, kod: '' };
+    // Yeni kayıtlarda kod kolondan, eski aksesuarlarda adın [KOD] ekinden okunur.
+    const ad = parcaGorunenAd(part);
+    const kod = parcaKodu(part) ?? '';
     setEditing(part);
     setForm({
       ad,
@@ -199,8 +192,10 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
       onShowToast('Başlangıç stoğu negatif olamaz.', 'error');
       return;
     }
-    // Kod ayrı kolon olmadığı için adın sonuna [KOD] eki olarak yazılır.
-    const kayitAdi = aksesuar ? adVeKodBirlestir(form.ad, form.kod) : form.ad.trim();
+    const kayitAdi = form.ad.trim();
+    // Kod tek kolonda saklanır; kayıt standardı trim + büyük harf (boşsa null).
+    const kod = normalizeParcaKodu(form.kod);
+    const etiket = parcaSecimEtiketi({ ad: kayitAdi, kod });
     setSaving(true);
     try {
       const payload = {
@@ -210,10 +205,11 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
         kritik_esik: Math.max(0, Number(form.kritik_esik) || 0),
         // Aksesuar bağımsız satılır; reçete/üretim renk mantığına dahil edilmez.
         renge_bagli: aksesuar ? false : form.renge_bagli,
+        kod,
       };
       if (editing) {
         await updatePart(editing.id, payload);
-        onShowToast(`${kayitAdi} güncellendi.`, 'success');
+        onShowToast(`${etiket} güncellendi.`, 'success');
       } else {
         const olusturulan = await createPart(payload);
         // Başlangıç stoğu doğrudan düzenlenmez; mevcut Stok Girişi hareketiyle yazılır.
@@ -222,15 +218,15 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
           notifyApp({
             type: 'stock',
             title: 'Stok girişi',
-            body: `${kayitAdi} • ${baslangic} ${payload.birim}`,
+            body: `${etiket} • ${baslangic} ${payload.birim}`,
             actor: currentUser.fullName || currentUser.email,
           });
           onShowToast(
-            `${kayitAdi} eklendi. Başlangıç stoğu: ${yeniStok} ${payload.birim}.`,
+            `${etiket} eklendi. Başlangıç stoğu: ${yeniStok} ${payload.birim}.`,
             'success'
           );
         } else {
-          onShowToast(`${kayitAdi} eklendi. Stok girişi ile miktar tanımlayabilirsiniz.`, 'success');
+          onShowToast(`${etiket} eklendi. Stok girişi ile miktar tanımlayabilirsiniz.`, 'success');
         }
       }
       setFormOpen(false);
@@ -355,7 +351,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Parça adı, türü veya '7 metre' ara..."
+            placeholder="Parça adı, kodu, türü veya '7 metre' ara..."
             className={`${inputCls} pl-9`}
           />
         </div>
@@ -414,6 +410,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
                 {grup.parts.map((part) => {
                   const critical = part.stok <= part.kritik_esik;
                   const metre = isKablo(part) ? kabloMetre(part) : null;
+                  const kod = parcaKodu(part);
                   return (
                     <div
                       key={part.id}
@@ -421,7 +418,10 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
                     >
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-bold text-white text-sm">{part.ad}</span>
+                          <span className="font-bold text-white text-sm">
+                            {parcaGorunenAd(part)}
+                          </span>
+                          {kod && <PartCodeBadge code={kod} />}
                           <Badge tone="blue">{partTypeLabel(part.tur)}</Badge>
                           {metre !== null && <Badge tone="green">{metre} metre</Badge>}
                           {part.renge_bagli && <Badge tone="amber">renge bağlı</Badge>}
@@ -507,6 +507,17 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
               autoFocus
             />
           </Field>
+          <Field
+            label="Malzeme / Kart Kodu"
+            hint="Opsiyonel. Kaydederken boşluklar temizlenir ve büyük harfe çevrilir (örn. pcb-22e-v2 → PCB-22E-V2)."
+          >
+            <input
+              value={form.kod}
+              onChange={(e) => updateForm({ kod: e.target.value })}
+              placeholder="Örn: PCB-22E-V2, EKR-01"
+              className={`${inputCls} font-mono uppercase`}
+            />
+          </Field>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Tür" required>
               <select
@@ -583,14 +594,6 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
 
           {isAksesuar(form) && (
             <div className="rounded-xl border border-[#5EBE2F]/30 bg-[#0e1b33] p-3 space-y-3">
-              <Field label="Kod (opsiyonel)" hint="Örn: TIP2-001. Kod, parça adının sonuna [KOD] olarak eklenir.">
-                <input
-                  value={form.kod}
-                  onChange={(e) => updateForm({ kod: e.target.value })}
-                  placeholder="TIP2-001"
-                  className={inputCls}
-                />
-              </Field>
               {!editing && (
                 <Field
                   label="Başlangıç stoğu"

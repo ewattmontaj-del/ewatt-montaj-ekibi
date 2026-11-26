@@ -24,6 +24,8 @@ export const Toast: React.FC<ToastProps> = ({ toasts, onDismiss }) => {
       {toasts.map((toast) => (
         <div
           key={toast.id}
+          // Supabase içeren bildirimler görsel olarak gizlenir; state ve zamanlayıcı korunur.
+          style={{ display: /supabase/i.test(toast.text) ? 'none' : undefined }}
           role={toast.onClick ? 'button' : undefined}
           tabIndex={toast.onClick ? 0 : undefined}
           title={toast.onClick ? 'Cihaz kartına gitmek için tıklayın' : undefined}

@@ -317,7 +317,10 @@ export const TeknikServis: React.FC = () => {
 
       {/* HATA */}
       {error && (
-        <div className="p-4 rounded-xl bg-red-950/40 border border-red-500/40 text-red-300 text-sm flex items-center justify-between gap-3">
+        <div
+          style={{ display: /supabase/i.test(error || '') ? 'none' : undefined }}
+          className="p-4 rounded-xl bg-red-950/40 border border-red-500/40 text-red-300 text-sm flex items-center justify-between gap-3"
+        >
           <div className="flex items-center gap-2.5 min-w-0">
             <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
             <span className="break-words">{error}</span>
@@ -341,7 +344,7 @@ export const TeknikServis: React.FC = () => {
             </h2>
             <p className="text-sm text-gray-300 mt-0.5">
               Toplam <span className="font-bold text-[#2ED9A0]">{devices.length}</span> cihaz serviste
-              {lastChecked ? ` · Son kontrol: ${lastChecked}` : ''}
+              <span className="hidden">{lastChecked ? ` · Son kontrol: ${lastChecked}` : ''}</span>
             </p>
           </div>
 

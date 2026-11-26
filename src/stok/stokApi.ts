@@ -10,6 +10,8 @@ import {
   BottleneckPart,
   BulkDeviceExitResult,
   BulkProductionResult,
+  DizgiDurumu,
+  DizgiPublicKayit,
   isAksesuar,
   ModelBottleneck,
   PartSaleResult,
@@ -24,12 +26,15 @@ import {
   StockCorrectionResult,
   SerialAssignExitPayload,
   SerialGeneratePayload,
+  StokDizgi,
 } from './types';
 import {
   EWATT_SERIAL_PATTERN,
   normalizeEwattSerial,
   serialLookupCandidates,
 } from './serial';
+import { normalizeParcaKodu } from './parcaKodu';
+import { DIZGI_FASON_VARSAYILAN } from './dizgi';
 import { parseGeneratedFisNo } from './fisNo';
 
 export { isEwattFisNo, isLegacyFisNo, normalizeFisNo } from './fisNo';
@@ -50,6 +55,8 @@ export interface PartInput {
   birim: string;
   kritik_esik: number;
   renge_bagli: boolean;
+  /** İsteğe bağlı malzeme / kayıt kodu; boşsa null olarak yazılır. */
+  kod?: string | null;
 }
 
 export interface ModelInput {
@@ -173,7 +180,8 @@ export async function createPart(input: PartInput): Promise<StokPart> {
   const { data, error } = await supabase
     .from('stok_parts')
     // Yeni parça her zaman 0 stokla açılır; stok girişi hareket olarak eklenir.
-    .insert({ ...input, ad: input.ad.trim(), stok: 0 })
+    // Kod standardı tek noktada uygulanır: trim + büyük harf, boşsa null.
+    .insert({ ...input, ad: input.ad.trim(), kod: normalizeParcaKodu(input.kod), stok: 0 })
     .select('*')
     .single();
   if (error) {
@@ -186,7 +194,7 @@ export async function createPart(input: PartInput): Promise<StokPart> {
 export async function updatePart(id: string, input: PartInput): Promise<StokPart> {
   const { data, error } = await supabase
     .from('stok_parts')
-    .update({ ...input, ad: input.ad.trim() })
+    .update({ ...input, ad: input.ad.trim(), kod: normalizeParcaKodu(input.kod) })
     .eq('id', id)
     .select('*')
     .single();
@@ -396,7 +404,7 @@ export async function saveBom(
 export async function fetchBoxTypes(): Promise<StokKoliTipi[]> {
   const { data, error } = await supabase
     .from('stok_koli_tipleri')
-    .select('*, stok_parts(ad, tur)')
+    .select('*, stok_parts(ad, tur, kod)')
     .order('ad', { ascending: true });
   if (error) fail(error, 'Koli tipleri yüklenemedi.');
   return (data || []) as StokKoliTipi[];
@@ -1075,7 +1083,7 @@ export async function lookupServiceDeviceBySerial(seriNoInput: string): Promise<
 export async function fetchMovements(limit = 200): Promise<StokHareket[]> {
   const { data, error } = await supabase
     .from('stok_hareketler')
-    .select('*, stok_parts(ad), stok_models(kisa_ad)')
+    .select('*, stok_parts(ad, kod), stok_models(kisa_ad)')
     .order('created_at', { ascending: false })
     .limit(limit);
   if (error) fail(error, 'Stok hareketleri yüklenemedi.');
@@ -1085,7 +1093,9 @@ export async function fetchMovements(limit = 200): Promise<StokHareket[]> {
 export async function fetchTransactions(limit = 100): Promise<StokIslem[]> {
   const { data, error } = await supabase
     .from('stok_islemler')
-    .select('*, stok_models(kisa_ad, tam_ad), stok_islem_kalemleri(*, stok_parts(ad, birim))')
+    .select(
+      '*, stok_models(kisa_ad, tam_ad), stok_islem_kalemleri(*, stok_parts(ad, birim, kod))'
+    )
     .order('created_at', { ascending: false })
     .limit(limit);
   if (error) fail(error, 'İşlemler yüklenemedi.');
@@ -1121,4 +1131,121 @@ export function computeBottlenecks(
     shortages.sort((a, b) => b.missing - a.missing);
     return { model, shortages };
   });
+}
+
+// ---------------------------------------------------------------- KART DİZGİ
+
+/** Dizgi RPC'leri eksikse kullanıcıya çalıştırılacak SQL dosyasını söyler. */
+function dizgiRpcError(error: { message?: string } | null, fallback: string): Error {
+  if (/could not find the function|function .* does not exist/i.test(error?.message || '')) {
+    return new Error(
+      'Dizgi takip fonksiyonları bulunamadı. Supabase SQL Editor üzerinde supabase/stok_schema_v17_kart_dizgi.sql dosyasını çalıştırın.'
+    );
+  }
+  return new Error(error?.message || fallback);
+}
+
+function normalizeDizgiPublic(data: unknown): DizgiPublicKayit {
+  const raw = (data || {}) as Partial<DizgiPublicKayit>;
+  return {
+    ...raw,
+    id: String(raw.id || ''),
+    takip_kodu: String(raw.takip_kodu || ''),
+    part_ad: String(raw.part_ad || 'Parça'),
+    adet: Number(raw.adet || 0),
+    firma_sorumlu: String(raw.firma_sorumlu || DIZGI_FASON_VARSAYILAN),
+    durum: (raw.durum || 'gonderildi') as DizgiDurumu,
+    hatali_adet: Number(raw.hatali_adet || 0),
+    durum_gecmisi: Array.isArray(raw.durum_gecmisi) ? raw.durum_gecmisi : [],
+  } as DizgiPublicKayit;
+}
+
+/** İç yönetim ekranı: tüm dizgi emirleri (kart adı ve koduyla). */
+export async function fetchDizgiEmirleri(): Promise<StokDizgi[]> {
+  const { data, error } = await supabase
+    .from('stok_kart_dizgi')
+    .select('*, stok_parts(ad, kod)')
+    .order('created_at', { ascending: false });
+  if (error) fail(error, 'Kart dizgi emirleri yüklenemedi.');
+  return (data || []) as StokDizgi[];
+}
+
+export interface DizgiEmriInput {
+  partId: string;
+  adet: number;
+  firmaSorumlu: string;
+}
+
+/** Yeni dizgi emri: takip kodu ve public_token veritabanında üretilir. */
+export async function createDizgiEmri(input: DizgiEmriInput): Promise<StokDizgi> {
+  const adet = Math.trunc(Number(input.adet) || 0);
+  if (adet <= 0) throw new Error('Adet 0’dan büyük olmalıdır.');
+
+  const { data, error } = await supabase
+    .from('stok_kart_dizgi')
+    .insert({
+      part_id: input.partId,
+      adet,
+      firma_sorumlu: input.firmaSorumlu.trim() || DIZGI_FASON_VARSAYILAN,
+      durum: 'gonderildi',
+      durum_gecmisi: [
+        {
+          zaman: new Date().toISOString(),
+          asama: 'gonderildi',
+          not: 'Dizgi emri oluşturuldu.',
+          yapan: 'EWatt',
+        },
+      ],
+    })
+    .select('*, stok_parts(ad, kod)')
+    .single();
+  if (error) fail(error, 'Dizgi emri oluşturulamadı.');
+  return data as StokDizgi;
+}
+
+/** Dış link: giriş yapmadan iş emrini okur. */
+export async function getDizgiPublic(token: string): Promise<DizgiPublicKayit> {
+  const { data, error } = await supabase.rpc('stok_dizgi_public_get', {
+    p_token: token.trim(),
+  });
+  if (error) throw dizgiRpcError(error, 'Takip linki okunamadı.');
+  return normalizeDizgiPublic(data);
+}
+
+/** Dış link: yalnızca sıradaki aşamaya geçiş (sunucu tarafı kilitli). */
+export async function updateDizgiPublic(
+  token: string,
+  durum: DizgiDurumu,
+  not?: string | null
+): Promise<DizgiPublicKayit> {
+  const { data, error } = await supabase.rpc('stok_dizgi_public_update', {
+    p_token: token.trim(),
+    p_durum: durum,
+    p_not: not?.trim() || null,
+  });
+  if (error) throw dizgiRpcError(error, 'Aşama güncellenemedi.');
+  return normalizeDizgiPublic(data);
+}
+
+export interface DizgiQcInput {
+  id: string;
+  saglamAdet: number;
+  hataliAdet: number;
+  not?: string | null;
+  yapan: string;
+}
+
+/**
+ * İç QC onayı: tek transaction'da QC bilgilerini yazar ve yalnızca
+ * sağlam adet kadar stok girişi hareketi oluşturur.
+ */
+export async function onaylaDizgiQc(input: DizgiQcInput): Promise<void> {
+  const { error } = await supabase.rpc('stok_dizgi_qc_onayla', {
+    p_id: input.id,
+    p_saglam: Math.trunc(Number(input.saglamAdet) || 0),
+    p_hatali: Math.trunc(Number(input.hataliAdet) || 0),
+    p_not: input.not?.trim() || null,
+    p_yapan: input.yapan.trim() || null,
+  });
+  if (error) throw dizgiRpcError(error, 'Kalite kontrol onayı kaydedilemedi.');
 }

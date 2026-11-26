@@ -18,7 +18,8 @@ import {
   StokTab,
 } from './types';
 import { computeBottlenecks } from './stokApi';
-import { Badge, btnGhost, btnPrimary, cardCls, StatCard } from './ui';
+import { parcaKodu } from './parcaKodu';
+import { Badge, btnGhost, btnPrimary, cardCls, PartCodeBadge, StatCard } from './ui';
 
 interface Props {
   parts: StokPart[];
@@ -271,22 +272,26 @@ export const DashboardScreen: React.FC<Props> = ({
           <p className="p-4 text-xs text-gray-400">Henüz stok hareketi yok.</p>
         ) : (
           <div className="divide-y divide-gray-800/80">
-            {movements.slice(0, 6).map((movement) => (
-              <div key={movement.id} className="px-4 py-2.5 flex items-center gap-2">
-                <span className="flex-1 text-sm text-gray-200 truncate">
-                  {movement.stok_parts?.ad || movement.stok_models?.kisa_ad || 'Parça'}
-                </span>
-                <span className="text-[11px] text-gray-500">{movement.neden}</span>
-                <span
-                  className={`font-mono text-sm font-black ${
-                    movement.miktar > 0 ? 'text-[#2ED9A0]' : 'text-red-400'
-                  }`}
-                >
-                  {movement.miktar > 0 ? '+' : ''}
-                  {movement.miktar}
-                </span>
-              </div>
-            ))}
+            {movements.slice(0, 6).map((movement) => {
+              const kod = parcaKodu(movement.stok_parts);
+              return (
+                <div key={movement.id} className="px-4 py-2.5 flex items-center gap-2">
+                  <span className="flex-1 text-sm text-gray-200 truncate">
+                    {movement.stok_parts?.ad || movement.stok_models?.kisa_ad || 'Parça'}
+                  </span>
+                  {kod && <PartCodeBadge code={kod} />}
+                  <span className="text-[11px] text-gray-500">{movement.neden}</span>
+                  <span
+                    className={`font-mono text-sm font-black ${
+                      movement.miktar > 0 ? 'text-[#2ED9A0]' : 'text-red-400'
+                    }`}
+                  >
+                    {movement.miktar > 0 ? '+' : ''}
+                    {movement.miktar}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
