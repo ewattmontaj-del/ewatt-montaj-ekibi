@@ -1,8 +1,23 @@
 import React from 'react';
 import { DeviceRecord } from '../types';
-import { formatEkleyen } from '../storage';
+import { getCurrentUser } from '../authService';
 import { Printer, X } from 'lucide-react';
 import { CorporateTitle, TurkishFlagIcon } from './BrandLogo';
+
+const EWATT_KURUMSAL_AD = 'EWATT | STK • MFG • SRV';
+
+/** YYYY-AA-GG veya ISO tarihi, fişte GG.AA.YYYY olarak gösterir. */
+function tarihGGAAYYYY(deger?: string | null): string {
+  const ham = String(deger || '').trim();
+  if (!ham) return '-';
+  const parcali = ham.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (parcali) return `${parcali[3]}.${parcali[2]}.${parcali[1]}`;
+  const tarih = new Date(ham);
+  if (Number.isNaN(tarih.getTime())) return '-';
+  return `${String(tarih.getDate()).padStart(2, '0')}.${String(
+    tarih.getMonth() + 1
+  ).padStart(2, '0')}.${tarih.getFullYear()}`;
+}
 
 interface ServiceReceiptModalProps {
   isOpen: boolean;
@@ -16,6 +31,16 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
   device,
 }) => {
   if (!isOpen || !device) return null;
+
+  const seriNo =
+    String(device.seriNo || (device as any).serialNumber || '').trim() || '-';
+  const musteriAdi = String(device.fullName || '').trim() || '-';
+  const teslimEdildi =
+    device.status.trim().toLocaleLowerCase('tr-TR') === 'teslim edildi' ||
+    Boolean(device.deliveredDate || device.deliveredAt);
+  const teslimEden = teslimEdildi ? EWATT_KURUMSAL_AD : musteriAdi;
+  const teslimAlan = teslimEdildi ? musteriAdi : EWATT_KURUMSAL_AD;
+  const duzenleyen = getCurrentUser()?.fullName?.trim() || 'EWATT Teknik Servis';
 
   const handlePrint = () => {
     window.print();
@@ -143,23 +168,32 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
               </div>
             </div>
 
-            {/* Cihaz ve Marka/Model */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="p-3 bg-[#F6F8F6] rounded-xl border border-slate-200 print:bg-white print:border-slate-300">
+            {/* Cihaz / Marka-Model / Seri No */}
+            <div className="grid grid-cols-3 gap-2 sm:gap-3">
+              <div className="min-w-0 p-3 bg-[#F6F8F6] rounded-xl border border-slate-200 print:bg-white print:border-slate-300">
                 <span className="text-xs font-bold uppercase text-[#3A3A3A] opacity-75 block mb-0.5">
                   Cihaz
                 </span>
-                <span className="font-black text-[#2B2B2B] text-base block">
+                <span className="font-black text-[#2B2B2B] text-sm sm:text-base block break-words">
                   {device.device}
                 </span>
               </div>
 
-              <div className="p-3 bg-[#F6F8F6] rounded-xl border border-slate-200 print:bg-white print:border-slate-300">
+              <div className="min-w-0 p-3 bg-[#F6F8F6] rounded-xl border border-slate-200 print:bg-white print:border-slate-300">
                 <span className="text-xs font-bold uppercase text-[#3A3A3A] opacity-75 block mb-0.5">
                   Marka / Model
                 </span>
-                <span className="font-bold text-[#2B2B2B] text-base block">
+                <span className="font-bold text-[#2B2B2B] text-sm sm:text-base block break-words">
                   {device.brandModel || '-'}
+                </span>
+              </div>
+
+              <div className="min-w-0 p-3 bg-[#F6F8F6] rounded-xl border border-slate-200 print:bg-white print:border-slate-300">
+                <span className="text-xs font-bold uppercase text-[#3A3A3A] opacity-75 block mb-0.5">
+                  Seri No
+                </span>
+                <span className="font-mono font-black text-[#2B2B2B] text-sm sm:text-base block break-words">
+                  {seriNo}
                 </span>
               </div>
             </div>
@@ -218,7 +252,7 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
                   Teslim Alınma Tarihi
                 </span>
                 <span className="font-bold text-[#2B2B2B] text-base block">
-                  {device.receivedDate}
+                  {tarihGGAAYYYY(device.receivedDate)}
                 </span>
               </div>
 
@@ -227,21 +261,24 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
                   Teslim Edildi Tarihi
                 </span>
                 <span className="font-bold text-[#2B2B2B] text-base block">
-                  {device.deliveredDate || '-'}
+                  {tarihGGAAYYYY(device.deliveredDate)}
                 </span>
               </div>
             </div>
           </div>
 
-          {/* İMZA YERLERİ: Teslim Eden ........... Teslim Alan ........... */}
+          {/* İMZA YERLERİ: cihazın teslim durumuna göre kişiler yer değiştirir */}
           <div className="pt-6 pb-2 border-t border-dashed border-slate-300 print:border-black">
             <div className="grid grid-cols-2 gap-8 text-center text-xs">
               <div className="space-y-10">
                 <span className="font-bold text-[#2B2B2B] uppercase tracking-wider block">
                   Teslim Eden
                 </span>
-                <div className="border-b border-dotted border-slate-400 w-3/4 mx-auto pb-1 text-[#3A3A3A]">
-                  (İmza)
+                <div className="border-b border-dotted border-slate-400 w-3/4 mx-auto pb-1">
+                  <div className="font-black text-[#2B2B2B] text-sm break-words">
+                    {teslimEden}
+                  </div>
+                  <div className="text-[#3A3A3A]">(İmza)</div>
                 </div>
               </div>
 
@@ -249,14 +286,17 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
                 <span className="font-bold text-[#2B2B2B] uppercase tracking-wider block">
                   Teslim Alan
                 </span>
-                <div className="border-b border-dotted border-slate-400 w-3/4 mx-auto pb-1 text-[#3A3A3A]">
-                  (EWATT <TurkishFlagIcon className="w-3 h-3" /> | STK • MFG • SRV)
+                <div className="border-b border-dotted border-slate-400 w-3/4 mx-auto pb-1">
+                  <div className="font-black text-[#2B2B2B] text-sm break-words">
+                    {teslimAlan}
+                  </div>
+                  <div className="text-[#3A3A3A]">(İmza)</div>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* EN ALTTA KÜÇÜK YAZIYLA: kurumsal EWATT başlığı & Ekleyen */}
+          {/* EN ALTTA KÜÇÜK YAZIYLA: kurumsal EWATT başlığı & Düzenleyen */}
           <div className="text-center pt-2 border-t border-slate-200 print:border-slate-300 space-y-1">
             <CorporateTitle
               variant="footer"
@@ -264,7 +304,10 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
               className="justify-center"
             />
             <p className="text-[10px] text-gray-500">
-              {formatEkleyen(device.createdByName || device.createdBy || (device as any).created_by, device.createdAt)}
+              Düzenleyen:{' '}
+              <b className="font-bold text-[#3A3A3A] print:text-black">
+                {duzenleyen}
+              </b>
             </p>
           </div>
         </div>
