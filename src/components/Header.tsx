@@ -42,7 +42,11 @@ export const Header: React.FC<HeaderProps> = ({
   // 'panel' = Teknik Servis. Yeni cihaz kaydı yalnızca bu sekmede gösterilir.
   const isTeknikServis = activeTab === 'panel';
 
-  const allTabs: { id: ActiveTab; label: string; icon: React.ReactNode; badge?: number; badgeColor?: string }[] = [
+  /** TEKNİK SERVİS, SİPARİŞLER ve ONAY BEKLEYENLER rozetleri birebir aynı canlı kırmızı stili kullanır. */
+  const KIRMIZI_ROZET =
+    'servis-badge-red bg-red-500 text-white ring-1 ring-white/80 animate-pulse';
+
+  const allTabs: { id: ActiveTab; label: string; icon: React.ReactNode; badge?: number }[] = [
     {
       id: 'panel',
       label: 'TEKNİK SERVİS',
@@ -59,7 +63,6 @@ export const Header: React.FC<HeaderProps> = ({
       label: 'SİPARİŞLER',
       icon: <Package className="w-5 h-5" />,
       badge: newOrdersCount > 0 ? newOrdersCount : undefined,
-      badgeColor: 'red',
     },
     {
       id: 'gecmis',
@@ -75,7 +78,6 @@ export const Header: React.FC<HeaderProps> = ({
       label: 'ONAY BEKLEYENLER',
       icon: <ShieldCheck className="w-5 h-5" />,
       badge: pendingApprovalsCount > 0 ? pendingApprovalsCount : undefined,
-      badgeColor: 'amber',
     });
   }
 
@@ -148,7 +150,7 @@ export const Header: React.FC<HeaderProps> = ({
                 <span className="absolute bottom-0 right-0 w-2 h-2 sm:w-2.5 sm:h-2.5 bg-[#2ED9A0] border border-[#13233F] rounded-full"></span>
               </div>
               <div className="hidden sm:block leading-tight">
-                <div className="text-xs font-black theme-text-primary group-hover:text-[#2ED9A0] transition-colors truncate max-w-[120px]">
+                <div className="text-xs font-black theme-text-primary group-hover:text-[#2ED9A0] transition-colors truncate max-w-[180px]">
                   {currentUser.fullName}
                 </div>
                 <div className="text-[10px] font-bold text-gray-400">
@@ -193,17 +195,7 @@ export const Header: React.FC<HeaderProps> = ({
                 </span>
                 <span>{tab.label}</span>
                 {tab.badge !== undefined && (
-                  <span
-                    className={`text-xs px-2 py-0.5 rounded-full font-black ${
-                      tab.badgeColor === 'red'
-                        ? 'bg-red-500 text-white animate-pulse'
-                        : tab.badgeColor === 'amber'
-                        ? 'bg-amber-400 text-slate-950 animate-pulse'
-                        : isActive
-                        ? 'bg-slate-950 text-[#2ED9A0] font-black'
-                        : 'bg-[#0e1b33] text-gray-200 border border-[#2D9CDB]/30'
-                    }`}
-                  >
+                  <span className={`text-xs px-2 py-0.5 rounded-full font-black ${KIRMIZI_ROZET}`}>
                     {tab.badge}
                   </span>
                 )}

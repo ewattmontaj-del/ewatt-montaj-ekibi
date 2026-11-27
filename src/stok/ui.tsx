@@ -55,14 +55,19 @@ export const Badge: React.FC<{
   );
 };
 
-/** Malzeme / kart kodu rozeti: kodu olan parçalarda adın yanında gösterilir. */
+/**
+ * Malzeme / kart kodu rozeti: kodu olan parçalarda adın yanında gösterilir.
+ * Açık tema: açık zemin + koyu yazı; koyu tema: koyu zemin + açık yazı.
+ * Renkler index.css'teki `part-code-badge` kurallarıyla data-theme değerine
+ * göre seçilir; genel açık-tema override'ları rozetin kontrastını bozamaz.
+ */
 export const PartCodeBadge: React.FC<{ code: string; className?: string }> = ({
   code,
   className = '',
 }) => (
   <span
     title={`Malzeme / Kart Kodu: ${code}`}
-    className={`inline-flex items-center rounded-md border border-[#2D9CDB]/40 bg-[#0d182e]/80 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wide text-[#8FD3FF] ${className}`}
+    className={`part-code-badge inline-flex items-center rounded-md border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wide text-slate-800 ${className}`}
   >
     {code}
   </span>

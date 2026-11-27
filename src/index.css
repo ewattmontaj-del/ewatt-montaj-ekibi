@@ -355,6 +355,27 @@ html[data-theme="light"] .text-gray-400 span.font-bold {
   color: #334155 !important;
 }
 
+/* ================= MALZEME / KART KODU ROZETİ (PartCodeBadge) ================= */
+/* Koyu (lacivert) tema: koyu zemin (slate-800) üzerinde açık yazı (slate-100).
+   Varsayılan sınıflar açık tema için olduğundan koyu temada burada geçilir. */
+.part-code-badge,
+html[data-theme="dark"] .part-code-badge,
+html[data-theme="dark"] .text-gray-400 .part-code-badge {
+  background-color: #1E293B !important;
+  color: #F1F5F9 !important;
+  border-color: #475569 !important;
+}
+
+/* Açık (beyaz) tema: açık zemin (slate-100), koyu yazı (slate-800),
+   ince kenarlık (slate-300). Yukarıdaki genel override'lar (ör. bg-[#0d182e],
+   text-[#8FD3FF], .text-gray-400 span.font-bold) rozeti bozmasın. */
+html[data-theme="light"] .part-code-badge,
+html[data-theme="light"] .text-gray-400 span.part-code-badge {
+  background-color: #F1F5F9 !important;
+  color: #1E293B !important;
+  border-color: #CBD5E1 !important;
+}
+
 .logo-wave-ring-1,
 .logo-wave-ring-2 {
   display: none !important;
@@ -793,4 +814,18 @@ html[data-theme="light"] .ewatt-nav-icon.text-slate-950 {
 
 html[data-theme="light"] .ewatt-nav-icon.text-red-950 {
   color: #450a0a !important;
+}
+
+/* ============================================================
+   ÜST MENÜ SAYAÇ ROZETLERİ (TEKNİK SERVİS / SİPARİŞLER)
+   Her iki temada da birebir aynı canlı kırmızı (red-500) tonu.
+   Genel açık-tema pastel override'ları bu rozetleri ezmesin.
+   ============================================================ */
+.servis-badge-red,
+html[data-theme="light"] .servis-badge-red,
+html[data-theme="dark"] .servis-badge-red {
+  background-color: #ef4444 !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.8) !important;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.8) !important;
 }

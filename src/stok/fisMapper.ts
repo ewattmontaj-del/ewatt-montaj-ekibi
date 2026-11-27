@@ -39,6 +39,12 @@ export function islemToFisData(
     notMetni: islem.not_metni,
     olusturan: islem.olusturan?.trim() || '—',
     teslimEden: islem.teslim_eden?.trim() || '—',
+    fisTuru:
+      islem.hedef === 'parca_satis'
+        ? 'Parça Çıkışı'
+        : islem.hedef === 'hazir_stok'
+          ? 'Üretim Fişi'
+          : 'Çıkış Fişi',
     showDeviceColumns: islem.hedef !== 'parca_satis',
     items: [],
   };
@@ -48,6 +54,8 @@ export function islemToFisData(
       ad: kalem.stok_parts?.ad || 'Parça',
       miktar: Number(kalem.miktar) || 0,
       renk: kalem.renk,
+      kod: kalem.stok_parts?.kod || null,
+      birim: kalem.stok_parts?.birim || 'Adet',
     }));
     return base;
   }
@@ -67,6 +75,8 @@ export function islemToFisData(
         renk: cihaz?.renk || null,
         miktar: 1,
         seriNo: seri,
+        kod: seri,
+        birim: 'Adet',
       };
     });
     return base;
@@ -79,6 +89,7 @@ export function islemToFisData(
       renk: null,
       miktar: satisAdedi(islem, movements),
       seriNo: null,
+      birim: 'Adet',
     },
   ];
   return base;

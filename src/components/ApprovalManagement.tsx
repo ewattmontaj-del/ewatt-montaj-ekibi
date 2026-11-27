@@ -75,6 +75,10 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
     try {
       const updated = await approveUserSupabase(user.id);
       setUsers((prev) => prev.map((u) => (u.id === user.id ? updated : u)));
+      // Onay sonrası rozet anında bir azalsın; ardından gerçek sayıyla senkronize et.
+      onPendingCountChange?.(
+        Math.max(0, users.filter((u) => u.approvalStatus === 'pending').length - 1)
+      );
       onShowToast(`${user.fullName} (${user.role}) onaylandı, artık giriş yapabilir.`, 'success');
       loadUsers(true);
     } catch (err: any) {
@@ -96,6 +100,9 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
     try {
       const updated = await rejectUserSupabase(user.id);
       setUsers((prev) => prev.map((u) => (u.id === user.id ? updated : u)));
+      onPendingCountChange?.(
+        Math.max(0, users.filter((u) => u.approvalStatus === 'pending').length - 1)
+      );
       onShowToast(`${user.fullName} başvurusu reddedildi.`, 'info');
       loadUsers(true);
     } catch (err: any) {
@@ -117,6 +124,11 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
     try {
       await deleteUserSupabase(user.id);
       setUsers((prev) => prev.filter((u) => u.id !== user.id));
+      if (user.approvalStatus === 'pending') {
+        onPendingCountChange?.(
+          Math.max(0, users.filter((u) => u.approvalStatus === 'pending').length - 1)
+        );
+      }
       onShowToast(`${user.fullName} listeden kaldırıldı ve bir daha giriş yapamaz.`, 'info');
       loadUsers(true);
     } catch (err: any) {

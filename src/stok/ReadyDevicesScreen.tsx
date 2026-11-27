@@ -478,11 +478,17 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
         notMetni: saleNot,
         olusturan: currentUser.fullName || currentUser.email,
         teslimEden: saleTeslimEden.trim(),
+        fisTuru: 'Parça Çıkışı',
         showDeviceColumns: false,
-        items: rows.map((row) => ({
-          ad: partById.get(row.partId)?.ad || 'Parça',
-          miktar: Number(row.miktar),
-        })),
+        items: rows.map((row) => {
+          const part = partById.get(row.partId);
+          return {
+            ad: part?.ad || 'Parça',
+            miktar: Number(row.miktar),
+            kod: part?.kod || null,
+            birim: part?.birim || 'Adet',
+          };
+        }),
       });
 
       onShowToast(
@@ -632,6 +638,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
       notMetni,
       teslimEden: teslimEden.trim() || '—',
       olusturan: defaultTeslimEden() || '—',
+      fisTuru: 'Çıkış Fişi',
       items: seriTakip
         ? saved.seri_nolar.map((seriNo) => {
             const cihaz = cihazBySeri.get(seriNo);
@@ -640,6 +647,8 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
               renk: cihaz?.renk || null,
               miktar: 1,
               seriNo,
+              kod: seriNo,
+              birim: 'Adet',
             };
           })
         : [
@@ -648,6 +657,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
               renk: null,
               miktar: parsedAdet,
               seriNo: null,
+              birim: 'Adet',
             },
           ],
     });

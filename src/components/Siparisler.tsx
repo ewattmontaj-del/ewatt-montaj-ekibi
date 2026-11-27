@@ -176,6 +176,8 @@ export const Siparisler: React.FC<SiparislerProps> = ({
     try {
       const updated = await updateOrderStatusApi(order.id, newStatus, currentUser);
       setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)));
+      // Üst menüdeki sipariş rozeti durum değişir değişmez güncellensin.
+      loadOrders(true);
       onShowToast(`Durum "${newStatus}" olarak güncellendi`, 'success');
     } catch (err: any) {
       onShowToast(err?.message || 'Durum güncellenirken bir sorun oluştu.', 'error');
@@ -208,6 +210,8 @@ export const Siparisler: React.FC<SiparislerProps> = ({
       try {
         await deleteOrderApi(order.id);
         setOrders((prev) => prev.filter((o) => o.id !== order.id));
+        // Silinen sipariş sayacı da anında düşsün.
+        loadOrders(true);
         onShowToast(`${order.orderNumber} siparişi veritabanından tamamen silindi.`, 'info');
       } catch (err: any) {
         onShowToast(err?.message || 'Sipariş silinirken bir sorun oluştu.', 'error');

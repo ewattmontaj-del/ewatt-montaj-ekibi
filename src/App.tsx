@@ -566,6 +566,84 @@ export default function App() {
   // Sipariş Sayısı
   const [newOrdersCount, setNewOrdersCount] = useState<number>(0);
 
+  /**
+   * Üst menü sayaçlarının tek kaynağı: sekme açılmamış olsa bile sayfa açılınca
+   * (ve oturum doğrulandığında) veritabanından okunur. Realtime, online dönüşü
+   * ve periyodik senkronizasyon da aynı fonksiyonu kullanır.
+   */
+  const loadHeaderCounts = useCallback(async () => {
+    try {
+      const { count, error } = await supabase
+        .from('jobs')
+        .select('id', { count: 'exact', head: true })
+        .in('status', ['Yeni Sipariş Geldi', 'Yeni', 'Beklemede']);
+      if (!error) setNewOrdersCount(count ?? 0);
+    } catch (err) {
+      console.warn('Sipariş sayacı yüklenemedi:', err);
+    }
+
+    try {
+      const { count, error } = await supabase
+        .from('profiles')
+        .select('id', { count: 'exact', head: true })
+        .eq('approval_status', 'pending');
+      if (!error) setPendingApprovalsCount(count ?? 0);
+    } catch (err) {
+      console.warn('Onay bekleyen kullanıcı sayacı yüklenemedi:', err);
+    }
+  }, []);
+
+  // Açılış / oturum geri yükleme sonrası sayaçları hemen yükle.
+  useEffect(() => {
+    if (!user || isRestoringSession) return;
+    void loadHeaderCounts();
+  }, [user?.id, user?.approvalStatus, isRestoringSession, loadHeaderCounts]);
+
+  // Realtime: jobs tablosuna yeni sipariş / durum değişikliği ve profiles
+  // tablosuna yeni kayıt veya onay işlemi düşünce rozetler anında güncellenir.
+  // Realtime kurulamazsa 10 sn'lik senkron yenileme yedek olarak kalır.
+  useEffect(() => {
+    if (!user || isRestoringSession) return;
+
+    const channelName = `ewatt-header-counts-${Date.now()}-${Math.random()
+      .toString(36)
+      .slice(2, 8)}`;
+    const channel = supabase
+      .channel(channelName)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'jobs' },
+        () => void loadHeaderCounts()
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'profiles' },
+        () => void loadHeaderCounts()
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          console.log('Üst menü sayaçları realtime aboneliği aktif.');
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          console.warn('Üst menü sayaçları realtime aboneliği kurulamadı:', status);
+        }
+      });
+
+    const refresh = () => void loadHeaderCounts();
+    const handleVisible = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    const intervalId = window.setInterval(refresh, 10000);
+    window.addEventListener('online', refresh);
+    document.addEventListener('visibilitychange', handleVisible);
+
+    return () => {
+      supabase.removeChannel(channel);
+      window.clearInterval(intervalId);
+      window.removeEventListener('online', refresh);
+      document.removeEventListener('visibilitychange', handleVisible);
+    };
+  }, [user?.id, isRestoringSession, loadHeaderCounts]);
+
   // Active in-shop repairs count (not yet delivered)
   const activeRepairsCount = devices.filter((d) => d.status !== 'Teslim Edildi').length;
 

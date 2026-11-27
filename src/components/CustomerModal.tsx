@@ -836,7 +836,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
                 type="text"
                 value={brandModel}
                 onChange={(e) => setBrandModel(e.target.value)}
-                placeholder="Örnek: Vestel 22kW, Zebra 11kW..."
+                placeholder="Örnek: PT-22E, 22kW Wallbox"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-700 focus:outline-none focus:ring-2 focus:ring-[#2ED9A0] text-base font-medium text-white bg-[#0e1b33] focus:bg-[#10203d]"
               />
             </div>

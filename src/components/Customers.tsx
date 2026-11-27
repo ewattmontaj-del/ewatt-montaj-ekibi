@@ -4,7 +4,6 @@ import { createWhatsAppUrl, getCustomerTrackingUrl, getDeviceDisplayName, format
 import { getCargoTrackingUrl } from '../lib/cargoCompanies';
 import { 
   Search, 
-  Plus, 
   Edit3, 
   Trash2, 
   MessageSquareShare, 
@@ -98,17 +97,36 @@ export const Customers: React.FC<CustomersProps> = ({
     onShowToast(`WhatsApp yönlendiriliyor: ${d.fullName}`, 'info');
   };
 
+  const normalize = (deger: unknown) =>
+    String(deger ?? '').toLocaleLowerCase('tr-TR').trim();
+  const sadeleştir = (deger: unknown) =>
+    normalize(deger)
+      .replace(/ğ/g, 'g')
+      .replace(/ü/g, 'u')
+      .replace(/ş/g, 's')
+      .replace(/ı/g, 'i')
+      .replace(/ö/g, 'o')
+      .replace(/ç/g, 'c')
+      .replace(/[^a-z0-9]/g, '');
+
   const filteredDevices = devices.filter((d) => {
-    const query = searchQuery.toLowerCase();
-    const displayName = getDeviceDisplayName(d).toLowerCase();
+    const query = normalize(searchQuery);
+    const sadeQuery = sadeleştir(searchQuery);
+    const displayName = getDeviceDisplayName(d);
+    // Seri no bazı kayıtlarda `serialNumber` anahtarıyla da gelebilir.
+    const seriNo = d.seriNo || (d as any).serialNumber || '';
+    const eslesir = (alan: unknown) =>
+      normalize(alan).includes(query) ||
+      (sadeQuery.length > 0 && sadeleştir(alan).includes(sadeQuery));
     const matchesSearch =
-      d.fullName.toLowerCase().includes(query) ||
-      d.phone.toLowerCase().includes(query) ||
-      displayName.includes(query) ||
-      d.complaint.toLowerCase().includes(query) ||
-      (d.replacedParts && d.replacedParts.toLowerCase().includes(query)) ||
-      (d.warrantyStatus && d.warrantyStatus.toLowerCase().includes(query)) ||
-      d.trackingCode.toLowerCase().includes(query);
+      eslesir(d.fullName) ||
+      eslesir(d.phone) ||
+      eslesir(displayName) ||
+      eslesir(seriNo) ||
+      eslesir(d.complaint) ||
+      eslesir(d.replacedParts) ||
+      eslesir(d.warrantyStatus) ||
+      eslesir(d.trackingCode);
 
     const matchesStatus = statusFilter === 'all' || d.status === statusFilter;
 
@@ -153,16 +171,9 @@ export const Customers: React.FC<CustomersProps> = ({
               <RefreshCw className={`w-5 h-5 ${isLoading ? 'animate-spin text-[#2ED9A0]' : ''}`} />
             </button>
           )}
-
-            <button
-              onClick={onOpenNewRecordModal}
-              className="flex items-center justify-center gap-2 px-6 py-3 bg-[#5EBE2F] hover:bg-[#4fa327] active:bg-[#438e21] text-white font-black text-base rounded-xl transition-all shadow-md shadow-[#5EBE2F]/20 cursor-pointer"
-            >
-              <Plus className="w-5 h-5 stroke-[2.5]" />
-              <span>Yeni Cihaz Kaydı Ekle</span>
-            </button>
-          </div>
+          {/* "+ Yeni Cihaz Kaydı" yalnızca üst menüde (Header) bulunur; burada tekrarlanmaz. */}
         </div>
+      </div>
 
       {/* Hata Mesajı Banner'ı */}
       {error && (
@@ -193,7 +204,7 @@ export const Customers: React.FC<CustomersProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Müşteri adı, telefon, cihaz (klima, kombi, şarj cihazı), arıza veya takip kodu ara..."
+            placeholder="Servis takip kodu (EWT-...), seri no (EWA-...), müşteri adı, telefon veya cihaz ara..."
             className="w-full pl-11 pr-4 py-3 bg-[#0e1b33] focus:bg-[#10203d] rounded-xl border border-slate-700 focus:outline-none focus:ring-2 focus:ring-[#2ED9A0] text-base font-medium text-white transition-colors"
           />
         </div>

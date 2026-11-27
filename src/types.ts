@@ -19,6 +19,8 @@ export interface DeviceRecord {
   id: string;
   trackingCode: string;             // Benzersiz takip kodu (Örn: EWT-4821)
   fullName: string;                 // Müşteri Ad Soyad
+  /** Müşteri ad soyadı için alternatif alan; eski kayıtlarda fullName kullanılır. */
+  customerName?: string;
   phone: string;                    // Telefon
   device: string;                   // Varsayılan: "EWatt Şarj Cihazı"
   customDevice?: string;            // Farklı Cihaz Gelirse Buraya Yaz (İsteğe bağlı)
