@@ -6,6 +6,7 @@
 // 3. İşlem Geçmişi sayfası için veri çeker
 // ============================================================
 import { supabase } from "../supabaseClient";
+import { formatDateTimeTR } from "../utils/dateFormat";
 
 // ---------- 1. YETKİ ----------
 export type UserRole = "admin";
@@ -105,8 +106,8 @@ export async function getAuditLogs(): Promise<AuditLog[]> {
 // ---------- 3. ARAYÜZ YARDIMCISI ----------
 export function whoDidIt(item: TrackedRecord): string {
   const created = item.created_by_name ? `${item.created_by_name} (${item.created_by_email})` : "Bilinmiyor";
-  const createdDate = item.created_at ? new Date(item.created_at).toLocaleString("tr-TR") : "";
-  const updated = item.updated_by_name ? ` | Son düzenleyen: ${item.updated_by_name} - ${item.updated_at ? new Date(item.updated_at).toLocaleString("tr-TR") : ""}` : "";
+  const createdDate = item.created_at ? formatDateTimeTR(item.created_at, "") : "";
+  const updated = item.updated_by_name ? ` | Son düzenleyen: ${item.updated_by_name} - ${item.updated_at ? formatDateTimeTR(item.updated_at, "") : ""}` : "";
   return `Ekleyen: ${created} - ${createdDate}${updated}`;
 }
 

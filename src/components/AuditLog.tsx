@@ -4,6 +4,7 @@ import {
   type ActivityModule,
   type UnifiedActivity,
 } from '../lib/activityHistory';
+import { formatDateTR, formatDateTimeTR, formatTimeTR } from '../utils/dateFormat';
 import {
   Activity,
   AlertCircle,
@@ -72,13 +73,7 @@ const MODULE_META: Record<
   },
 };
 
-const formatDate = (value: string) => {
-  try {
-    return new Date(value).toLocaleString('tr-TR');
-  } catch {
-    return value;
-  }
-};
+const formatDate = (value: string) => formatDateTimeTR(value, value);
 
 // Detayda gizlenecek alanlar: id, created_at, updated_at, customer_id,
 // public_token, *_token, *_at, *_id (customers.id dahil).
@@ -195,13 +190,25 @@ const flattenData = (value: Record<string, unknown> | null, prefix = ''): FlatDa
 
 const normalizeValue = (value: unknown) => (value === undefined ? null : value);
 
-const formatValue = (value: unknown): string => {
+const DATE_FIELD_RE = /(?:tarih|date|time|_at$|zaman|timestamp)/i;
+
+const formatValue = (value: unknown, key?: string): string => {
   if (value === null || value === undefined || value === '') return '—';
   if (typeof value === 'object') {
     try {
       return JSON.stringify(value);
     } catch {
       return String(value);
+    }
+  }
+  // Denetim detayındaki tarih alanları da aynı Türkiye standardıyla gösterilir.
+  if (typeof value === 'string' && key && DATE_FIELD_RE.test(key)) {
+    const ham = value.trim();
+    const tarihMi = /^\d{4}-\d{2}-\d{2}(?:[T ].*)?$/.test(ham) || /^\d{2}[./-]\d{2}[./-]\d{4}/.test(ham);
+    if (tarihMi) {
+      return /T\d{2}:\d{2}/.test(ham)
+        ? formatDateTimeTR(ham, ham)
+        : formatDateTR(ham, ham);
     }
   }
   return String(value);
@@ -242,7 +249,7 @@ export const AuditLog: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [lastChecked, setLastChecked] = useState<string>(() =>
-    new Date().toLocaleTimeString('tr-TR')
+    formatTimeTR()
   );
 
   const loadActivities = useCallback(async () => {
@@ -252,7 +259,7 @@ export const AuditLog: React.FC = () => {
       const result = await loadUnifiedActivities();
       setActivities(result.activities);
       setErrors(result.errors);
-      setLastChecked(new Date().toLocaleTimeString('tr-TR'));
+      setLastChecked(formatTimeTR());
     } catch (err) {
       setErrors([err instanceof Error ? err.message : 'İşlem geçmişi yüklenemedi.']);
     } finally {
@@ -529,11 +536,11 @@ export const AuditLog: React.FC = () => {
                           >
                             <span className="font-bold text-gray-200">{entry.label}:</span>
                             <span className="text-red-300 break-words">
-                              {formatValue(entry.oldValue)}
+                              {formatValue(entry.oldValue, entry.key)}
                             </span>
                             <span className="text-gray-500">→</span>
                             <span className="text-[#2ED9A0] break-words">
-                              {formatValue(entry.newValue)}
+                              {formatValue(entry.newValue, entry.key)}
                             </span>
                           </div>
                         ))}

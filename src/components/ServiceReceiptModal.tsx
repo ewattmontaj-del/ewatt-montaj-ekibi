@@ -3,18 +3,11 @@ import { DeviceRecord } from '../types';
 import { getCurrentUser } from '../authService';
 import { Printer, X } from 'lucide-react';
 import { CorporateTitle, TurkishFlagIcon } from './BrandLogo';
+import { formatDateTR } from '../utils/dateFormat';
 
 /** YYYY-AA-GG veya ISO tarihi, fişte GG.AA.YYYY olarak gösterir. */
 function tarihGGAAYYYY(deger?: string | null): string {
-  const ham = String(deger || '').trim();
-  if (!ham) return '-';
-  const parcali = ham.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (parcali) return `${parcali[3]}.${parcali[2]}.${parcali[1]}`;
-  const tarih = new Date(ham);
-  if (Number.isNaN(tarih.getTime())) return '-';
-  return `${String(tarih.getDate()).padStart(2, '0')}.${String(
-    tarih.getMonth() + 1
-  ).padStart(2, '0')}.${tarih.getFullYear()}`;
+  return formatDateTR(deger, '-');
 }
 
 interface ServiceReceiptModalProps {

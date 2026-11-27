@@ -8,6 +8,7 @@ import {
   onAppNotificationsChange,
   startNotificationSync,
 } from '../lib/appNotifications';
+import { formatDateTimeTR } from '../utils/dateFormat';
 
 const TYPE_META: Record<AppNotificationType, { label: string; dot: string }> = {
   record: { label: 'Kayıt', dot: 'bg-[#2ED9A0]' },
@@ -18,14 +19,7 @@ const TYPE_META: Record<AppNotificationType, { label: string; dot: string }> = {
 };
 
 function formatTime(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString('tr-TR', {
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return formatDateTimeTR(value, value);
 }
 
 /** Üst bardaki zil ikonu, okunmamış sayacı ve son bildirimler paneli. */

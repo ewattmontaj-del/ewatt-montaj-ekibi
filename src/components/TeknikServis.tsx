@@ -3,6 +3,7 @@ import { supabase, updateDeviceStatusSupabase } from '../supabaseClient';
 import { getTodayDateString } from '../storage';
 import { notifyApp } from '../lib/appNotifications';
 import { DeviceStatus } from '../types';
+import { formatDateTR, formatTimeTR } from '../utils/dateFormat';
 import { ShippingModal } from './ShippingModal';
 import {
   Inbox,
@@ -184,9 +185,7 @@ function daysLabel(dateIso: string): string {
 }
 
 function formatDate(dateIso: string): string {
-  const d = new Date(dateIso);
-  if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  return formatDateTR(dateIso, '—');
 }
 
 type HizliDurum = 'serviste' | 'teslim' | 'all';
@@ -259,7 +258,7 @@ export const TeknikServis: React.FC = () => {
       if (queryError) throw queryError;
 
       setDevices((data || []).map(mapRow));
-      setLastChecked(new Date().toLocaleTimeString('tr-TR'));
+      setLastChecked(formatTimeTR());
     } catch (err: any) {
       console.error('TeknikServis fetch error:', err);
       setError(

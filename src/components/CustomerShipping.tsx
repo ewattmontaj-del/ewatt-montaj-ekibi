@@ -3,6 +3,7 @@ import { DeviceStatus } from '../types';
 import { getCargoCompanyWebsite } from '../lib/cargoCompanies';
 import { markReceived } from '../lib/shippingApi';
 import { Truck, Copy, Check, CheckCircle2, ExternalLink, AlertCircle } from 'lucide-react';
+import { formatDateTR, formatDateTimeTR } from '../utils/dateFormat';
 
 /** Müşteri kargo kartının ihtiyaç duyduğu minimum cihaz alanları. */
 export interface CustomerShippingDevice {
@@ -25,21 +26,11 @@ interface CustomerShippingProps {
   onUpdate?: () => void;
 }
 
-/** Teslim zamanını "gg.aa.yyyy ss:dd" biçiminde gösterir. */
+/** Teslim zamanını Türkiye standardında (GG.AA.YYYY SS:DD) gösterir. */
 function formatDateTime(value?: string | null): string {
   if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  if (!/T\d{2}:\d{2}/.test(value)) {
-    return date.toLocaleDateString('tr-TR');
-  }
-  return date.toLocaleString('tr-TR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  if (/T\d{2}:\d{2}/.test(value)) return formatDateTimeTR(value, value);
+  return formatDateTR(value, value);
 }
 
 /**

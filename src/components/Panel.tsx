@@ -10,6 +10,7 @@ import {
   IOS_INSTALL_HINT,
 } from '../notifications';
 import type { PushPermissionState } from '../notifications';
+import { formatDateTR } from '../utils/dateFormat';
 import { 
   Inbox, 
   Search, 
@@ -404,12 +405,12 @@ export const Panel: React.FC<PanelProps> = ({
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-gray-400 pt-0.5">
                         <span className="flex items-center gap-1">
                           <Calendar className="w-3.5 h-3.5 text-[#2ED9A0] shrink-0" />
-                          <span>Teslim: {device.receivedDate}</span>
+                          <span>Teslim: {formatDateTR(device.receivedDate)}</span>
                         </span>
                         {device.deliveredDate && (
                           <span className="flex items-center gap-1 text-[#2D9CDB] font-medium">
                             <Calendar className="w-3.5 h-3.5 shrink-0" />
-                            <span>Teslim Edildi: {device.deliveredDate}</span>
+                            <span>Teslim Edildi: {formatDateTR(device.deliveredDate)}</span>
                           </span>
                         )}
                         <span>· Tel: {device.phone}</span>

@@ -1,5 +1,6 @@
 import { DeviceRecord, DeviceStatus, WarrantyStatus } from './types';
 import { getCargoTrackingUrl } from './lib/cargoCompanies';
+import { formatDateTimeTR } from './utils/dateFormat';
 
 const STORAGE_KEY = 'ewatt_devices_v6';
 
@@ -165,31 +166,9 @@ export const resetToSampleData = (): DeviceRecord[] => {
 
 export function formatEkleyen(name?: string | null, dateStr?: string | null): string {
   const author = (name && name.trim()) ? name.trim() : 'Bilinmiyor';
-  let formattedDate = '';
-  if (dateStr) {
-    try {
-      const d = new Date(dateStr);
-      if (!isNaN(d.getTime())) {
-        const day = String(d.getDate()).padStart(2, '0');
-        const month = String(d.getMonth() + 1).padStart(2, '0');
-        const year = d.getFullYear();
-        const hours = String(d.getHours()).padStart(2, '0');
-        const minutes = String(d.getMinutes()).padStart(2, '0');
-        formattedDate = `${day}.${month}.${year} ${hours}:${minutes}`;
-      }
-    } catch {
-      formattedDate = '';
-    }
-  }
-  if (!formattedDate) {
-    const d = new Date();
-    const day = String(d.getDate()).padStart(2, '0');
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const year = d.getFullYear();
-    const hours = String(d.getHours()).padStart(2, '0');
-    const minutes = String(d.getMinutes()).padStart(2, '0');
-    formattedDate = `${day}.${month}.${year} ${hours}:${minutes}`;
-  }
+  // Tüm ekranlarda aynı Türkiye standardı: GG.AA.YYYY SS:DD (Europe/Istanbul).
+  const formattedDate = (dateStr ? formatDateTimeTR(dateStr, '') : '') ||
+    formatDateTimeTR(new Date());
   return `Ekleyen: ${author} - ${formattedDate}`;
 }
 

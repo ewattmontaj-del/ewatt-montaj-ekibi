@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
+import { formatDateTR, formatDateTimeTR } from '../utils/dateFormat';
 
 export const cardCls = 'neon-glow-card rounded-2xl border border-[#1E3A5F]';
 
@@ -180,20 +181,10 @@ export const StatCard: React.FC<{
 
 export function formatDateTime(value?: string | null): string {
   if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString('tr-TR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return formatDateTimeTR(value, value);
 }
 
 export function formatDate(value?: string | null): string {
   if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString('tr-TR');
+  return formatDateTR(value, value);
 }

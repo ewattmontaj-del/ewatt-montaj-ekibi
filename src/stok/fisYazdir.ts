@@ -3,6 +3,7 @@
 // özelliğiyle çıktı alınır.
 
 import { getCurrentUser } from '../authService';
+import { formatDateTR } from '../utils/dateFormat';
 
 export type FisTuru = 'Çıkış Fişi' | 'Parça Çıkışı' | 'Üretim Fişi' | 'Giriş Fişi';
 
@@ -69,20 +70,7 @@ function ayniAd(a?: string | null, b?: string | null): boolean {
 
 /** Tarih her durumda GG.AA.YYYY; bozuk/boş değerler '—' olur. */
 export function formatFisDate(value?: string | null): string {
-  const ham = temiz(value);
-  if (!ham) return '—';
-
-  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(ham);
-  if (iso) return `${iso[3]}.${iso[2]}.${iso[1]}`;
-
-  const tr = /^(\d{2})[./-](\d{2})[./-](\d{4})/.exec(ham);
-  if (tr) return `${tr[1]}.${tr[2]}.${tr[3]}`;
-
-  const tarih = new Date(ham);
-  if (Number.isNaN(tarih.getTime())) return '—';
-  return `${String(tarih.getDate()).padStart(2, '0')}.${String(
-    tarih.getMonth() + 1
-  ).padStart(2, '0')}.${tarih.getFullYear()}`;
+  return formatDateTR(temiz(value) || null, '—');
 }
 
 function fisTuruBul(fis: FisData): FisTuru {

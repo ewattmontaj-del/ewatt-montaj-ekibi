@@ -753,67 +753,55 @@ html[data-theme="light"] svg[aria-label="Türkiye"] {
 }
 
 /* ============================================================
-   ÜST MENÜ GERÇEK ZAMANLI VERİTABANI LED GÖSTERGELERİ
+   ÜST MENÜ SEKME İKONLARI — SABİT BAĞLANTI DURUMU IŞIĞI
    Tailwind purge tarafından silinmemesi için dosyanın en altında,
    herhangi bir @layer bloğunun dışında tanımlanır.
-   ============================================================ */
 
-@keyframes ewatt-led-blink {
-  0%, 100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.12;
-    transform: scale(0.82);
-  }
-}
-
-.ewatt-led-online {
-  background-color: #22c55e;
-  box-shadow: 0 0 6px rgba(34, 197, 94, 0.85);
-  animation: ewatt-led-blink 1.1s ease-in-out infinite;
-}
-
-.ewatt-led-offline {
-  background-color: #ef4444;
-  box-shadow: 0 0 6px rgba(239, 68, 68, 0.9);
-  animation: ewatt-led-blink 0.8s ease-in-out infinite;
-}
-
-/* ============================================================
-   ÜST MENÜ SEKME İKONLARI — SADECE İKONLAR YANIP SÖNER
-   Sekme yazılarına animasyon uygulanmaz; renk yalnızca ikon
-   sarmalayıcısındadır (lucide ikonları currentColor kullanır).
+   İkonlar ASLA yanıp sönmez. Boyut büyütülmez; yalnızca lucide
+   ikonunun kendi şekline göre sabit bir drop-shadow parlama
+   uygulanır (layout / ölçü değişmez). Aktif yeşil sekmede ikon
+   koyu kalır ve parlamaz.
    ============================================================ */
 .ewatt-nav-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   transform-origin: center;
-  animation: ewatt-led-blink 1.1s ease-in-out infinite;
+  /* Yanıp sönme tamamen kaldırıldı: ikon sabit kalır. */
+  animation: none !important;
 }
 
-/* Bağlantı koptuğunda daha hızlı kırmızı yanıp sönme. */
+/* Veritabanı bağlı: canlı zümrüt-camgöbeği ikon + sabit yeşil/mavi ışık sızması. */
+.ewatt-nav-icon--online {
+  color: #2ed9a0;
+  filter: drop-shadow(0 0 5px rgba(46, 217, 160, 0.55))
+    drop-shadow(0 0 10px rgba(56, 189, 248, 0.35));
+}
+
+/* Veritabanı bağlantısı yok: kırmızı ikon + sabit kırmızı ışık sızması. */
 .ewatt-nav-icon--offline {
-  animation-duration: 0.8s;
+  color: #ef4444;
+  filter: drop-shadow(0 0 6px rgba(239, 68, 68, 0.65));
 }
 
-/* Açık temadaki genel rozet/kritik renk kuralları ikon tonlarını bozmasın. */
-html[data-theme="light"] .ewatt-nav-icon.text-emerald-400 {
-  color: #15803d !important;
+/* Aktif sekme zemini canlı yeşil olduğundan ikon net seçilmek için koyu kalır. */
+.ewatt-nav-icon--active {
+  color: #020617 !important;
+  filter: none !important;
 }
 
-html[data-theme="light"] .ewatt-nav-icon.text-red-500 {
+/* Açık temada beyaz zeminde okunabilirlik için ikon tonu hafifçe koyulaştırılır;
+   ışık sızması aynı kalır, böylece efekt her iki temada da temiz görünür. */
+html[data-theme="light"] .ewatt-nav-icon--online {
+  color: #0e9f77 !important;
+}
+
+html[data-theme="light"] .ewatt-nav-icon--offline {
   color: #dc2626 !important;
 }
 
-html[data-theme="light"] .ewatt-nav-icon.text-slate-950 {
+html[data-theme="light"] .ewatt-nav-icon--active {
   color: #020617 !important;
-}
-
-html[data-theme="light"] .ewatt-nav-icon.text-red-950 {
-  color: #450a0a !important;
 }
 
 /* ============================================================

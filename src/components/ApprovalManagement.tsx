@@ -6,6 +6,7 @@ import {
   rejectUserSupabase,
   deleteUserSupabase,
 } from '../authSupabase';
+import { formatTimeTR } from '../utils/dateFormat';
 import { UserAvatar } from './UserAvatar';
 import { 
   ShieldCheck, 
@@ -34,7 +35,7 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
   const [users, setUsers] = useState<AppUser[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [lastCheckedTime, setLastCheckedTime] = useState<string>(() => new Date().toLocaleTimeString('tr-TR'));
+  const [lastCheckedTime, setLastCheckedTime] = useState<string>(() => formatTimeTR());
   const [actionInProgress, setActionInProgress] = useState<string | null>(null);
 
   const isManager =
@@ -49,7 +50,7 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
     try {
       const data = await fetchAllUsersSupabase();
       setUsers(data);
-      setLastCheckedTime(new Date().toLocaleTimeString('tr-TR'));
+      setLastCheckedTime(formatTimeTR());
       const pendingCount = data.filter((u) => u.approvalStatus === 'pending').length;
       if (onPendingCountChange) onPendingCountChange(pendingCount);
     } catch (err: any) {

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { DeviceRecord } from '../types';
 import { createWhatsAppUrl, getCustomerTrackingUrl, getDeviceDisplayName, formatEkleyen } from '../storage';
 import { getCargoTrackingUrl } from '../lib/cargoCompanies';
+import { formatDateTR } from '../utils/dateFormat';
 import { 
   Search, 
   Edit3, 
@@ -421,7 +422,7 @@ export const Customers: React.FC<CustomersProps> = ({
                             Teslim Alınma
                           </span>
                           <span className="font-bold text-white text-xs sm:text-sm">
-                            {d.receivedDate}
+                            {formatDateTR(d.receivedDate)}
                           </span>
                         </div>
                       </div>
@@ -433,7 +434,7 @@ export const Customers: React.FC<CustomersProps> = ({
                             Teslim Edildi
                           </span>
                           <span className="font-bold text-white text-xs sm:text-sm">
-                            {d.deliveredDate || '-'}
+                            {d.deliveredDate ? formatDateTR(d.deliveredDate) : '-'}
                           </span>
                         </div>
                       </div>

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { DeviceRecord, DeviceStatus } from '../types';
 import { createWhatsAppUrl, getCustomerTrackingUrl, getDeviceDisplayName, formatEkleyen } from '../storage';
 import { getCargoTrackingUrl } from '../lib/cargoCompanies';
+import { formatDateTR } from '../utils/dateFormat';
 import { 
   Wrench, 
   MessageSquareShare, 
@@ -288,12 +289,12 @@ export const DeviceTracking: React.FC<DeviceTrackingProps> = ({
 
                       <span className="text-xs font-semibold text-gray-400 flex items-center gap-1">
                         <Calendar className="w-3.5 h-3.5 text-[#2ED9A0]" />
-                        <span>Teslim: {d.receivedDate}</span>
+                        <span>Teslim: {formatDateTR(d.receivedDate)}</span>
                       </span>
                       {d.deliveredDate && (
                         <span className="text-xs font-semibold text-gray-400 flex items-center gap-1">
                           <Calendar className="w-3.5 h-3.5 text-[#2D9CDB]" />
-                          <span>Teslim Edildi: {d.deliveredDate}</span>
+                          <span>Teslim Edildi: {formatDateTR(d.deliveredDate)}</span>
                         </span>
                       )}
                       {d.cargoCompany && d.cargoTrackingNo && (

@@ -2,6 +2,7 @@
 // 30x10 mm ürün etiketi gerçek JsBarcode çıktısıyla ewattLabel.ts üzerinden üretilir.
 import React from 'react';
 import { buildLabelPrintHtml } from './ewattLabel';
+import { formatDateTR } from '../utils/dateFormat';
 
 /** USB lazer okuyucu ve telefon kamerası için kalınlaştırılmış modül genişliği. */
 export const BARCODE_MODULE_PX = 2;
@@ -236,9 +237,7 @@ function deviceLabelCss(tekSayfa: boolean): string {
 /** Barkodun içinde seri metni basılmaz; tek net satır aşağıda gösterilir. */
 function deviceLabelIcerik(device: PrintableDevice): string {
   const barcode = barcode128Svg(device.seri_no, { height: 90, showText: false });
-  const date = device.uretim_tarihi
-    ? new Date(device.uretim_tarihi).toLocaleDateString('tr-TR')
-    : '';
+  const date = device.uretim_tarihi ? formatDateTR(device.uretim_tarihi, '') : '';
   const meta = [
     device.renk ? `Renk: ${escapeHtml(device.renk)}` : '',
     date ? `Üretim: ${date}` : '',

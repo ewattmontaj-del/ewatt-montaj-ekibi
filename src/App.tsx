@@ -42,6 +42,7 @@ import { BrandLogo, CorporateTitle } from './components/BrandLogo';
 import { AuditLog } from './components/AuditLog';
 import { StokModule } from './stok/StokModule';
 import { WifiOff, RefreshCw } from 'lucide-react';
+import { formatTimeTR } from './utils/dateFormat';
 
 /** TEKNİK SERVİS içindeki bölümler. */
 type ServisSection = 'servis' | 'cihaz_takip' | 'musteriler';
@@ -66,7 +67,7 @@ export default function App() {
   const [devices, setDevices] = useState<DeviceRecord[]>(() => loadDevices());
   const [isDevicesLoading, setIsDevicesLoading] = useState(false);
   const [devicesError, setDevicesError] = useState<string | null>(null);
-  const [devicesLastChecked, setDevicesLastChecked] = useState<string>(() => new Date().toLocaleTimeString('tr-TR'));
+  const [devicesLastChecked, setDevicesLastChecked] = useState<string>(() => formatTimeTR());
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('panel');
   useEffect(() => {
@@ -352,7 +353,7 @@ export default function App() {
       setAdminPreviewDevice(syncWithLive);
       setShippingDevice(syncWithLive);
 
-      setDevicesLastChecked(new Date().toLocaleTimeString('tr-TR'));
+      setDevicesLastChecked(formatTimeTR());
     } catch (err: any) {
       console.error('Supabase load devices error:', err);
       setDevicesError('Supabase veri tabanına bağlanılamadı.');

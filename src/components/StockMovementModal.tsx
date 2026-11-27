@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { DevicePriceRecord, AppUser, StockMovementRecord, StockMovementType } from '../types';
 import { createStockMovementApi, fetchStockMovementsApi } from '../devicePricesService';
 import { isManagerUser } from '../permissions';
+import { formatDateTimeTR } from '../utils/dateFormat';
 import {
   X,
   Package,
@@ -297,7 +298,7 @@ export const StockMovementModal: React.FC<StockMovementModalProps> = ({
                       </div>
                       <div className="text-[10px] text-gray-500 truncate">
                         {mv.createdByName || 'Bilinmeyen kullanıcı'} •{' '}
-                        {new Date(mv.createdAt).toLocaleString('tr-TR')}
+                        {formatDateTimeTR(mv.createdAt)}
                       </div>
                       {mv.note && (
                         <div className="text-[10px] text-gray-400 mt-0.5 break-words">{mv.note}</div>

@@ -16,7 +16,7 @@ interface HeaderProps {
   pendingApprovalsCount?: number;
   theme: UserTheme;
   onToggleTheme: () => void;
-  /** Gerçek veritabanı bağlantı durumu: yeşil/kırmızı yanıp sönen LED. */
+  /** Gerçek veritabanı bağlantı durumu: sekme ikonlarında sabit yeşil/kırmızı parlama. */
   isDbConnected: boolean;
 }
 
@@ -45,6 +45,11 @@ export const Header: React.FC<HeaderProps> = ({
   /** TEKNİK SERVİS, SİPARİŞLER ve ONAY BEKLEYENLER rozetleri birebir aynı canlı kırmızı stili kullanır. */
   const KIRMIZI_ROZET =
     'servis-badge-red bg-red-500 text-white ring-1 ring-white/80 animate-pulse';
+
+  /** İkonlar yanıp sönmez; bağlantı durumuna göre sabit ışık sızması uygulanır. */
+  const ICON_BAGLANTI_SINIFI = isDbConnected
+    ? 'ewatt-nav-icon--online'
+    : 'ewatt-nav-icon--offline';
 
   const allTabs: { id: ActiveTab; label: string; icon: React.ReactNode; badge?: number }[] = [
     {
@@ -165,15 +170,11 @@ export const Header: React.FC<HeaderProps> = ({
         <nav className="neon-glow-card rounded-2xl px-2 sm:px-4 py-1.5 my-2 flex items-center gap-1.5 sm:gap-4 overflow-x-auto no-scrollbar">
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
-            // Yalnızca sol taraftaki ikon bağlantı durumuna göre yanıp söner; yazı sabit kalır.
-            // Aktif yeşil sekmede koyu ton, pasif sekmede parlak yeşil/kırmızı kullanılır.
-            const iconTone = isDbConnected
-              ? isActive
-                ? 'text-slate-950'
-                : 'text-emerald-400'
-              : isActive
-              ? 'text-red-950'
-              : 'text-red-500';
+            // İkonlar kesinlikle yanıp sönmez. Aktif yeşil sekmede ikon koyu kalır;
+            // pasif sekmelerde bağlantı durumuna göre turkuaz veya kırmızı + sabit glow.
+            const iconSinifi = isActive
+              ? 'text-slate-950 ewatt-nav-icon--active'
+              : ICON_BAGLANTI_SINIFI;
             return (
               <button
                 key={tab.id}
@@ -185,9 +186,7 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 <span
-                  className={`ewatt-nav-icon shrink-0 ${iconTone} ${
-                    isDbConnected ? '' : 'ewatt-nav-icon--offline'
-                  }`}
+                  className={`ewatt-nav-icon shrink-0 ${iconSinifi}`}
                   aria-label={isDbConnected ? 'Veritabanı bağlı' : 'Veritabanı bağlantısı yok'}
                   title={isDbConnected ? 'Veritabanı bağlı' : 'Veritabanı bağlantısı yok'}
                 >

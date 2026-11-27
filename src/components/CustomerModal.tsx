@@ -18,6 +18,7 @@ import {
 } from '../stok/serviceHistory';
 import { normalizeEwattSerial } from '../stok/serial';
 import { formatStokDurumu } from '../stok/stokDurumu';
+import { formatDateTR } from '../utils/dateFormat';
 import { DeviceRegistryModal } from '../stok/DeviceRegistryModal';
 import {
   X,
@@ -53,9 +54,7 @@ interface CustomerModalProps {
 
 function formatLookupDate(value: string | null): string {
   if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString('tr-TR');
+  return formatDateTR(value, value);
 }
 
 const WARRANTY_OPTIONS: WarrantyStatus[] = [

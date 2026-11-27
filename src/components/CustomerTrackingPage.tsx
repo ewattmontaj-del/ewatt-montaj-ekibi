@@ -4,6 +4,7 @@ import { getDeviceDisplayName } from '../storage';
 import { BrandLogo, CorporateTitle } from './BrandLogo';
 import { ServiceReceiptModal } from './ServiceReceiptModal';
 import { CustomerShipping } from './CustomerShipping';
+import { formatDateTR } from '../utils/dateFormat';
 import { 
   CheckCircle2, 
   RotateCw, 
@@ -284,7 +285,7 @@ export const CustomerTrackingPage: React.FC<CustomerTrackingPageProps> = ({
                   Teslim Alınma Tarihi
                 </span>
                 <span className="font-bold text-[#2B2B2B] text-sm">
-                  {customer.receivedDate}
+                  {formatDateTR(customer.receivedDate)}
                 </span>
               </div>
             </div>
@@ -296,7 +297,7 @@ export const CustomerTrackingPage: React.FC<CustomerTrackingPageProps> = ({
                   Teslim Edildi Tarihi
                 </span>
                 <span className="font-bold text-[#2B2B2B] text-sm">
-                  {customer.deliveredDate || '-'}
+                  {customer.deliveredDate ? formatDateTR(customer.deliveredDate) : '-'}
                 </span>
               </div>
             </div>

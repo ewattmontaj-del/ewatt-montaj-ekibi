@@ -34,30 +34,13 @@ import {
 } from '../ordersService';
 import { requestPushPermission, setupAutoPermissionPrompt } from '../notifications';
 import { formatEkleyen } from '../storage';
+import { formatDateTimeTR, formatTimeTR } from '../utils/dateFormat';
 import { NewOrderModal } from './NewOrderModal';
 
 interface SiparislerProps {
   currentUser: AppUser;
   onShowToast: (message: string, type?: 'success' | 'error' | 'info') => void;
   onOrderCountChange?: (count: number) => void;
-}
-
-function formatRelativeTime(dateString: string): string {
-  try {
-    const now = Date.now();
-    const past = new Date(dateString).getTime();
-    const diffSec = Math.floor((now - past) / 1000);
-
-    if (diffSec < 60) return 'az önce gönderildi';
-    const diffMin = Math.floor(diffSec / 60);
-    if (diffMin < 60) return `${diffMin} dakika önce gönderildi`;
-    const diffHour = Math.floor(diffMin / 60);
-    if (diffHour < 24) return `${diffHour} saat önce gönderdi`;
-    const diffDay = Math.floor(diffHour / 24);
-    return `${diffDay} gün önce gönderdi`;
-  } catch {
-    return 'kısa süre önce gönderildi';
-  }
 }
 
 export const Siparisler: React.FC<SiparislerProps> = ({ 
@@ -250,7 +233,7 @@ export const Siparisler: React.FC<SiparislerProps> = ({
           <p className="hidden text-xs text-gray-400 mt-0.5 flex items-center gap-2">
             <span>Supabase `jobs` tablosu bağlı</span>
             <span className="text-gray-600">•</span>
-            <span>Son kontrol: {lastSyncTime.toLocaleTimeString('tr-TR')}</span>
+            <span>Son kontrol: {formatTimeTR(lastSyncTime)}</span>
             {isSyncing && (
               <RefreshCw className="w-3.5 h-3.5 text-[#2D9CDB] animate-spin inline ml-1" />
             )}
@@ -496,7 +479,7 @@ export const Siparisler: React.FC<SiparislerProps> = ({
                     </div>
                     <p className="text-[11px] sm:text-xs text-gray-400 flex items-center gap-1.5 mt-0.5">
                       <Clock className="w-3.5 h-3.5" />
-                      <span>{formatRelativeTime(order.createdAt)}</span>
+                      <span>{formatDateTimeTR(order.createdAt)}</span>
                     </p>
                   </div>
                 </div>

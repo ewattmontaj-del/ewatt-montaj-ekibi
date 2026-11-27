@@ -11,6 +11,7 @@ import {
   Warehouse,
 } from 'lucide-react';
 import { AppUser } from '../types';
+import { formatTimeTR } from '../utils/dateFormat';
 import {
   BomRow,
   fetchAllBom,
@@ -145,7 +146,7 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
         <div className="flex items-center gap-2">
           {lastUpdated && (
             <span className="text-[11px] text-gray-500 hidden sm:inline">
-              Güncellendi: {lastUpdated.toLocaleTimeString('tr-TR')}
+              Güncellendi: {formatTimeTR(lastUpdated)}
             </span>
           )}
           <button onClick={() => loadAll(false)} className={btnPrimary} disabled={loading}>
