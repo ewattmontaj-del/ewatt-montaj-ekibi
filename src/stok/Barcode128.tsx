@@ -155,6 +155,105 @@ function escapeHtml(value: string): string {
   return escapeXml(value);
 }
 
+/** 90×60 mm gerçek etiket boyutu; kart sayfadan 2 mm içeride kalır. */
+const ETIKET_SAYFA_GENISLIGI = '90mm';
+const ETIKET_SAYFA_YUKSEKLIGI = '60mm';
+/** Sayfa sarmalayıcısı 1 mm pay bırakır; kart 2 mm içeride kalır. */
+const ETIKET_SAYFA_SARMAYICI_YUKSEKLIGI = '59mm';
+const ETIKET_KART_YUKSEKLIGI = '58mm';
+
+/** Tek veya toplu yazdırma için ortak etiket CSS'i. */
+function deviceLabelCss(tekSayfa: boolean): string {
+  const sayfaAkisi = tekSayfa
+    ? `html, body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }`
+    : `html, body {
+        margin: 0;
+        padding: 0;
+        height: auto;
+        overflow: visible;
+      }`;
+
+  return `
+    @page { size: ${ETIKET_SAYFA_GENISLIGI} ${ETIKET_SAYFA_YUKSEKLIGI}; margin: 0 !important; }
+    * { box-sizing: border-box; }
+    ${sayfaAkisi}
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      color: #0f172a;
+      background: #fff;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .label-page {
+      width: ${ETIKET_SAYFA_GENISLIGI};
+      height: ${ETIKET_SAYFA_SARMAYICI_YUKSEKLIGI};
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      break-after: page;
+      page-break-after: always;
+    }
+    .label-page:last-child { break-after: auto; page-break-after: auto; }
+    .label {
+      width: 88mm;
+      height: ${ETIKET_KART_YUKSEKLIGI};
+      padding: 2.5mm 3mm;
+      border: 1pt solid #0f172a;
+      border-radius: 3mm;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      overflow: hidden;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .brand { font-size: 12pt; font-weight: 900; letter-spacing: 0.5px; margin: 0; line-height: 1.1; }
+    .sub { font-size: 6.5pt; color: #475569; margin: 0.5mm 0 1.5mm; letter-spacing: 1px; line-height: 1.1; }
+    .model { font-size: 10pt; font-weight: 800; margin: 0 0 0.5mm; line-height: 1.1; }
+    .meta { font-size: 7pt; color: #334155; margin: 0 0 1mm; line-height: 1.1; }
+    .barcode { width: 100%; margin: 1mm 0 0; }
+    .barcode svg { width: 100%; height: auto; max-height: 27mm; }
+    .serial {
+      font-family: Consolas, 'Courier New', monospace;
+      font-size: 10pt;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      margin-top: 1mm;
+      line-height: 1.1;
+    }`;
+}
+
+/** Barkodun içinde seri metni basılmaz; tek net satır aşağıda gösterilir. */
+function deviceLabelIcerik(device: PrintableDevice): string {
+  const barcode = barcode128Svg(device.seri_no, { height: 90, showText: false });
+  const date = device.uretim_tarihi
+    ? new Date(device.uretim_tarihi).toLocaleDateString('tr-TR')
+    : '';
+  const meta = [
+    device.renk ? `Renk: ${escapeHtml(device.renk)}` : '',
+    date ? `Üretim: ${date}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  return `<p class="brand">EWatt</p>
+    <p class="sub">ŞARJ CİHAZI</p>
+    ${device.model ? `<p class="model">${escapeHtml(device.model)}</p>` : ''}
+    ${meta ? `<p class="meta">${meta}</p>` : ''}
+    <div class="barcode">${barcode}</div>
+    <div class="serial">${escapeHtml(device.seri_no)}</div>`;
+}
+
 export interface PrintableDevice {
   seri_no: string;
   model?: string | null;
@@ -167,52 +266,16 @@ export function printDeviceLabel(device: PrintableDevice): boolean {
   const win = window.open('', '_blank', 'width=680,height=760');
   if (!win) return false;
 
-  const barcode = barcode128Svg(device.seri_no, { height: 90, showText: true });
-  const date = device.uretim_tarihi
-    ? new Date(device.uretim_tarihi).toLocaleDateString('tr-TR')
-    : '';
-
   win.document.write(`<!doctype html>
 <html lang="tr">
 <head>
   <meta charset="utf-8" />
   <title>${escapeHtml(device.seri_no)} · EWatt Cihaz Etiketi</title>
-  <style>
-    @page { size: 90mm 60mm; margin: 4mm; }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      padding: 10mm;
-      font-family: 'Segoe UI', Arial, sans-serif;
-      color: #0f172a;
-      background: #fff;
-    }
-    .label {
-      width: 70mm;
-      border: 1.5px solid #0f172a;
-      border-radius: 4mm;
-      padding: 4mm;
-      text-align: center;
-    }
-    .brand { font-size: 13pt; font-weight: 900; letter-spacing: 1px; margin: 0; }
-    .sub { font-size: 7pt; color: #475569; margin: 1mm 0 3mm; letter-spacing: 1.5px; }
-    .model { font-size: 11pt; font-weight: 800; margin: 0 0 1mm; }
-    .meta { font-size: 8pt; color: #334155; margin: 0 0 2mm; }
-    .barcode { margin: 2mm 0 0; }
-    .barcode svg { width: 100%; height: auto; }
-    .serial { font-family: monospace; font-size: 9pt; font-weight: 700; letter-spacing: 0.5px; margin-top: 1mm; }
-  </style>
+  <style>${deviceLabelCss(true)}</style>
 </head>
 <body>
-  <div class="label">
-    <p class="brand">EWatt</p>
-    <p class="sub">ŞARJ CİHAZI</p>
-    <p class="model">${escapeHtml(device.model || '')}</p>
-    <p class="meta">${device.renk ? `Renk: ${escapeHtml(device.renk)}` : ''}${
-    device.renk && date ? ' · ' : ''
-  }${date ? `Üretim: ${date}` : ''}</p>
-    <div class="barcode">${barcode}</div>
-    <div class="serial">${escapeHtml(device.seri_no)}</div>
+  <div class="label-page">
+    <div class="label">${deviceLabelIcerik(device)}</div>
   </div>
   <script>window.onload = function () { window.print(); };</script>
 </body>
@@ -234,23 +297,11 @@ export function printDeviceLabels(devices: PrintableDevice[]): boolean {
   if (!win) return false;
 
   const labels = list
-    .map((device) => {
-      const barcode = barcode128Svg(device.seri_no, { height: 90, showText: true });
-      const date = device.uretim_tarihi
-        ? new Date(device.uretim_tarihi).toLocaleDateString('tr-TR')
-        : '';
-
-      return `<div class="label">
-    <p class="brand">EWatt</p>
-    <p class="sub">ŞARJ CİHAZI</p>
-    <p class="model">${escapeHtml(device.model || '')}</p>
-    <p class="meta">${device.renk ? `Renk: ${escapeHtml(device.renk)}` : ''}${
-        device.renk && date ? ' · ' : ''
-      }${date ? `Üretim: ${date}` : ''}</p>
-    <div class="barcode">${barcode}</div>
-    <div class="serial">${escapeHtml(device.seri_no)}</div>
-  </div>`;
-    })
+    .map(
+      (device) => `<div class="label-page">
+    <div class="label">${deviceLabelIcerik(device)}</div>
+  </div>`
+    )
     .join('');
 
   win.document.write(`<!doctype html>
@@ -258,34 +309,7 @@ export function printDeviceLabels(devices: PrintableDevice[]): boolean {
 <head>
   <meta charset="utf-8" />
   <title>EWatt · Toplu Cihaz Etiketleri (${list.length})</title>
-  <style>
-    @page { size: 90mm 60mm; margin: 4mm; }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      padding: 0;
-      font-family: 'Segoe UI', Arial, sans-serif;
-      color: #0f172a;
-      background: #fff;
-    }
-    .label {
-      width: 82mm;
-      border: 1.5px solid #0f172a;
-      border-radius: 4mm;
-      padding: 4mm;
-      text-align: center;
-      page-break-after: always;
-      break-after: page;
-    }
-    .label:last-child { page-break-after: auto; break-after: auto; }
-    .brand { font-size: 13pt; font-weight: 900; letter-spacing: 1px; margin: 0; }
-    .sub { font-size: 7pt; color: #475569; margin: 1mm 0 3mm; letter-spacing: 1.5px; }
-    .model { font-size: 11pt; font-weight: 800; margin: 0 0 1mm; }
-    .meta { font-size: 8pt; color: #334155; margin: 0 0 2mm; }
-    .barcode { margin: 2mm 0 0; }
-    .barcode svg { width: 100%; height: auto; }
-    .serial { font-family: monospace; font-size: 9pt; font-weight: 700; letter-spacing: 0.5px; margin-top: 1mm; }
-  </style>
+  <style>${deviceLabelCss(false)}</style>
 </head>
 <body>
   ${labels}
