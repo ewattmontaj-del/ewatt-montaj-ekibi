@@ -16,7 +16,7 @@ interface HeaderProps {
   pendingApprovalsCount?: number;
   theme: UserTheme;
   onToggleTheme: () => void;
-  /** Gerçek veritabanı bağlantı durumu: sekme ikonlarında sabit yeşil/kırmızı parlama. */
+  /** Gerçek veritabanı bağlantı durumu: sekme ikonlarında sabit yeşil/kırmızı renk. */
   isDbConnected: boolean;
 }
 
@@ -46,10 +46,10 @@ export const Header: React.FC<HeaderProps> = ({
   const KIRMIZI_ROZET =
     'servis-badge-red bg-red-500 text-white ring-1 ring-white/80 animate-pulse';
 
-  /** İkonlar yanıp sönmez; bağlantı durumuna göre sabit ışık sızması uygulanır. */
+  /** İkonlar yanıp sönmez; bağlantı durumuna göre düz yeşil/kırmızı renk uygulanır. */
   const ICON_BAGLANTI_SINIFI = isDbConnected
-    ? 'ewatt-nav-icon--online'
-    : 'ewatt-nav-icon--offline';
+    ? 'text-emerald-500 ewatt-nav-icon--online'
+    : 'text-red-500 ewatt-nav-icon--offline';
 
   const allTabs: { id: ActiveTab; label: string; icon: React.ReactNode; badge?: number }[] = [
     {
@@ -170,8 +170,8 @@ export const Header: React.FC<HeaderProps> = ({
         <nav className="neon-glow-card rounded-2xl px-2 sm:px-4 py-1.5 my-2 flex items-center gap-1.5 sm:gap-4 overflow-x-auto no-scrollbar">
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
-            // İkonlar kesinlikle yanıp sönmez. Aktif yeşil sekmede ikon koyu kalır;
-            // pasif sekmelerde bağlantı durumuna göre turkuaz veya kırmızı + sabit glow.
+            // İkonlar kesinlikle yanıp sönmez ve parlamaz. Aktif yeşil sekmede ikon koyu kalır;
+            // pasif sekmelerde bağlantı durumuna göre düz emerald-500 / red-500 kullanılır.
             const iconSinifi = isActive
               ? 'text-slate-950 ewatt-nav-icon--active'
               : ICON_BAGLANTI_SINIFI;
@@ -181,7 +181,7 @@ export const Header: React.FC<HeaderProps> = ({
                 onClick={() => onTabChange(tab.id)}
                 className={`flex items-center gap-2 px-3 sm:px-4 py-2 text-xs sm:text-sm font-bold rounded-xl transition-all whitespace-nowrap cursor-pointer shrink-0 ${
                   isActive
-                    ? 'bg-[#2ED9A0] text-slate-950 font-black shadow-md'
+                    ? 'bg-[#2ED9A0] text-slate-950 font-black'
                     : 'text-gray-300 hover:text-white hover:bg-[#0e1b33]'
                 }`}
               >

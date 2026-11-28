@@ -753,55 +753,38 @@ html[data-theme="light"] svg[aria-label="Türkiye"] {
 }
 
 /* ============================================================
-   ÜST MENÜ SEKME İKONLARI — SABİT BAĞLANTI DURUMU IŞIĞI
+   ÜST MENÜ SEKME İKONLARI — DÜZ SABİT BAĞLANTI RENGİ
    Tailwind purge tarafından silinmemesi için dosyanın en altında,
    herhangi bir @layer bloğunun dışında tanımlanır.
 
-   İkonlar ASLA yanıp sönmez. Boyut büyütülmez; yalnızca lucide
-   ikonunun kendi şekline göre sabit bir drop-shadow parlama
-   uygulanır (layout / ölçü değişmez). Aktif yeşil sekmede ikon
-   koyu kalır ve parlamaz.
+   İkonlar yanıp sönmez, büyütülmez; drop-shadow, box-shadow,
+   text-shadow, glow ve animation kullanılmaz. Bağlantı varsa düz
+   emerald-500, yoksa düz red-500. Aktif yeşil sekmede koyu net ton.
    ============================================================ */
 .ewatt-nav-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transform-origin: center;
-  /* Yanıp sönme tamamen kaldırıldı: ikon sabit kalır. */
-  animation: none !important;
-}
-
-/* Veritabanı bağlı: canlı zümrüt-camgöbeği ikon + sabit yeşil/mavi ışık sızması. */
-.ewatt-nav-icon--online {
-  color: #2ed9a0;
-  filter: drop-shadow(0 0 5px rgba(46, 217, 160, 0.55))
-    drop-shadow(0 0 10px rgba(56, 189, 248, 0.35));
-}
-
-/* Veritabanı bağlantısı yok: kırmızı ikon + sabit kırmızı ışık sızması. */
-.ewatt-nav-icon--offline {
-  color: #ef4444;
-  filter: drop-shadow(0 0 6px rgba(239, 68, 68, 0.65));
-}
-
-/* Aktif sekme zemini canlı yeşil olduğundan ikon net seçilmek için koyu kalır. */
-.ewatt-nav-icon--active {
-  color: #020617 !important;
   filter: none !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  animation: none !important;
+  transition: none !important;
 }
 
-/* Açık temada beyaz zeminde okunabilirlik için ikon tonu hafifçe koyulaştırılır;
-   ışık sızması aynı kalır, böylece efekt her iki temada da temiz görünür. */
+.ewatt-nav-icon--online,
 html[data-theme="light"] .ewatt-nav-icon--online {
-  color: #0e9f77 !important;
+  color: #10b981 !important; /* emerald-500 */
 }
 
+.ewatt-nav-icon--offline,
 html[data-theme="light"] .ewatt-nav-icon--offline {
-  color: #dc2626 !important;
+  color: #ef4444 !important; /* red-500 */
 }
 
+.ewatt-nav-icon--active,
 html[data-theme="light"] .ewatt-nav-icon--active {
-  color: #020617 !important;
+  color: #020617 !important; /* slate-950 */
 }
 
 /* ============================================================
