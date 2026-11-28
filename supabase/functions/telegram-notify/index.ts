@@ -18,7 +18,7 @@ declare const Deno: {
 const MAX_LEN = 500;
 
 const CORS_HEADERS = {
-  'Access-Control-Allow-Origin': 'https://ewatt-montaj-ekibi.vercel.app',
+  'Access-Control-Allow-Origin': 'https://ewatt-stk-mfg-srv.vercel.app',
 } as const;
 
 function json(status: number, body: unknown): Response {

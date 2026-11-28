@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 const ONESIGNAL_APP_ID = process.env.ONESIGNAL_APP_ID || process.env.VITE_ONESIGNAL_APP_ID;
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
-const ORIGIN = process.env.URL || process.env.APP_URL || "https://ewatt-montaj-ekibi.vercel.app";
+const ORIGIN = process.env.URL || process.env.APP_URL || "https://ewatt-stk-mfg-srv.vercel.app";
 const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);

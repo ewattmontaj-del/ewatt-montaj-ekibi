@@ -81,7 +81,7 @@ export function dizgiUrunEtiketi(part: DizgiUrunGirdisi & { ad: string }): strin
 }
 
 /** Yerel geliştirmede üretilen linklerin WhatsApp'ta tıklanabilir olması için gerçek canlı site. */
-export const DIZGI_CANLI_SITE_URL = 'https://ewatt-montaj-ekibi.vercel.app';
+export const DIZGI_CANLI_SITE_URL = 'https://ewatt-stk-mfg-srv.vercel.app';
 
 export const DIZGI_ASAMALAR: { durum: DizgiDurumu; label: string }[] = [
   { durum: 'gonderildi', label: 'Dizgi Sürecine Gönderildi' },

@@ -8,7 +8,7 @@
  * görünmez. Honeypot doluysa sessizce 200 dönülür, Telegram'a iletilmez.
  */
 const TELEGRAM_API = 'https://api.telegram.org';
-const CANLI_SITE_URL = 'https://ewatt-montaj-ekibi.vercel.app';
+const CANLI_SITE_URL = 'https://ewatt-stk-mfg-srv.vercel.app';
 const MAX_LEN = 500;
 
 // Yalnızca genel bildirimlerin oturum doğrulamasında kullanılır.
