@@ -11,6 +11,7 @@ import { supabase } from './supabaseClient';
 import { bildirimGonder } from '../utils/bildirim';
 import { logAction } from './lib/access';
 import { AppUser, UserRole, UserApprovalStatus, UserTheme } from './types';
+import { isDemotedToMontajEmail } from './lib/roles';
 
 export interface ProfileRow {
   id: string;
@@ -27,16 +28,19 @@ export interface ProfileRow {
 }
 
 export function profileRowToAppUser(row: ProfileRow, fallbackEmail?: string): AppUser {
+  const email = row.email || fallbackEmail || '';
+  // E-posta tabanlı admin ayrıcalığı kaldırıldı: bu hesap her zaman `montaj` okunur.
+  const montajOnly = isDemotedToMontajEmail(email);
   return {
     id: row.id,
     fullName: row.full_name,
-    email: row.email || fallbackEmail || '',
-    role: row.role,
+    email,
+    role: montajOnly ? 'montaj' : row.role,
     // Hazır avatar görseli atanmaz: fotoğraf yoksa arayüzde baş harfler gösterilir.
     avatar: row.avatar || '',
     approvalStatus: row.approval_status,
     theme: row.theme,
-    isFounder: row.is_founder,
+    isFounder: montajOnly ? false : row.is_founder,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

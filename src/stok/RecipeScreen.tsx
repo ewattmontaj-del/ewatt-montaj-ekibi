@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ListChecks, Plus, Save, Trash2 } from 'lucide-react';
+import { AppUser } from '../types';
 import { isAksesuar, partTypeLabel, PART_TYPES, PART_UNITS, StokModel, StokPart } from './types';
+import { isStokAdminUser } from './permissions';
 import { BomRow, createPart, saveBom } from './stokApi';
 import {
   isKablo,
@@ -28,6 +30,7 @@ interface Props {
   parts: StokPart[];
   bom: BomRow[];
   initialModelId: string | null;
+  currentUser: AppUser;
   onReload: () => Promise<void> | void;
   onShowToast: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
@@ -46,7 +49,8 @@ const PartPicker: React.FC<{
   parts: StokPart[];
   value: string;
   onChange: (partId: string) => void;
-}> = ({ parts, value, onChange }) => {
+  disabled?: boolean;
+}> = ({ parts, value, onChange, disabled = false }) => {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const secili = parts.find((part) => part.id === value);
@@ -68,17 +72,20 @@ const PartPicker: React.FC<{
       <input
         value={open ? q : secili ? `${parcaSecimEtiketi(secili)} (${secili.tur})` : ''}
         onFocus={() => {
+          if (disabled) return;
           setQ('');
           setOpen(true);
         }}
         onChange={(e) => {
+          if (disabled) return;
           setQ(e.target.value);
           setOpen(true);
         }}
         placeholder="Parça ara: ad, kod, tür veya '7 metre'"
         className={inputCls}
+        disabled={disabled}
       />
-      {open && (
+      {open && !disabled && (
         <div className="absolute z-30 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-[#2D9CDB]/40 bg-[#0b1426] shadow-2xl">
           {eslesenler.length === 0 ? (
             <div className="px-3 py-2 text-xs text-gray-400">Eşleşen parça bulunamadı.</div>
@@ -123,9 +130,11 @@ export const RecipeScreen: React.FC<Props> = ({
   parts,
   bom,
   initialModelId,
+  currentUser,
   onReload,
   onShowToast,
 }) => {
+  const isStokAdmin = isStokAdminUser(currentUser);
   const [modelId, setModelId] = useState<string>(initialModelId || models[0]?.id || '');
   const [lines, setLines] = useState<Line[]>([]);
   const [dirty, setDirty] = useState(false);
@@ -373,10 +382,12 @@ export const RecipeScreen: React.FC<Props> = ({
             Bir modele hangi parçadan kaç adet kullanıldığını tanımlayın.
           </p>
         </div>
-        <button onClick={handleSave} className={btnPrimary} disabled={saving || !modelId}>
-          <Save className="w-4 h-4" />
-          {saving ? 'Kaydediliyor...' : 'Reçeteyi Kaydet'}
-        </button>
+        {isStokAdmin && (
+          <button onClick={handleSave} className={btnPrimary} disabled={saving || !modelId}>
+            <Save className="w-4 h-4" />
+            {saving ? 'Kaydediliyor...' : 'Reçeteyi Kaydet'}
+          </button>
+        )}
       </div>
 
       <div className={`${cardCls} p-4 space-y-3`}>
@@ -385,6 +396,7 @@ export const RecipeScreen: React.FC<Props> = ({
             value={modelId}
             onChange={(e) => setModelId(e.target.value)}
             className={inputCls}
+            disabled={!isStokAdmin}
           >
             {models.map((model) => (
               <option key={model.id} value={model.id}>
@@ -410,12 +422,16 @@ export const RecipeScreen: React.FC<Props> = ({
         <div className="px-4 py-3 border-b border-[#2D9CDB]/20 flex items-center justify-between gap-2 flex-wrap">
           <span className="text-sm font-bold text-white">Reçete parçaları</span>
           <div className="flex items-center gap-2">
-            <button onClick={openNewPart} className={btnSecondary}>
-              <Plus className="w-3.5 h-3.5" /> Yeni Parça
-            </button>
-            <button onClick={openPartPicker} className={btnGhost} disabled={pickerParts.length === 0}>
-              <Plus className="w-3.5 h-3.5" /> Satır Ekle
-            </button>
+            {isStokAdmin && (
+              <>
+                <button onClick={openNewPart} className={btnSecondary}>
+                  <Plus className="w-3.5 h-3.5" /> Yeni Parça
+                </button>
+                <button onClick={openPartPicker} className={btnGhost} disabled={pickerParts.length === 0}>
+                  <Plus className="w-3.5 h-3.5" /> Satır Ekle
+                </button>
+              </>
+            )}
           </div>
         </div>
 
@@ -424,9 +440,11 @@ export const RecipeScreen: React.FC<Props> = ({
             title="Parça listesi boş"
             description="Reçeteye parça eklemek için önce parça oluşturun."
             action={
-              <button onClick={openNewPart} className={btnPrimary}>
-                <Plus className="w-4 h-4" /> Parça Oluştur
-              </button>
+              isStokAdmin ? (
+                <button onClick={openNewPart} className={btnPrimary}>
+                  <Plus className="w-4 h-4" /> Parça Oluştur
+                </button>
+              ) : undefined
             }
           />
         ) : lines.length === 0 ? (
@@ -435,9 +453,11 @@ export const RecipeScreen: React.FC<Props> = ({
             title="Bu modelin reçetesi boş"
             description="Satır ekleyerek parça ve miktar tanımlayın. Reçete boşken üretim yapılabilir ancak parça düşümü olmaz."
             action={
-              <button onClick={openPartPicker} className={btnPrimary}>
-                <Plus className="w-4 h-4" /> İlk Satırı Ekle
-              </button>
+              isStokAdmin ? (
+                <button onClick={openPartPicker} className={btnPrimary}>
+                  <Plus className="w-4 h-4" /> İlk Satırı Ekle
+                </button>
+              ) : undefined
             }
           />
         ) : (
@@ -459,6 +479,7 @@ export const RecipeScreen: React.FC<Props> = ({
                       parts={allParts}
                       value={line.part_id}
                       onChange={(partId) => updateLinePart(line.key, partId)}
+                      disabled={!isStokAdmin}
                     />
                     {kullanim > 1 && part && (
                       <div className="mt-1 text-[10px] text-amber-200/90">
@@ -474,6 +495,7 @@ export const RecipeScreen: React.FC<Props> = ({
                       value={line.miktar}
                       onChange={(e) => updateLineQty(line.key, e.target.value)}
                       className={inputCls}
+                      disabled={!isStokAdmin}
                     />
                   </div>
                   <div className="sm:w-32 text-[11px] text-gray-400 pb-2 sm:pb-2.5">
@@ -482,13 +504,15 @@ export const RecipeScreen: React.FC<Props> = ({
                       {part ? `${part.stok} ${part.birim}` : '—'}
                     </b>
                   </div>
-                  <button
-                    onClick={() => removeLine(line.key)}
-                    className={`${btnGhost} text-red-300 border-red-500/30 hover:bg-red-950/40 sm:mb-0.5`}
-                    title="Satırı kaldır"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  {isStokAdmin && (
+                    <button
+                      onClick={() => removeLine(line.key)}
+                      className={`${btnGhost} text-red-300 border-red-500/30 hover:bg-red-950/40 sm:mb-0.5`}
+                      title="Satırı kaldır"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               );
             })}
@@ -496,7 +520,7 @@ export const RecipeScreen: React.FC<Props> = ({
         )}
       </div>
 
-      {dirty && (
+      {dirty && isStokAdmin && (
         <div className="flex justify-end">
           <button onClick={handleSave} className={btnPrimary} disabled={saving}>
             <Save className="w-4 h-4" />
@@ -506,7 +530,7 @@ export const RecipeScreen: React.FC<Props> = ({
       )}
 
       <Modal
-        open={newPartOpen}
+        open={isStokAdmin && newPartOpen}
         onClose={() => setNewPartOpen(false)}
         title="Reçeteye Yeni Parça"
         subtitle="Parça oluşturulur ve mevcut reçeteye 1 adet olarak eklenir."
@@ -627,7 +651,7 @@ export const RecipeScreen: React.FC<Props> = ({
       </Modal>
 
       <Modal
-        open={pickerOpen}
+        open={isStokAdmin && pickerOpen}
         onClose={() => setPickerOpen(false)}
         title="Reçeteye Parça Ekle"
         subtitle="İşaretlediğiniz parçalar seçili modelin reçetesine 1 adet olarak eklenir."

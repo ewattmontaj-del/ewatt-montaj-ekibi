@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { AppUser } from '../types';
+import { isStokAdminUser } from './permissions';
 import { notifyApp } from '../lib/appNotifications';
 import {
   BulkDeviceExitResult,
@@ -94,6 +95,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
   onReload,
   onShowToast,
 }) => {
+  const isStokAdmin = isStokAdminUser(currentUser);
   const [exitOpen, setExitOpen] = useState(false);
   const [productionOpen, setProductionOpen] = useState(false);
   const [productionResult, setProductionResult] = useState<BulkProductionResult | null>(null);
@@ -853,24 +855,28 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <button
-            onClick={() => {
-              setProductionResult(null);
-              setProductionOpen(true);
-            }}
-            className={btnPrimary}
-          >
-            <Factory className="w-4 h-4" /> Üretim Girişi
-          </button>
-          <button onClick={() => openOutput()} className={btnSecondary}>
-            <Truck className="w-4 h-4" /> Cihaz Çıkışı
-          </button>
-          <button onClick={openCorrection} className={btnSecondary}>
-            <Wrench className="w-4 h-4" /> Düzeltme
-          </button>
-          <button onClick={openSale} className={btnSecondary}>
-            <PackageOpen className="w-4 h-4" /> Parça Çıkışı
-          </button>
+          {isStokAdmin && (
+            <>
+              <button
+                onClick={() => {
+                  setProductionResult(null);
+                  setProductionOpen(true);
+                }}
+                className={btnPrimary}
+              >
+                <Factory className="w-4 h-4" /> Üretim Girişi
+              </button>
+              <button onClick={() => openOutput()} className={btnSecondary}>
+                <Truck className="w-4 h-4" /> Cihaz Çıkışı
+              </button>
+              <button onClick={openCorrection} className={btnSecondary}>
+                <Wrench className="w-4 h-4" /> Düzeltme
+              </button>
+              <button onClick={openSale} className={btnSecondary}>
+                <PackageOpen className="w-4 h-4" /> Parça Çıkışı
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -987,9 +993,11 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
                       </div>
                       <div className="text-xl font-black text-[#2ED9A0]">{serials.length}</div>
                     </div>
-                    <button onClick={() => openOutput(model.id)} className={btnSecondary}>
-                      <Truck className="w-4 h-4" /> Cihaz Çıkışı
-                    </button>
+                    {isStokAdmin && (
+                      <button onClick={() => openOutput(model.id)} className={btnSecondary}>
+                        <Truck className="w-4 h-4" /> Cihaz Çıkışı
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -999,7 +1007,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
       )}
 
       <Modal
-        open={productionOpen}
+        open={isStokAdmin && productionOpen}
         onClose={() => setProductionOpen(false)}
         title="Üretim Girişi"
         subtitle="Parça düşümlü hazır cihaz girişi. Reçete parçaları stoktan düşülür."
@@ -1021,7 +1029,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
       </Modal>
 
       <Modal
-        open={correctionOpen}
+        open={isStokAdmin && correctionOpen}
         onClose={() => setCorrectionOpen(false)}
         title="Hazır Cihaz Düzeltme"
         subtitle="Kayıp, hurda veya sayım farkı. Fiş oluşturmaz, parça düşmez."
@@ -1183,7 +1191,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
       </Modal>
 
       <Modal
-        open={saleOpen}
+        open={isStokAdmin && saleOpen}
         onClose={() => setSaleOpen(false)}
         title="Parça Çıkışı"
         subtitle="Müşteriye parça çıkışı. Parçalar stoktan düşer, fiş oluşur; cihaz sayacına dokunulmaz."
@@ -1456,7 +1464,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
       </Modal>
 
       <Modal
-        open={exitOpen}
+        open={isStokAdmin && exitOpen}
         onClose={() => setExitOpen(false)}
         title="Cihaz Çıkışı"
         subtitle="Hazır cihaz stoğundan müşteriye çıkış. Reçete parçaları düşülmez."

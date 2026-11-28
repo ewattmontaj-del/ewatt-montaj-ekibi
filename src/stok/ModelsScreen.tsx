@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Boxes, ListChecks, Pencil, Plus, Power, Search } from 'lucide-react';
+import { AppUser } from '../types';
 import { MODEL_CATEGORIES, StokModel } from './types';
+import { isStokAdminUser } from './permissions';
 import { BomRow, createModel, normalizeKisaAd, setModelActive, updateModel } from './stokApi';
 import {
   Badge,
@@ -17,6 +19,7 @@ import {
 interface Props {
   models: StokModel[];
   bom: BomRow[];
+  currentUser: AppUser;
   onReload: () => Promise<void> | void;
   onOpenRecipe: (modelId: string) => void;
   onShowToast: (message: string, type?: 'success' | 'error' | 'info') => void;
@@ -39,10 +42,12 @@ const emptyForm: ModelForm = {
 export const ModelsScreen: React.FC<Props> = ({
   models,
   bom,
+  currentUser,
   onReload,
   onOpenRecipe,
   onShowToast,
 }) => {
+  const isStokAdmin = isStokAdminUser(currentUser);
   const [search, setSearch] = useState('');
   const [showInactive, setShowInactive] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
@@ -133,10 +138,12 @@ export const ModelsScreen: React.FC<Props> = ({
             Kısa ad seri numarasında kullanılır. “Wallbox-22E” ve “WB-22E” aynı kısa ada dönüşür.
           </p>
         </div>
-        <button onClick={openCreate} className={btnPrimary}>
-          <Plus className="w-4 h-4" />
-          Yeni Model
-        </button>
+        {isStokAdmin && (
+          <button onClick={openCreate} className={btnPrimary}>
+            <Plus className="w-4 h-4" />
+            Yeni Model
+          </button>
+        )}
       </div>
 
       <div className={`${cardCls} p-3 flex flex-col sm:flex-row gap-2 sm:items-center`}>
@@ -171,7 +178,7 @@ export const ModelsScreen: React.FC<Props> = ({
                 : 'Arama kelimesini değiştirin.'
             }
             action={
-              models.length === 0 ? (
+              isStokAdmin && models.length === 0 ? (
                 <button onClick={openCreate} className={btnPrimary}>
                   <Plus className="w-4 h-4" /> İlk Modeli Ekle
                 </button>
@@ -227,13 +234,17 @@ export const ModelsScreen: React.FC<Props> = ({
                     <button onClick={() => onOpenRecipe(model.id)} className={btnSecondary}>
                       <ListChecks className="w-3.5 h-3.5" /> Reçete
                     </button>
-                    <button onClick={() => openEdit(model)} className={btnGhost}>
-                      <Pencil className="w-3.5 h-3.5" /> Düzenle
-                    </button>
-                    <button onClick={() => handleToggleActive(model)} className={btnGhost}>
-                      <Power className="w-3.5 h-3.5" />
-                      {model.aktif ? 'Pasife Al' : 'Aktifleştir'}
-                    </button>
+                    {isStokAdmin && (
+                      <>
+                        <button onClick={() => openEdit(model)} className={btnGhost}>
+                          <Pencil className="w-3.5 h-3.5" /> Düzenle
+                        </button>
+                        <button onClick={() => handleToggleActive(model)} className={btnGhost}>
+                          <Power className="w-3.5 h-3.5" />
+                          {model.aktif ? 'Pasife Al' : 'Aktifleştir'}
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -243,7 +254,7 @@ export const ModelsScreen: React.FC<Props> = ({
       )}
 
       <Modal
-        open={formOpen}
+        open={isStokAdmin && formOpen}
         onClose={() => setFormOpen(false)}
         title={editing ? 'Modeli Düzenle' : 'Yeni Model'}
         subtitle="Hazır stok yalnızca üretim kaydı ile artar."

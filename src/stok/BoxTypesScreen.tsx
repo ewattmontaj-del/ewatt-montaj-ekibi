@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Box, Pencil, Plus, Trash2 } from 'lucide-react';
+import { AppUser } from '../types';
 import { StokKoliTipi, StokPart } from './types';
+import { isStokAdminUser } from './permissions';
 import { BomRow, createBoxType, createPart, deleteBoxType, updateBoxType } from './stokApi';
 import { kacModeldeKullaniliyor } from './kablo';
 import { parcaKodu } from './parcaKodu';
@@ -20,6 +22,7 @@ interface Props {
   boxTypes: StokKoliTipi[];
   parts: StokPart[];
   bom: BomRow[];
+  currentUser: AppUser;
   onReload: () => Promise<void> | void;
   onShowToast: (message: string, type?: 'success' | 'error' | 'info') => void;
   /** Gömülü kullanımda başlık ve üstteki ekleme butonları gizlenir. */
@@ -30,10 +33,12 @@ export const BoxTypesScreen: React.FC<Props> = ({
   boxTypes,
   parts,
   bom,
+  currentUser,
   onReload,
   onShowToast,
   hideHeader = false,
 }) => {
+  const isStokAdmin = isStokAdminUser(currentUser);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<StokKoliTipi | null>(null);
   const [ad, setAd] = useState('');
@@ -141,12 +146,16 @@ export const BoxTypesScreen: React.FC<Props> = ({
             </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
-            <button onClick={() => setPartOpen(true)} className={btnSecondary}>
-              <Plus className="w-4 h-4" /> Koli Parçası
-            </button>
-            <button onClick={openCreate} className={btnPrimary} disabled={koliParts.length === 0}>
-              <Plus className="w-4 h-4" /> Yeni Koli Tipi
-            </button>
+            {isStokAdmin && (
+              <>
+                <button onClick={() => setPartOpen(true)} className={btnSecondary}>
+                  <Plus className="w-4 h-4" /> Koli Parçası
+                </button>
+                <button onClick={openCreate} className={btnPrimary} disabled={koliParts.length === 0}>
+                  <Plus className="w-4 h-4" /> Yeni Koli Tipi
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -165,7 +174,7 @@ export const BoxTypesScreen: React.FC<Props> = ({
             title="Henüz koli tipi tanımlanmadı"
             description="Örn: “Wallbox Kutusu” ve “Portatif Kutusu”. Her biri bir koli parçasına bağlanır."
             action={
-              koliParts.length > 0 ? (
+              isStokAdmin && koliParts.length > 0 ? (
                 <button onClick={openCreate} className={btnPrimary}>
                   <Plus className="w-4 h-4" /> İlk Koli Tipini Ekle
                 </button>
@@ -208,14 +217,16 @@ export const BoxTypesScreen: React.FC<Props> = ({
                       </div>
                     )}
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <button onClick={() => openEdit(tip)} className={btnGhost}>
-                      <Pencil className="w-3.5 h-3.5" /> Düzenle
-                    </button>
-                    <button onClick={() => handleDelete(tip)} className={btnGhost}>
-                      <Trash2 className="w-3.5 h-3.5" /> Sil
-                    </button>
-                  </div>
+                  {isStokAdmin && (
+                    <div className="flex items-center gap-1.5">
+                      <button onClick={() => openEdit(tip)} className={btnGhost}>
+                        <Pencil className="w-3.5 h-3.5" /> Düzenle
+                      </button>
+                      <button onClick={() => handleDelete(tip)} className={btnGhost}>
+                        <Trash2 className="w-3.5 h-3.5" /> Sil
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -224,7 +235,7 @@ export const BoxTypesScreen: React.FC<Props> = ({
       )}
 
       <Modal
-        open={formOpen}
+        open={isStokAdmin && formOpen}
         onClose={() => setFormOpen(false)}
         title={editing ? 'Koli Tipini Düzenle' : 'Yeni Koli Tipi'}
         subtitle="Koli tipi adı ve bağlı olduğu koli parçası."
@@ -277,7 +288,7 @@ export const BoxTypesScreen: React.FC<Props> = ({
       </Modal>
 
       <Modal
-        open={partOpen}
+        open={isStokAdmin && partOpen}
         onClose={() => setPartOpen(false)}
         title="Yeni Koli Parçası"
         subtitle="Parça, türü 'koli' olarak oluşturulur. Stok girişi Parçalar sekmesinden yapılır."

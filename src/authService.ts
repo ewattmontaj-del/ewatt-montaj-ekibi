@@ -1,7 +1,11 @@
 import { AppUser, UserRole, UserTheme } from './types';
+import { isDemotedToMontajEmail } from './lib/roles';
 
+/**
+ * E-posta tabanlı kalıcı yönetici listesi.
+ * badralbadralmahmoud2003@gmail.com bu listeden çıkarıldı; hesabı artık `montaj`.
+ */
 export const PERMANENT_MANAGERS = [
-  'badralbadralmahmoud2003@gmail.com',
   'ewattmontaj@gmail.com'
 ];
 
@@ -17,8 +21,12 @@ export function getCurrentUser(): AppUser | null {
     const raw = localStorage.getItem(USER_SESSION_KEY);
     if (!raw) return null;
     const user: AppUser = JSON.parse(raw);
-    // Güvence: Eğer kalıcı yönetici ise asla pending/rejected kalmasın
-    if (isPermanentManager(user.email)) {
+    // Bu hesap artık yönetici değil: oturum aynaını her okunuşta `montaj` olarak normalize et.
+    if (isDemotedToMontajEmail(user.email)) {
+      user.role = 'montaj';
+      user.isFounder = false;
+    } else if (isPermanentManager(user.email)) {
+      // Güvence: Eğer kalıcı yönetici ise asla pending/rejected kalmasın
       user.approvalStatus = 'approved';
       user.role = 'Yönetici';
       user.isFounder = true;

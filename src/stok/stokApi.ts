@@ -6,6 +6,8 @@
 //   stok_hareket_ekle          -> stok girişi / sayım düzeltmesi
 // stok_parts.stok alanına uygulamadan doğrudan yazılmaz.
 import { supabase } from '../supabaseClient';
+import { getCurrentUser } from '../authService';
+import { assertStokAdmin, isStokAdminUser, STOK_ADMIN_REQUIRED_MESSAGE } from './permissions';
 import {
   BottleneckPart,
   BulkDeviceExitResult,
@@ -147,6 +149,25 @@ function fail(error: { message?: string } | null, fallback: string): never {
 }
 
 /**
+ * STOK & ÜRETİM yazma işlemleri için tek yetki kapısı.
+ * Aktif oturum yoksa veya rol admin değilse standart mesajla engellenir.
+ */
+function requireStokAdmin(): void {
+  assertStokAdmin(getCurrentUser());
+}
+
+/**
+ * ?dizgi=TOKEN gibi oturumsuz herkese açık bağlantılar bu kapıyı kullanmaz.
+ * Yalnızca oturum açmış bir kullanıcı admin değilse işlemi engeller.
+ */
+function requireStokAdminIfSignedIn(): void {
+  const user = getCurrentUser();
+  if (user && !isStokAdminUser(user)) {
+    throw new Error(STOK_ADMIN_REQUIRED_MESSAGE);
+  }
+}
+
+/**
  * Kısa model adını tek biçime getirir.
  * "Wallbox-22E", "wallbox 22e", "WB-22E", "WB22E" -> "WB-22E"
  */
@@ -177,6 +198,7 @@ export async function fetchParts(includeInactive = true): Promise<StokPart[]> {
 }
 
 export async function createPart(input: PartInput): Promise<StokPart> {
+  requireStokAdmin();
   const { data, error } = await supabase
     .from('stok_parts')
     // Yeni parça her zaman 0 stokla açılır; stok girişi hareket olarak eklenir.
@@ -192,6 +214,7 @@ export async function createPart(input: PartInput): Promise<StokPart> {
 }
 
 export async function updatePart(id: string, input: PartInput): Promise<StokPart> {
+  requireStokAdmin();
   const { data, error } = await supabase
     .from('stok_parts')
     .update({ ...input, ad: input.ad.trim(), kod: normalizeParcaKodu(input.kod) })
@@ -206,6 +229,7 @@ export async function updatePart(id: string, input: PartInput): Promise<StokPart
 }
 
 export async function setPartActive(id: string, aktif: boolean): Promise<void> {
+  requireStokAdmin();
   const { error } = await supabase.from('stok_parts').update({ aktif }).eq('id', id);
   if (error) fail(error, 'Parça durumu güncellenemedi.');
 }
@@ -255,6 +279,7 @@ export async function partUsage(partId: string): Promise<PartUsage> {
  * FK / RLS hataları burada yakalanıp anlamlı mesaja çevrilir.
  */
 export async function deletePart(id: string): Promise<void> {
+  requireStokAdmin();
   const { data, error } = await supabase
     .from('stok_parts')
     .delete()
@@ -282,6 +307,7 @@ export async function stockEntry(
   neden: 'giris' | 'sayim',
   olusturan?: string
 ): Promise<number> {
+  requireStokAdmin();
   const { data, error } = await supabase.rpc('stok_hareket_ekle', {
     p_part_id: partId,
     p_miktar: miktar,
@@ -310,6 +336,7 @@ export async function fetchModels(includeInactive = true): Promise<StokModel[]> 
 }
 
 export async function createModel(input: ModelInput): Promise<StokModel> {
+  requireStokAdmin();
   const kisaAd = normalizeKisaAd(input.kisa_ad);
   if (!kisaAd) throw new Error('Kısa ad geçersiz.');
   const { data, error } = await supabase
@@ -331,6 +358,7 @@ export async function createModel(input: ModelInput): Promise<StokModel> {
 }
 
 export async function updateModel(id: string, input: ModelInput): Promise<StokModel> {
+  requireStokAdmin();
   const kisaAd = normalizeKisaAd(input.kisa_ad);
   if (!kisaAd) throw new Error('Kısa ad geçersiz.');
   const { data, error } = await supabase
@@ -352,6 +380,7 @@ export async function updateModel(id: string, input: ModelInput): Promise<StokMo
 }
 
 export async function setModelActive(id: string, aktif: boolean): Promise<void> {
+  requireStokAdmin();
   const { error } = await supabase.from('stok_models').update({ aktif }).eq('id', id);
   if (error) fail(error, 'Model durumu güncellenemedi.');
 }
@@ -369,8 +398,10 @@ export async function fetchAllBom(): Promise<BomRow[]> {
 
 export async function saveBom(
   modelId: string,
-  items: { part_id: string; miktar: number }[]
+  items: {
+    part_id: string; miktar: number }[]
 ): Promise<void> {
+  requireStokAdmin();
   const cleanMap = new Map<string, { model_id: string; part_id: string; miktar: number }>();
   for (const item of items) {
     if (!item.part_id || item.miktar <= 0) continue;
@@ -411,6 +442,7 @@ export async function fetchBoxTypes(): Promise<StokKoliTipi[]> {
 }
 
 export async function createBoxType(ad: string, partId: string): Promise<void> {
+  requireStokAdmin();
   const { error } = await supabase
     .from('stok_koli_tipleri')
     .insert({ ad: ad.trim(), part_id: partId });
@@ -421,6 +453,7 @@ export async function createBoxType(ad: string, partId: string): Promise<void> {
 }
 
 export async function updateBoxType(id: string, ad: string, partId: string): Promise<void> {
+  requireStokAdmin();
   const { error } = await supabase
     .from('stok_koli_tipleri')
     .update({ ad: ad.trim(), part_id: partId })
@@ -432,6 +465,7 @@ export async function updateBoxType(id: string, ad: string, partId: string): Pro
 }
 
 export async function deleteBoxType(id: string): Promise<void> {
+  requireStokAdmin();
   const { error } = await supabase.from('stok_koli_tipleri').delete().eq('id', id);
   if (error) fail(error, 'Koli tipi silinemedi.');
 }
@@ -439,6 +473,7 @@ export async function deleteBoxType(id: string): Promise<void> {
 // ---------------------------------------------------------------- ÜRETİM / ÇIKIŞ
 
 export async function produce(payload: ProductionPayload): Promise<ProductionResult> {
+  requireStokAdmin();
   const { data, error } = await supabase.rpc('stok_uretim_kaydet_v2', {
     p_model_id: payload.modelId,
     p_hedef: payload.hedef,
@@ -472,6 +507,7 @@ export async function produce(payload: ProductionPayload): Promise<ProductionRes
  * Parça düşümü toplam miktar üzerinden yapılır; her cihaz için seri üretilir.
  */
 export async function bulkProduce(payload: BulkProductionPayload): Promise<BulkProductionResult> {
+  requireStokAdmin();
   const adet = Math.max(1, Math.floor(payload.adet || 1));
 
   const { data, error } = await supabase.rpc('stok_toplu_uretim_kaydet', {
@@ -513,6 +549,7 @@ export async function bulkProduce(payload: BulkProductionPayload): Promise<BulkP
 export async function customerDeviceOutput(
   payload: CustomerDevicePayload
 ): Promise<ProductionResult> {
+  requireStokAdmin();
   const { data, error } = await supabase.rpc('stok_musteri_cihaz_cikis', {
     p_model_id: payload.modelId,
     p_seri_no: payload.seriNo.trim(),
@@ -546,6 +583,7 @@ export async function customerDeviceOutput(
 export async function readyDeviceOutput(
   payload: ReadyDeviceOutputPayload
 ): Promise<ProductionResult> {
+  requireStokAdmin();
   const { data, error } = await supabase.rpc('stok_hazir_cihaz_cikis', {
     p_model_id: payload.seriNo?.trim() ? null : payload.modelId || null,
     p_seri_no: payload.seriNo?.trim() || null,
@@ -575,6 +613,7 @@ export async function readyDeviceOutput(
 export async function readyDeviceBulkOutput(
   payload: BulkDeviceExitPayload
 ): Promise<BulkDeviceExitResult> {
+  requireStokAdmin();
   const adet = Math.max(1, Math.floor(payload.adet || 1));
   const seriNolar =
     payload.seriNolar && payload.seriNolar.length > 0
@@ -621,6 +660,7 @@ export async function readyDeviceBulkOutput(
 export async function serialAssignAndExit(
   payload: SerialAssignExitPayload
 ): Promise<BulkDeviceExitResult> {
+  requireStokAdmin();
   const adet = Math.max(1, Math.floor(payload.adet || 1));
   const yeniSeriAdedi = Math.max(0, Math.floor(payload.yeniSeriAdedi || 0));
   const mevcutSeriNolar = (payload.mevcutSeriNolar || [])
@@ -669,6 +709,7 @@ export async function serialAssignAndExit(
 export async function generateReadyDeviceSerials(
   payload: SerialGeneratePayload
 ): Promise<StokCihaz[]> {
+  requireStokAdmin();
   const adet = Math.max(1, Math.floor(payload.adet || 1));
   const seriNolar: string[] = [];
 
@@ -722,6 +763,7 @@ export async function generateReadyDeviceSerials(
 export async function correctReadyDevice(
   payload: StockCorrectionPayload
 ): Promise<StockCorrectionResult> {
+  requireStokAdmin();
   const seriNo = payload.seriNo?.trim() || null;
   const adet = seriNo ? 1 : Math.max(1, Math.floor(payload.adet || 1));
 
@@ -758,6 +800,7 @@ export async function correctReadyDevice(
  * Cihaz sayacına (hazir_stok) ve stok_cihazlar kayıtlarına dokunmaz.
  */
 export async function sellParts(payload: PartSalePayload): Promise<PartSaleResult> {
+  requireStokAdmin();
   const kalemler = payload.kalemler
     .map((item) => ({ part_id: item.part_id, miktar: Math.floor(item.miktar || 0) }))
     .filter((item) => item.part_id && item.miktar >= 1);
@@ -1181,6 +1224,7 @@ export interface DizgiEmriInput {
 
 /** Yeni dizgi emri: takip kodu ve public_token veritabanında üretilir. */
 export async function createDizgiEmri(input: DizgiEmriInput): Promise<StokDizgi> {
+  requireStokAdmin();
   const adet = Math.trunc(Number(input.adet) || 0);
   if (adet <= 0) throw new Error('Adet 0’dan büyük olmalıdır.');
 
@@ -1221,6 +1265,7 @@ export async function updateDizgiPublic(
   durum: DizgiDurumu,
   not?: string | null
 ): Promise<DizgiPublicKayit> {
+  requireStokAdminIfSignedIn();
   const { data, error } = await supabase.rpc('stok_dizgi_public_update', {
     p_token: token.trim(),
     p_durum: durum,
@@ -1243,6 +1288,7 @@ export interface DizgiQcInput {
  * sağlam adet kadar stok girişi hareketi oluşturur.
  */
 export async function onaylaDizgiQc(input: DizgiQcInput): Promise<void> {
+  requireStokAdmin();
   const { error } = await supabase.rpc('stok_dizgi_qc_onayla', {
     p_id: input.id,
     p_saglam: Math.trunc(Number(input.saglamAdet) || 0),

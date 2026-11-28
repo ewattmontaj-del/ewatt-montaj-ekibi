@@ -9,6 +9,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { AppUser } from '../types';
+import { isStokAdminUser } from './permissions';
 import { notifyApp } from '../lib/appNotifications';
 import { StokDizgi, StokPart } from './types';
 import { createDizgiEmri, onaylaDizgiQc } from './stokApi';
@@ -84,6 +85,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
   onReload,
   onShowToast,
 }) => {
+  const isStokAdmin = isStokAdminUser(currentUser);
   const [newOpen, setNewOpen] = useState(false);
   const [yeni, setYeni] = useState({
     partId: '',
@@ -241,9 +243,11 @@ export const KartDizgiScreen: React.FC<Props> = ({
             aşamaları ilerletir; EWatt devrinden sonra link salt okunur.
           </p>
         </div>
-        <button onClick={openNew} className={btnPrimary}>
-          <Plus className="w-4 h-4" /> Yeni Dizgi Emri
-        </button>
+        {isStokAdmin && (
+          <button onClick={openNew} className={btnPrimary}>
+            <Plus className="w-4 h-4" /> Yeni Dizgi Emri
+          </button>
+        )}
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -283,7 +287,11 @@ export const KartDizgiScreen: React.FC<Props> = ({
             icon={<ClipboardList className="w-8 h-8" />}
             title="Henüz dizgi emri yok"
             description="Yeni bir dizgi emri oluşturup ortak takip linkini fason firmaya iletebilirsiniz."
-            action={<button onClick={openNew} className={btnPrimary}>Yeni Dizgi Emri</button>}
+            action={
+              isStokAdmin ? (
+                <button onClick={openNew} className={btnPrimary}>Yeni Dizgi Emri</button>
+              ) : undefined
+            }
           />
         </div>
       ) : (
@@ -335,7 +343,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
                           <Link2 className="w-3.5 h-3.5" />
                         )}
                       </button>
-                      {order.durum === 'ewatt_devredildi' && (
+                      {isStokAdmin && order.durum === 'ewatt_devredildi' && (
                         <button
                           onClick={() => openQc(order)}
                           className={btnPrimary}
@@ -402,7 +410,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
       )}
 
       <Modal
-        open={newOpen}
+        open={isStokAdmin && newOpen}
         onClose={() => setNewOpen(false)}
         title="Yeni Dizgi Emri"
         subtitle="Ortak takip linki oluşturulduktan sonra fason firmaya iletilir."
@@ -472,7 +480,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
       </Modal>
 
       <Modal
-        open={!!qcTarget}
+        open={isStokAdmin && !!qcTarget}
         onClose={() => setQcTarget(null)}
         title="Kalite Kontrolü Onayla & Stoğa Aktar"
         subtitle={qcTarget ? `${qcTarget.takip_kodu} · ${qcTarget.adet} adet` : ''}

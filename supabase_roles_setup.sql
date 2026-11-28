@@ -9,7 +9,7 @@
 --   2) Mevcut tabloda eksik olan kolonları ekler (hiçbir kolonu SİLMEZ).
 --   3) Auth'ta hesabı olup profiles satırı olmayan iki e-postayı ekler.
 --   4) Rolleri yazar:
---        badralbadralmahmoud2003@gmail.com  -> role = 'admin',  onaylı, kurucu
+--        badralbadralmahmoud2003@gmail.com  -> role = 'montaj', onaylı, kurucu değil
 --        ewattmontaj@gmail.com              -> role = 'montaj', onaylı
 --   5) Yönetici kontrol fonksiyonuna 'admin' rolünü de ekler (mevcut roller korunur).
 --
@@ -70,12 +70,9 @@ SELECT
   u.id,
   lower(u.email),
   COALESCE(NULLIF(u.raw_user_meta_data->>'full_name', ''), u.email),
-  CASE
-    WHEN lower(u.email) = 'badralbadralmahmoud2003@gmail.com' THEN 'admin'
-    ELSE 'montaj'
-  END,
+  'montaj',
   'approved',
-  (lower(u.email) = 'badralbadralmahmoud2003@gmail.com'),
+  false,
   'dark'
 FROM auth.users u
 WHERE lower(u.email) IN (
@@ -90,11 +87,11 @@ AND NOT EXISTS (
 -- ---------------------------------------------------------------------------
 -- 4) ROLLERİ YAZ
 -- ---------------------------------------------------------------------------
--- Yönetici: role = admin (is_founder=true → mevcut RLS yönetici kontrolleri bozulmaz)
+-- Eski admin hesabı: artık montaj, onaylı, kurucu değil.
 UPDATE public.profiles
-SET role = 'admin',
+SET role = 'montaj',
     approval_status = 'approved',
-    is_founder = true,
+    is_founder = false,
     approved_at = COALESCE(approved_at, now()),
     updated_at = now()
 WHERE lower(email) = 'badralbadralmahmoud2003@gmail.com';

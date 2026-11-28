@@ -7,6 +7,7 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import { AppUser } from '../types';
+import { isStokAdminUser } from './permissions';
 import {
   BulkProductionResult,
   DEVICE_COLORS,
@@ -65,6 +66,7 @@ export const ProductionEntryPanel: React.FC<Props> = ({
   onShowToast,
   onSaved,
 }) => {
+  const isStokAdmin = isStokAdminUser(currentUser);
   const [modelId, setModelId] = useState(models[0]?.id || '');
   const [adet, setAdet] = useState('1');
   const [notMetni, setNotMetni] = useState('');
@@ -264,6 +266,18 @@ export const ProductionEntryPanel: React.FC<Props> = ({
       setSaving(false);
     }
   };
+
+  if (!isStokAdmin) {
+    return (
+      <div className={cardCls}>
+        <EmptyState
+          icon={<Factory className="w-10 h-10" />}
+          title="Üretim girişi yalnızca admin yetkisiyle kullanılabilir"
+          description="Üretim ve stok düşümü işlemleri salt okunur modda devre dışıdır."
+        />
+      </div>
+    );
+  }
 
   if (models.length === 0) {
     return (

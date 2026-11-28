@@ -82,14 +82,24 @@ const DEFAULT_AVATARS = {
 };
 
 // Kalıcı Yönetici E-postaları:
+// badralbadralmahmoud2003@gmail.com artık `montaj` rolünde; listeden çıkarıldı.
 export const PERMANENT_MANAGERS = [
-  'badralbadralmahmoud2003@gmail.com',
   'ewattmontaj@gmail.com'
 ];
 
+/** Bu hesap artık hiçbir otomatik yönetici kontrolüne giremez. */
+export const DEMOTED_TO_MONTAJ_EMAIL = 'badralbadralmahmoud2003@gmail.com';
+
 export function isPermanentManager(email: string): boolean {
   if (!email) return false;
-  return PERMANENT_MANAGERS.includes(email.trim().toLowerCase());
+  const normalized = email.trim().toLowerCase();
+  if (normalized === DEMOTED_TO_MONTAJ_EMAIL) return false;
+  return PERMANENT_MANAGERS.includes(normalized);
+}
+
+export function isDemotedToMontaj(email: string): boolean {
+  if (!email) return false;
+  return email.trim().toLowerCase() === DEMOTED_TO_MONTAJ_EMAIL;
 }
 
 // Initial seed users
@@ -99,11 +109,11 @@ const SEED_USERS = [
     fullName: 'Bedirhan Muhammet',
     email: 'badralbadralmahmoud2003@gmail.com',
     password: '123',
-    role: 'Yönetici',
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=256&q=80',
+    role: 'montaj',
+    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=256&q=80',
     approvalStatus: 'approved',
     theme: 'dark',
-    isFounder: true,
+    isFounder: false,
     createdAt: new Date().toISOString(),
     approvedAt: new Date().toISOString(),
   },
@@ -205,12 +215,18 @@ app.post('/api/auth/register', (req, res) => {
     return res.status(400).json({ error: 'Bu e-posta adresiyle zaten kayıtlı bir hesap var.' });
   }
 
-  // Kalıcı Yönetici Kuralı: badralbadralmahmoud2003@gmail.com ve ewattmontaj@gmail.com ASLA onay sormaz, direkt Yönetici olur!
+  // Kalıcı Yönetici Kuralı: yalnızca ewattmontaj@gmail.com doğrudan Yönetici olur.
+  // badralbadralmahmoud2003@gmail.com artık montaj rolündedir; otomatik admin atanmaz.
   const isPermManager = isPermanentManager(cleanEmail);
-  const isFirstUser = users.length === 0;
+  const isDemoted = isDemotedToMontaj(cleanEmail);
+  const isFirstUser = users.length === 0 && !isDemoted;
   const isFounder = isPermManager || isFirstUser;
-  const finalRole = isPermManager || isFirstUser ? 'Yönetici' : (role || 'Montaj Ekibi');
-  const approvalStatus = isPermManager || isFirstUser ? 'approved' : 'pending';
+  const finalRole = isDemoted
+    ? 'Montaj Ekibi'
+    : isPermManager || isFirstUser
+    ? 'Yönetici'
+    : role || 'Montaj Ekibi';
+  const approvalStatus = isDemoted || isPermManager || isFirstUser ? 'approved' : 'pending';
 
   const defaultAvatar = finalRole === 'Montaj Ekibi' ? DEFAULT_AVATARS.technician : DEFAULT_AVATARS.manager;
 
@@ -313,6 +329,25 @@ app.post('/api/auth/login', (req, res) => {
     writeUsers(users);
   } else if (user.password !== String(password).trim()) {
     return res.status(401).json({ error: 'E-posta veya şifre hatalı.' });
+  }
+
+  // Eski kayıtlarda Yönetici/kurucu kalmış olsa bile bu hesap artık montajdır.
+  if (isDemotedToMontaj(cleanEmail)) {
+    let needsSave = false;
+    if (user.role !== 'Montaj Ekibi' && user.role !== 'montaj') {
+      user.role = 'Montaj Ekibi';
+      needsSave = true;
+    }
+    if (user.isFounder !== false) {
+      user.isFounder = false;
+      needsSave = true;
+    }
+    if (user.approvalStatus !== 'approved') {
+      user.approvalStatus = 'approved';
+      user.approvedAt = new Date().toISOString();
+      needsSave = true;
+    }
+    if (needsSave) writeUsers(users);
   }
 
   const { password: _, ...userSafe } = user;

@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { AlertTriangle, PackagePlus, Pencil, Plus, Power, Search, Trash2 } from 'lucide-react';
 import { AppUser } from '../types';
+import { isStokAdminUser } from './permissions';
 import { isAksesuar, partTypeLabel, PART_TYPES, PART_UNITS, StokPart } from './types';
 import {
   createPart,
@@ -76,6 +77,7 @@ const emptyForm: PartForm = {
 type GrupFiltresi = 'tumu' | 'kablo' | 'koli' | 'diger';
 
 export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onShowToast }) => {
+  const isStokAdmin = isStokAdminUser(currentUser);
   const [search, setSearch] = useState('');
   const [grup, setGrup] = useState<GrupFiltresi>('tumu');
   const adTouchedRef = useRef(false);
@@ -339,10 +341,12 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
             Stok miktarı yalnızca hareket kaydı ile değişir; doğrudan düzenlenemez.
           </p>
         </div>
-        <button onClick={openCreate} className={btnPrimary}>
-          <Plus className="w-4 h-4" />
-          Yeni Parça
-        </button>
+        {isStokAdmin && (
+          <button onClick={openCreate} className={btnPrimary}>
+            <Plus className="w-4 h-4" />
+            Yeni Parça
+          </button>
+        )}
       </div>
 
       <div className={`${cardCls} p-3 flex flex-col sm:flex-row gap-2 sm:items-center`}>
@@ -388,7 +392,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
                 : 'Arama kelimesini değiştirin veya pasif parçaları gösterin.'
             }
             action={
-              parts.length === 0 ? (
+              isStokAdmin && parts.length === 0 ? (
                 <button onClick={openCreate} className={btnPrimary}>
                   <Plus className="w-4 h-4" /> İlk Parçayı Ekle
                 </button>
@@ -448,26 +452,28 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
                         <div className="text-[10px] text-gray-500 mt-0.5">{part.birim}</div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <button onClick={() => openEdit(part)} className={btnGhost}>
-                          <Pencil className="w-3.5 h-3.5" /> Düzenle
-                        </button>
-                        <button onClick={() => openStock(part)} className={btnSecondary}>
-                          <PackagePlus className="w-3.5 h-3.5" /> Stok Girişi
-                        </button>
-                        <button onClick={() => handleToggleActive(part)} className={btnGhost}>
-                          <Power className="w-3.5 h-3.5" />
-                          {part.aktif ? 'Pasife Al' : 'Aktifleştir'}
-                        </button>
-                        <button
-                          onClick={() => handleDeleteClick(part)}
-                          className={`${btnGhost} text-red-300 border-red-500/30 hover:bg-red-950/40`}
-                          disabled={checkingUsage || deleting}
-                          title="Kullanılmıyorsa kalıcı olarak sil"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" /> Sil
-                        </button>
-                      </div>
+                      {isStokAdmin && (
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <button onClick={() => openEdit(part)} className={btnGhost}>
+                            <Pencil className="w-3.5 h-3.5" /> Düzenle
+                          </button>
+                          <button onClick={() => openStock(part)} className={btnSecondary}>
+                            <PackagePlus className="w-3.5 h-3.5" /> Stok Girişi
+                          </button>
+                          <button onClick={() => handleToggleActive(part)} className={btnGhost}>
+                            <Power className="w-3.5 h-3.5" />
+                            {part.aktif ? 'Pasife Al' : 'Aktifleştir'}
+                          </button>
+                          <button
+                            onClick={() => handleDeleteClick(part)}
+                            className={`${btnGhost} text-red-300 border-red-500/30 hover:bg-red-950/40`}
+                            disabled={checkingUsage || deleting}
+                            title="Kullanılmıyorsa kalıcı olarak sil"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Sil
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -479,7 +485,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
 
       {/* Parça formu */}
       <Modal
-        open={formOpen}
+        open={isStokAdmin && formOpen}
         onClose={() => setFormOpen(false)}
         title={editing ? 'Parçayı Düzenle' : 'Yeni Parça'}
         subtitle="Stok miktarı buradan değiştirilmez; kayıttan sonra Stok Girişi kullanılır."
@@ -646,7 +652,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
 
       {/* Stok girişi */}
       <Modal
-        open={!!stockPart}
+        open={isStokAdmin && !!stockPart}
         onClose={() => setStockPart(null)}
         title="Stok Girişi / Düzeltme"
         subtitle={stockPart ? `${stockPart.ad} · Mevcut stok: ${stockPart.stok} ${stockPart.birim}` : ''}
@@ -698,7 +704,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
 
       {/* Kullanılmayan parça için kalıcı silme onayı */}
       <Modal
-        open={!!deleteTarget}
+        open={isStokAdmin && !!deleteTarget}
         onClose={() => !deleting && setDeleteTarget(null)}
         title="Parçayı Sil"
         subtitle={deleteTarget ? `${deleteTarget.ad} · ${deleteTarget.tur}` : ''}

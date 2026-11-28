@@ -4,6 +4,7 @@ import {
   CircuitBoard,
   Database,
   LayoutDashboard,
+  LockKeyhole,
   PackageCheck,
   PackageSearch,
   ReceiptText,
@@ -11,6 +12,7 @@ import {
   Warehouse,
 } from 'lucide-react';
 import { AppUser } from '../types';
+import { isStokAdminUser } from './permissions';
 import { formatTimeTR } from '../utils/dateFormat';
 import {
   BomRow,
@@ -59,6 +61,9 @@ const TABS: { id: StokTab; label: string; icon: React.ReactNode }[] = [
 ];
 
 export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
+  // Yazma işlemleri yalnızca admin rolüne açıktır; diğer tüm roller salt okunur.
+  const isStokAdmin = isStokAdminUser(currentUser);
+
   const [tab, setTab] = useState<StokTab>('panel');
   const [recipeModelId, setRecipeModelId] = useState<string | null>(null);
 
@@ -144,6 +149,15 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {!isStokAdmin && (
+            <span
+              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-bold text-amber-700 dark:text-amber-300 whitespace-nowrap"
+              title="Veri görüntülenebilir; değişiklik ve stok hareketi için admin yetkisi gereklidir."
+            >
+              <LockKeyhole className="w-3.5 h-3.5 shrink-0" />
+              Sadece Görüntüleme Modu (Düzenleme/Çıkış: Admin)
+            </span>
+          )}
           {lastUpdated && (
             <span className="text-[11px] text-gray-500 hidden sm:inline">
               Güncellendi: {formatTimeTR(lastUpdated)}
@@ -248,6 +262,7 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
             <ModelsScreen
               models={models}
               bom={bom}
+              currentUser={currentUser}
               onReload={reload}
               onOpenRecipe={openRecipe}
               onShowToast={onShowToast}
@@ -266,6 +281,7 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
                 parts={parts}
                 bom={bom}
                 initialModelId={recipeModelId}
+                currentUser={currentUser}
                 onReload={reload}
                 onShowToast={onShowToast}
               />
