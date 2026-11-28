@@ -1340,7 +1340,7 @@ export async function fetchDizgiAraStok(): Promise<DizgiAraStokBakiyesi[]> {
   }));
 }
 
-/** EWATT | DIZGI portalı: yalnızca dizgi paketleri ve ara stok satırları. */
+/** EWATT • DİZGİ • PORTAL portalı: yalnızca dizgi paketleri ve ara stok satırları. */
 export async function fetchDizgiPortalFeed(): Promise<DizgiPortalKayit[]> {
   const { data, error } = await supabase
     .from('ewatt_dizgi_portal_feed')

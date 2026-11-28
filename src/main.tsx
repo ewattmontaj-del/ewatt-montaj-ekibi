@@ -10,7 +10,7 @@ import './index.css';
 // yeniden başlatmasının ertelenmesi için meşguliyet izleyicisi.
 installDesktopBusyWatcher();
 
-// Bağımsız EWATT | DIZGI PWA'sı için başlık/manifest, React render edilmeden
+// Bağımsız EWATT • DİZGİ • PORTAL PWA'sı için başlık/manifest, React render edilmeden
 // önce adrese göre ayarlanır. Ana uygulama adresleri etkilenmez.
 applyDizgiPortalMeta();
 

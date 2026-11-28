@@ -1,9 +1,9 @@
 /**
- * EWATT | DIZGI — fason dizgi atölyesi için bağımsız PWA ekranı.
+ * EWATT • DİZGİ • PORTAL — fason dizgi atölyesi için bağımsız PWA ekranı.
  *
- * ?portal=dizgi veya /dizgi-portal adresinde ana uygulama kabuğu olmadan açılır.
- * PIN / oturum gerekmez. Yalnızca dizgi iş paketleri ve DIP ara stok bakiyeleri
- * okunur; SMD/DIP adımları ilerletilebilir. QC onayı burada yoktur.
+ * /dizgi-portal veya ?portal=dizgi adresinde ana uygulama kabuğu olmadan açılır.
+ * Yalnızca dizgi iş paketleri ve DIP ara stok bakiyeleri okunur; SMD/DIP adımları
+ * ilerletilebilir. QC onayı bu portalda bulunmaz.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -29,7 +29,7 @@ import {
 import { showBrowserNotification } from '../lib/pushNotifications';
 import { formatDateTime } from './ui';
 import {
-  DIZGI_ALICI_BIRIM,
+  dizgiAsamaSirasi,
   dizgiDurumLabel,
   dizgiFirmaAdi,
   dizgiPortalAktifMi,
@@ -47,8 +47,23 @@ import { DizgiPortalKayit } from './types';
 type Tema = 'light' | 'dark';
 
 const THEME_KEY = 'ewatt_dizgi_theme';
-const AKTIF_DURUMLAR = ['gonderildi', 'smd_teslim_alindi', 'smd_diziliyor', 'dip_devredildi', 'dip_diziliyor'];
 const TAMAMLANAN_DURUMLAR = ['ewatt_devredildi', 'stok_onaylandi'];
+const PORTAL_ADIMLAR = [
+  'gonderildi',
+  'smd_teslim_alindi',
+  'smd_diziliyor',
+  'dip_devredildi',
+  'dip_diziliyor',
+  'ewatt_devredildi',
+] as const;
+const ADIM_DOLU_RENK = [
+  'bg-sky-500',
+  'bg-sky-500',
+  'bg-sky-500',
+  'bg-violet-500',
+  'bg-violet-500',
+  'bg-emerald-500',
+];
 
 function temaBaslat(): Tema {
   try {
@@ -58,11 +73,25 @@ function temaBaslat(): Tema {
   }
 }
 
-function durumRengi(durum: string | null | undefined): string {
-  if (durum === 'dip_devredildi' || durum === 'dip_diziliyor') return 'bg-amber-100 text-amber-800 border-amber-300';
-  if (durum === 'smd_diziliyor') return 'bg-sky-100 text-sky-800 border-sky-300';
-  if (TAMAMLANAN_DURUMLAR.includes(durum || '')) return 'bg-emerald-100 text-emerald-800 border-emerald-300';
-  return 'bg-slate-100 text-slate-700 border-slate-300';
+function durumRengi(durum: string | null | undefined, koyu: boolean): string {
+  if (durum === 'dip_devredildi' || durum === 'dip_diziliyor') {
+    return koyu
+      ? 'border-violet-400/40 bg-violet-400/10 text-violet-200'
+      : 'border-violet-200 bg-violet-50 text-violet-700';
+  }
+  if (durum === 'smd_diziliyor' || durum === 'smd_teslim_alindi' || durum === 'gonderildi') {
+    return koyu
+      ? 'border-sky-400/40 bg-sky-400/10 text-sky-200'
+      : 'border-sky-200 bg-sky-50 text-sky-700';
+  }
+  if (TAMAMLANAN_DURUMLAR.includes(durum || '')) {
+    return koyu
+      ? 'border-emerald-400/40 bg-emerald-400/10 text-emerald-200'
+      : 'border-emerald-200 bg-emerald-50 text-emerald-700';
+  }
+  return koyu
+    ? 'border-slate-600 bg-slate-800 text-slate-300'
+    : 'border-slate-200 bg-slate-50 text-slate-600';
 }
 
 export const DizgiPortalPage: React.FC = () => {
@@ -84,7 +113,6 @@ export const DizgiPortalPage: React.FC = () => {
     } catch {
       // Depolama kapalıysa tema yalnızca bu oturumda kalır.
     }
-    // index.css'teki gövde paleti portal temasıyla aynı yöne gider.
     document.documentElement.setAttribute('data-theme', tema);
   }, [tema]);
 
@@ -129,13 +157,12 @@ export const DizgiPortalPage: React.FC = () => {
         const yeni = kayit.kayit_turu === 'ara_stok'
           ? `DIP Ara Stoğa yeni bakiye: ${kayit.part_ad} · ${kayit.adet} adet`
           : `${kayit.takip_kodu || 'Yeni iş'} · ${kayit.adet} adet · ${dizgiDurumLabel(kayit.durum || '')}`;
-        uyar('EWATT | DIZGI — Yeni Talimat', yeni);
+        uyar('EWATT • DİZGİ • PORTAL — Yeni Talimat', yeni);
       }
       bilinenIdRef.current.add(kayit.id);
       void yukle(true);
     });
 
-    // Realtime kesintisinde canlı ekranı iyileştiren güvenli yenileme.
     const interval = window.setInterval(() => void yukle(true), 20000);
     return () => {
       durdur();
@@ -147,28 +174,34 @@ export const DizgiPortalPage: React.FC = () => {
     () => kayitlar.filter((k) => k.kayit_turu === 'paket' && dizgiPortalAktifMi(k.durum)),
     [kayitlar]
   );
-  const arStoklar = useMemo(
+  const araStoklar = useMemo(
     () => kayitlar.filter((k) => k.kayit_turu === 'ara_stok' && Number(k.adet) > 0),
     [kayitlar]
+  );
+  const enYuksekAraStok = useMemo(
+    () => Math.max(1, ...araStoklar.map((k) => Number(k.adet || 0))),
+    [araStoklar]
   );
 
   const sayimlar = useMemo(() => {
     const toplam = (list: DizgiPortalKayit[]) => list.reduce((sum, k) => sum + Number(k.adet || 0), 0);
     return {
-      araStok: toplam(arStoklar),
+      araStok: toplam(araStoklar),
       smd: toplam(paketler.filter((k) => ['gonderildi', 'smd_teslim_alindi', 'smd_diziliyor'].includes(k.durum || ''))),
       dip: toplam(paketler.filter((k) => ['dip_devredildi', 'dip_diziliyor'].includes(k.durum || ''))),
       tamamlanan: toplam(kayitlar.filter((k) => TAMAMLANAN_DURUMLAR.includes(k.durum || ''))),
     };
-  }, [arStoklar, paketler, kayitlar]);
+  }, [araStoklar, paketler, kayitlar]);
 
-  const kart = `rounded-2xl border ${koyu ? 'border-slate-700 bg-slate-900/80' : 'border-slate-200 bg-white'} shadow-sm`;
+  const kart = `rounded-2xl border transition-colors ${
+    koyu ? 'border-slate-700/80 bg-slate-900/70' : 'border-slate-200/90 bg-white'
+  } shadow-sm`;
   const metin = koyu ? 'text-slate-100' : 'text-[#2B2B2B]';
   const altMetin = koyu ? 'text-slate-400' : 'text-slate-500';
-  const btn = `inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
+  const btn = `inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer sm:text-sm ${
     koyu ? 'bg-[#2ED9A0] text-slate-950 hover:bg-[#23bf8b]' : 'bg-emerald-600 text-white hover:bg-emerald-500'
   }`;
-  const btnYardimci = `inline-flex items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer ${
+  const btnYardimci = `inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer ${
     koyu
       ? 'border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700'
       : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
@@ -180,7 +213,7 @@ export const DizgiPortalPage: React.FC = () => {
     try {
       await islem();
       await yukle(true);
-      uyar('EWATT | DIZGI', mesaj);
+      uyar('EWATT • DİZGİ • PORTAL', mesaj);
     } catch (err: any) {
       setHata(err?.message || 'İşlem tamamlanamadı.');
     } finally {
@@ -197,7 +230,7 @@ export const DizgiPortalPage: React.FC = () => {
     if (izin) {
       await initPushForUser('ewatt-dizgi-atolye', {
         role: 'dizgi',
-        fullName: 'EWATT | DIZGI Atölyesi',
+        fullName: 'EWATT • DİZGİ • PORTAL Atölyesi',
         isFounder: false,
       });
     }
@@ -210,48 +243,72 @@ export const DizgiPortalPage: React.FC = () => {
 
   const notunuAl = (id: string) => (notlar[id] || '').trim() || null;
 
+  const istatistikler = [
+    { label: 'DIP Ara Stokta Bekleyen', value: sayimlar.araStok, accent: '#F59E0B', icon: <Layers3 className="h-4 w-4" />, iconKoyu: 'bg-amber-500/15 text-amber-300', iconAcik: 'bg-amber-50 text-amber-600' },
+    { label: 'Aktif SMD’de Olan', value: sayimlar.smd, accent: '#0EA5E9', icon: <CircleDot className="h-4 w-4" />, iconKoyu: 'bg-sky-500/15 text-sky-300', iconAcik: 'bg-sky-50 text-sky-600' },
+    { label: 'Aktif DIP’te Olan', value: sayimlar.dip, accent: '#8B5CF6', icon: <Truck className="h-4 w-4" />, iconKoyu: 'bg-violet-500/15 text-violet-300', iconAcik: 'bg-violet-50 text-violet-600' },
+    { label: 'Tamamlanan / Teslim Edilen', value: sayimlar.tamamlanan, accent: '#10B981', icon: <CheckCircle2 className="h-4 w-4" />, iconKoyu: 'bg-emerald-500/15 text-emerald-300', iconAcik: 'bg-emerald-50 text-emerald-600' },
+  ];
+
   return (
     <div className={`min-h-screen font-sans transition-colors ${koyu ? 'bg-[#0B132B] text-slate-100' : 'bg-[#F6F8F6] text-[#3A3A3A]'}`}>
-      <header className={`sticky top-0 z-20 border-b ${koyu ? 'border-slate-700 bg-[#111d38]/95' : 'border-slate-200 bg-white/95'} backdrop-blur`}>
+      <header className={`sticky top-0 z-20 border-b backdrop-blur-xl ${koyu ? 'border-slate-700/70 bg-[#0B132B]/90' : 'border-slate-200 bg-white/90'}`}>
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-3 py-3 sm:px-5">
-          <img src={EWATT_LOGO_SRC} alt="EWATT" className="h-9 w-auto max-w-[110px] object-contain sm:h-10" />
-          <div className="min-w-0 flex-1">
-            <div className={`truncate text-base font-black tracking-wide sm:text-lg ${metin}`}>EWATT | DIZGI</div>
-            <div className={`truncate text-[10px] font-semibold sm:text-xs ${altMetin}`}>
-              Fason Dizgi Atölyesi · SMD → DIP Ara Stok · {DIZGI_ALICI_BIRIM}
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <div className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl border ${koyu ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-white'}`}>
+              <img src={EWATT_LOGO_SRC} alt="EWATT" className="h-8 w-auto max-w-[80px] object-contain sm:h-9" />
+            </div>
+            <div className="min-w-0">
+              <div className={`truncate text-[15px] font-black tracking-tight sm:text-lg ${metin}`}>
+                <span>EWATT</span>{' '}
+                <span className="font-black text-[#E30A17]">•</span>{' '}
+                <span>DİZİ</span>{' '}
+                <span className="font-black text-[#2D9CDB]">•</span>{' '}
+                <span>PORTAL</span>
+              </div>
+              <div className={`truncate text-[10px] font-semibold tracking-wide sm:text-xs ${altMetin}`}>
+                Elektronik Kart Dizgi &amp; Üretim Takip Sistemi
+              </div>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/60 bg-emerald-50 px-2.5 py-1 text-[10px] font-black text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-300">
-            <CircleDot className="h-3 w-3" /> CANLI
-          </span>
-          <button
-            type="button"
-            onClick={() => setTema((prev) => (prev === 'light' ? 'dark' : 'light'))}
-            className={btnYardimci}
-            aria-label={koyu ? 'Açık temaya geç' : 'Koyu temaya geç'}
-            title={koyu ? 'Açık tema' : 'Koyu tema'}
-          >
-            {koyu ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            <span className="hidden sm:inline">{koyu ? 'Açık' : 'Koyu'}</span>
-          </button>
-          <button type="button" onClick={() => void bildirimAc()} className={btnYardimci} title="Sesli ve push bildirimlerini aç">
-            <BellRing className="h-4 w-4" />
-            <span className="hidden sm:inline">Bildirimler</span>
-          </button>
-          <button type="button" onClick={() => void yukle()} className={btnYardimci} title="Listeyi yenile" disabled={yukleniyor}>
-            <RefreshCw className={`h-4 w-4 ${yukleniyor ? 'animate-spin' : ''}`} />
-          </button>
+          <div className="flex items-center gap-2">
+            <span className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-black tracking-wide ${
+              koyu
+                ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
+                : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+            }`}>
+              <CircleDot className="h-3 w-3" /> Canlı
+            </span>
+            <button
+              type="button"
+              onClick={() => setTema((prev) => (prev === 'light' ? 'dark' : 'light'))}
+              className={btnYardimci}
+              aria-label={koyu ? 'Açık temaya geç' : 'Koyu temaya geç'}
+              title={koyu ? 'Açık tema' : 'Koyu tema'}
+            >
+              {koyu ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              <span className="hidden lg:inline">{koyu ? 'Açık' : 'Koyu'}</span>
+            </button>
+            <button type="button" onClick={() => void bildirimAc()} className={btnYardimci} title="Sesli ve push bildirimlerini aç">
+              <BellRing className="h-4 w-4" />
+              <span className="hidden lg:inline">Bildirimler</span>
+            </button>
+            <button type="button" onClick={() => void yukle()} className={btnYardimci} title="Listeyi yenile" disabled={yukleniyor}>
+              <RefreshCw className={`h-4 w-4 ${yukleniyor ? 'animate-spin' : ''}`} />
+              <span className="hidden lg:inline">Yenile</span>
+            </button>
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-4 px-3 py-4 sm:px-5 sm:py-6">
+      <main className="mx-auto max-w-6xl space-y-5 px-3 py-4 sm:px-5 sm:py-6">
         {bildirimDurumu && (
-          <div className={`rounded-xl border px-3 py-2 text-xs font-semibold ${koyu ? 'border-sky-500/40 bg-sky-500/10 text-sky-200' : 'border-sky-200 bg-sky-50 text-sky-800'}`}>
+          <div className={`rounded-xl border px-3 py-2 text-xs font-semibold ${koyu ? 'border-sky-400/30 bg-sky-400/10 text-sky-200' : 'border-sky-200 bg-sky-50 text-sky-800'}`}>
             {bildirimDurumu}
           </div>
         )}
         {hata && (
-          <div className={`flex items-center gap-2 rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 ${koyu ? 'dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-300' : ''}`}>
+          <div className={`flex items-center gap-2 rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 ${koyu ? 'border-red-400/40 bg-red-400/10 text-red-200' : ''}`}>
             <AlertCircle className="h-4 w-4 shrink-0" /> {hata}
           </div>
         )}
@@ -261,51 +318,62 @@ export const DizgiPortalPage: React.FC = () => {
           </div>
         )}
 
-        <section aria-label="DIP Ara Stok & Süreç Özeti" className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-          {[
-            { label: 'DIP Ara Stokta Bekleyen', value: sayimlar.araStok, icon: <Layers3 className="h-4 w-4" />, ton: 'text-amber-600' },
-            { label: "Aktif SMD'de Olan", value: sayimlar.smd, icon: <CircleDot className="h-4 w-4" />, ton: 'text-sky-600' },
-            { label: "Aktif DIP'te Olan", value: sayimlar.dip, icon: <Truck className="h-4 w-4" />, ton: 'text-orange-600' },
-            { label: 'Tamamlanan / Teslim Edilen', value: sayimlar.tamamlanan, icon: <CheckCircle2 className="h-4 w-4" />, ton: 'text-emerald-600' },
-          ].map((kutu) => (
-            <div key={kutu.label} className={`${kart} min-w-0 p-3 sm:p-4`}>
-              <div className={`flex items-center gap-1.5 text-[10px] font-bold sm:text-xs ${altMetin}`}>
-                <span className={kutu.ton}>{kutu.icon}</span>
-                <span className="leading-tight">{kutu.label}</span>
+        <section aria-label="DIP Ara Stok & Süreç Özeti" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {istatistikler.map((kutu) => (
+            <div key={kutu.label} className={`${kart} relative min-w-0 overflow-hidden p-4`}>
+              <div className="absolute inset-x-0 top-0 h-1" style={{ backgroundColor: kutu.accent }} />
+              <div className="flex items-start justify-between gap-2">
+                <div className={`text-[10px] font-bold leading-tight sm:text-xs ${altMetin}`}>{kutu.label}</div>
+                <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${koyu ? kutu.iconKoyu : kutu.iconAcik}`}>
+                  {kutu.icon}
+                </span>
               </div>
-              <div className={`mt-2 text-2xl font-black tabular-nums sm:text-3xl ${metin}`}>{kutu.value}</div>
-              <div className={`text-[10px] ${altMetin}`}>adet</div>
+              <div className={`mt-3 text-3xl font-black tabular-nums sm:text-4xl ${metin}`}>{kutu.value}</div>
+              <div className={`mt-0.5 text-[10px] font-semibold ${altMetin}`}>adet</div>
             </div>
           ))}
         </section>
 
         <section className={kart}>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-inherit px-3 py-3 sm:px-4">
+          <div className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3.5 ${koyu ? 'border-slate-700/70' : 'border-slate-200'}`}>
             <div>
               <h2 className={`text-sm font-black sm:text-base ${metin}`}>DIP Ara Stoktaki Bekleyen Kart Bakiyeleri</h2>
-              <p className={`text-[11px] ${altMetin}`}>SMD hazır adedi · DIP başlatma yalnızca EWatt admini tarafından yapılır.</p>
+              <p className={`mt-0.5 text-[11px] ${altMetin}`}>SMD tamamlanan kartlar DIP dizgisi için hazır bekler.</p>
             </div>
             <span className={`rounded-lg px-2 py-1 text-[10px] font-bold ${koyu ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>
-              {arStoklar.length} kart
+              {araStoklar.length} kart
             </span>
           </div>
-          {arStoklar.length === 0 ? (
-            <p className={`px-3 py-6 text-center text-xs ${altMetin}`}>Şu anda bekleyen DIP ara stok bakiyesi yok.</p>
+          {araStoklar.length === 0 ? (
+            <p className={`px-4 py-8 text-center text-xs ${altMetin}`}>Şu anda bekleyen DIP ara stok bakiyesi yok.</p>
           ) : (
-            <div className="grid grid-cols-1 gap-2 p-3 sm:grid-cols-2 lg:grid-cols-3">
-              {arStoklar.map((row) => (
-                <div key={row.id} className={`rounded-xl border p-3 ${koyu ? 'border-slate-700 bg-slate-800/50' : 'border-slate-200 bg-slate-50'}`}>
-                  <div className={`truncate text-xs font-bold ${metin}`} title={row.part_ad}>{row.part_ad}</div>
-                  {row.part_kod && <div className={`mt-0.5 font-mono text-[10px] ${altMetin}`}>Kod: {row.part_kod}</div>}
-                  <div className="mt-2 flex items-end justify-between gap-2">
-                    <div>
-                      <div className={`text-[10px] ${altMetin}`}>Bekleyen adet</div>
-                      <div className="text-2xl font-black tabular-nums text-amber-600">{row.adet}</div>
+            <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
+              {araStoklar.map((row) => (
+                <div key={row.id} className={`rounded-xl border p-4 ${koyu ? 'border-slate-700 bg-slate-800/50' : 'border-slate-200 bg-slate-50/70'}`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className={`truncate text-sm font-bold ${metin}`} title={row.part_ad}>{row.part_ad}</div>
+                      {row.part_kod && (
+                        <span className={`mt-1.5 inline-flex max-w-full truncate rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                          koyu ? 'border-amber-400/30 bg-amber-400/10 text-amber-200' : 'border-amber-200 bg-amber-50 text-amber-700'
+                        }`}>
+                          {row.part_kod}
+                        </span>
+                      )}
                     </div>
-                    <div className={`min-w-0 text-right text-[10px] ${altMetin}`}>
-                      <div className="truncate" title={row.takip_kodu || ''}>{row.takip_kodu || '—'}</div>
-                      <div>Son SMD paketi</div>
+                    <div className="shrink-0 text-right">
+                      <div className="text-xl font-black tabular-nums text-amber-500">{row.adet}</div>
+                      <div className={`text-[10px] ${altMetin}`}>adet</div>
                     </div>
+                  </div>
+                  <div className={`mt-3 h-1.5 overflow-hidden rounded-full ${koyu ? 'bg-slate-700' : 'bg-slate-200'}`}>
+                    <div
+                      className="h-full rounded-full bg-amber-500"
+                      style={{ width: `${Math.min(100, (Number(row.adet) / enYuksekAraStok) * 100)}%` }}
+                    />
+                  </div>
+                  <div className={`mt-2 truncate text-[10px] ${altMetin}`} title={row.takip_kodu || ''}>
+                    Son SMD paketi: <span className="font-semibold">{row.takip_kodu || '—'}</span>
                   </div>
                 </div>
               ))}
@@ -314,43 +382,52 @@ export const DizgiPortalPage: React.FC = () => {
         </section>
 
         <section className={kart}>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-inherit px-3 py-3 sm:px-4">
+          <div className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3.5 ${koyu ? 'border-slate-700/70' : 'border-slate-200'}`}>
             <div>
               <h2 className={`text-sm font-black sm:text-base ${metin}`}>Aktif İş Paketleri</h2>
-              <p className={`text-[11px] ${altMetin}`}>PIN gerekmez · yalnızca SMD ve DIP adımları güncellenir.</p>
+              <p className={`mt-0.5 text-[11px] ${altMetin}`}>SMD ve DIP adımları canlı olarak yansır.</p>
             </div>
             <span className={`rounded-lg px-2 py-1 text-[10px] font-bold ${koyu ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>
               {paketler.length} paket
             </span>
           </div>
           {paketler.length === 0 ? (
-            <p className={`px-3 py-8 text-center text-xs ${altMetin}`}>Aktif dizgi iş paketi yok.</p>
+            <p className={`px-4 py-8 text-center text-xs ${altMetin}`}>Aktif dizgi iş paketi yok.</p>
           ) : (
-            <div className="divide-y divide-inherit">
+            <div className={`divide-y ${koyu ? 'divide-slate-700/70' : 'divide-slate-200'}`}>
               {paketler.map((p) => {
                 const sonraki = dizgiSonrakiAdim(p.durum || '');
                 const smdAsamasinda = p.durum === 'smd_diziliyor';
                 const token = p.public_token || '';
                 const anahtar = p.id;
                 const meşgul = islemYapiliyor === anahtar;
+                const adim = Math.max(0, Math.min(PORTAL_ADIMLAR.length - 1, dizgiAsamaSirasi(p.durum || '')));
                 return (
-                  <article key={p.id} className="min-w-0 p-3 sm:p-4">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
+                  <article key={p.id} className="min-w-0 p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className={`font-mono text-xs font-black sm:text-sm ${koyu ? 'text-sky-300' : 'text-sky-700'}`}>
                             {p.takip_kodu || '—'}
                           </span>
-                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${durumRengi(p.durum)}`}>
+                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${durumRengi(p.durum, koyu)}`}>
                             {dizgiDurumLabel(p.durum || '')}
                           </span>
                         </div>
-                        <div className={`mt-1 truncate text-xs font-semibold ${metin}`} title={p.part_ad}>
-                          {p.part_ad}{p.part_kod ? ` · ${p.part_kod}` : ''}
+                        <div className={`mt-1.5 truncate text-sm font-bold ${metin}`} title={p.part_ad}>
+                          {p.part_ad}
                         </div>
-                        <div className={`mt-0.5 text-[11px] ${altMetin}`}>
-                          {p.adet} adet · {dizgiFirmaAdi(p.firma_sorumlu)}
-                          {p.updated_at ? ` · ${formatDateTime(p.updated_at)}` : ''}
+                        <div className={`mt-1 flex flex-wrap items-center gap-2 text-[11px] ${altMetin}`}>
+                          {p.part_kod && (
+                            <span className={`rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                              koyu ? 'border-slate-600 bg-slate-800 text-slate-300' : 'border-slate-200 bg-slate-50 text-slate-600'
+                            }`}>
+                              {p.part_kod}
+                            </span>
+                          )}
+                          <span className="font-semibold">{p.adet} adet</span>
+                          <span>· {dizgiFirmaAdi(p.firma_sorumlu)}</span>
+                          {p.updated_at && <span>· {formatDateTime(p.updated_at)}</span>}
                         </div>
                       </div>
                       {token && (
@@ -360,7 +437,27 @@ export const DizgiPortalPage: React.FC = () => {
                       )}
                     </div>
 
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <div className="mt-4">
+                      <div className={`mb-1.5 flex items-center justify-between text-[10px] font-bold ${altMetin}`}>
+                        <span>Süreç ilerlemesi</span>
+                        <span>{adim + 1}/{PORTAL_ADIMLAR.length} · {dizgiDurumLabel(PORTAL_ADIMLAR[adim])}</span>
+                      </div>
+                      <div className="flex gap-1">
+                        {PORTAL_ADIMLAR.map((adimDurum, index) => (
+                          <div
+                            key={adimDurum}
+                            title={dizgiDurumLabel(adimDurum)}
+                            className={`h-1.5 flex-1 rounded-full ${
+                              index <= adim
+                                ? ADIM_DOLU_RENK[index]
+                                : koyu ? 'bg-slate-700' : 'bg-slate-200'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="mt-4 flex flex-wrap items-center gap-2">
                       {smdAsamasinda ? (
                         <>
                           <button
@@ -409,7 +506,7 @@ export const DizgiPortalPage: React.FC = () => {
                         value={notlar[anahtar] || ''}
                         onChange={(e) => setNotlar((prev) => ({ ...prev, [anahtar]: e.target.value }))}
                         placeholder="Opsiyonel not"
-                        className={`min-w-0 flex-1 rounded-xl border px-3 py-2 text-xs outline-none ${
+                        className={`min-h-[44px] min-w-0 flex-1 rounded-xl border px-3 py-2 text-xs outline-none ${
                           koyu
                             ? 'border-slate-600 bg-slate-800 text-slate-100 placeholder:text-slate-500'
                             : 'border-slate-300 bg-white text-slate-700 placeholder:text-slate-400'
@@ -423,8 +520,8 @@ export const DizgiPortalPage: React.FC = () => {
           )}
         </section>
 
-        <footer className={`pb-4 text-center text-[10px] ${altMetin}`}>
-          EWATT | DIZGI · Kalite Kontrol ve stok onayı yalnızca EWatt admininde yapılır.
+        <footer className={`pb-4 text-center text-[11px] font-semibold ${altMetin}`}>
+          EWATT Elektronik Üretim Sistemleri • Canlı Süreç Portalı
         </footer>
       </main>
     </div>

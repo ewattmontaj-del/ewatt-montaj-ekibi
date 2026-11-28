@@ -321,7 +321,7 @@ export default function App() {
   });
 
   /**
-   * Bağımsız EWATT | DIZGI atölye uygulaması. Ana uygulama kabuğundan,
+   * Bağımsız EWATT • DİZGİ • PORTAL atölye uygulaması. Ana uygulama kabuğundan,
    * menülerden ve oturum ekranlarından tamamen bağımsız olarak açılır.
    */
   const [isDizgiPortal] = useState(() => isDizgiPortalLocation());
@@ -686,7 +686,7 @@ export default function App() {
   // Active in-shop repairs count (not yet delivered)
   const activeRepairsCount = devices.filter((d) => d.status !== 'Teslim Edildi').length;
 
-  // 0.0 BAĞIMSIZ EWATT | DIZGI PORTALI — menü, oturum ve ana uygulama kabuğu yok.
+  // 0.0 BAĞIMSIZ EWATT • DİZGİ • PORTAL PORTALI — menü, oturum ve ana uygulama kabuğu yok.
   if (isDizgiPortal) {
     return <DizgiPortalPage />;
   }

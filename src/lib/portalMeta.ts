@@ -1,5 +1,5 @@
 /**
- * EWATT | DIZGI bağımsız portalı için adres ve HTML başlık uyarlaması.
+ * EWATT • DİZGİ • PORTAL bağımsız portalı için adres ve HTML başlık uyarlaması.
  *
  * Tek bir index.html kullanıldığı için portal adresinde manifest, başlık,
  * tema rengi ve PWA etiketleri render edilmeden önce burada değiştirilir.
@@ -7,8 +7,9 @@
  */
 
 const PORTAL_PATH = '/dizgi-portal';
-const PORTAL_TITLE = 'EWATT | DIZGI';
-const PORTAL_DESCRIPTION = 'EWATT | DIZGI — Fason dizgi atölyesi iş paketleri ve DIP ara stok takibi.';
+const PORTAL_TITLE = 'EWATT • DİZGİ • PORTAL';
+const PORTAL_MANIFEST = '/manifest-dizgi.json';
+const PORTAL_DESCRIPTION = 'EWATT • DİZGİ • PORTAL — Elektronik Kart Dizgi & Üretim Takip Sistemi';
 
 export function isDizgiPortalLocation(location: { pathname: string; search: string } = window.location): boolean {
   const path = location.pathname.replace(/\/+$/, '');
@@ -35,11 +36,16 @@ export function applyDizgiPortalMeta(): void {
   document.documentElement.setAttribute('data-theme', 'light');
 
   setContent('meta[name="description"]', PORTAL_DESCRIPTION);
-  setContent('meta[property="og:title"]', `${PORTAL_TITLE} — Fason Dizgi Atölyesi`);
+  setContent('meta[property="og:title"]', PORTAL_TITLE);
   setContent('meta[property="og:description"]', PORTAL_DESCRIPTION);
 
-  const manifest = document.head.querySelector<HTMLLinkElement>('link[rel="manifest"]');
-  if (manifest) manifest.setAttribute('href', '/manifest-dizgi.json');
+  // Ana uygulamanın manifest bağlantısını tamamen kaldır; tarayıcı iki PWA'yı
+  // aynı uygulama sanmasın. Portal adresinde tek bir manifest kalsın.
+  document.head.querySelectorAll<HTMLLinkElement>('link[rel="manifest"]').forEach((link) => link.remove());
+  const manifest = document.createElement('link');
+  manifest.rel = 'manifest';
+  manifest.href = PORTAL_MANIFEST;
+  document.head.appendChild(manifest);
 
   const themeColor = document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (themeColor) themeColor.setAttribute('content', '#F6F8F6');

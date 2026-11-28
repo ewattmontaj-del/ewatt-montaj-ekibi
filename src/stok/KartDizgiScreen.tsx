@@ -150,7 +150,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
           type: 'status',
           title: 'SMD Tamamlandı — DIP Ara Stoğa Alındı',
           body: `${kayit.takip_kodu || 'İş paketi'} · ${kayit.part_ad} · ${kayit.adet} adet`,
-          actor: 'EWATT | DIZGI',
+          actor: 'EWATT • DİZGİ • PORTAL',
         });
       }
       void reloadRef.current();
@@ -422,7 +422,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
             </p>
           </div>
           <span className="rounded-lg border border-[#2D9CDB]/25 bg-[#0e1b33]/60 px-2 py-1 text-[10px] font-bold text-[#8FD3FF]">
-            EWATT | DIZGI ile canlı
+            EWATT • DİZGİ • PORTAL ile canlı
           </span>
         </div>
         <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
@@ -810,7 +810,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
         <div className="space-y-3">
           <div className="rounded-xl border border-[#2D9CDB]/25 bg-[#0e1b33]/60 p-3 text-[11px] text-gray-300">
             Girilen adet ara stok bakiyesinden otomatik düşülür ve yeni DIP iş paketi
-            <b className="text-white"> EWATT | DIZGI </b> uygulamasına canlı düşer. Atölyeye sesli/push bildirim gider.
+            <b className="text-white"> EWATT • DİZGİ • PORTAL </b> uygulamasına canlı düşer. Atölyeye sesli/push bildirim gider.
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Çekilecek Adet" required hint="Mevcut bakiyeyi aşamazsınız.">
