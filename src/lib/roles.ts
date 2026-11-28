@@ -1,4 +1,11 @@
-export type UserRole = 'admin' | 'montaj';
+export type UserRole = 'admin' | 'montaj' | 'dizgi';
+
+/** Kayıt / Onay Yönetimi'nde kullanılan tek görev listesi. */
+export const ROLE_OPTIONS = [
+  { value: 'Montaj Ekibi', label: 'Montaj Ekibi' },
+  { value: 'Müdür', label: 'Müdür / Yönetici' },
+  { value: 'dizgi', label: 'Dizgi Atölyesi' },
+] as const;
 
 /**
  * Artık hiçbir e-posta adresi kendiliğinden admin yetkisi almaz.
@@ -31,3 +38,25 @@ export function getRoleByEmail(_email?: string | null): UserRole {
 }
 
 export const isAdmin = (_email?: string | null) => false;
+
+/** Rolü küçük harfe indirger; 'Dizgi Atölyesi' gibi eski etiketleri de tanır. */
+export function normalizeRole(role?: string | null): string {
+  return String(role ?? '')
+    .trim()
+    .toLocaleLowerCase('tr');
+}
+
+/** Dizgi atölyesi hesabı: uygulama içinde yalnızca dizgi ekranına erişir. */
+export function isDizgiRole(role?: string | null): boolean {
+  return normalizeRole(role) === 'dizgi' || normalizeRole(role) === 'dizgi atölyesi';
+}
+
+/** Kullanıcıya gösterilen görev etiketi; veritabanındaki ham değer asla sızmaz. */
+export function roleLabel(role?: string | null): string {
+  const normalized = normalizeRole(role);
+  if (normalized === 'dizgi' || normalized === 'dizgi atölyesi') return 'Dizgi Atölyesi';
+  if (normalized === 'montaj') return 'Montaj Ekibi';
+  if (normalized === 'admin' || normalized === 'yönetici') return 'Müdür / Yönetici';
+  if (normalized === 'müdür') return 'Müdür / Yönetici';
+  return String(role ?? '').trim() || '—';
+}

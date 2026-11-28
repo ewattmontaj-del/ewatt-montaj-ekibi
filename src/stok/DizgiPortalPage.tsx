@@ -1,9 +1,9 @@
 /**
- * EWATT • DİZGİ • PORTAL — fason dizgi atölyesi için bağımsız PWA ekranı.
+ * Elektronik Kart Dizgi & DIP Ara Stok ekranı.
  *
- * /dizgi-portal veya ?portal=dizgi adresinde ana uygulama kabuğu olmadan açılır.
+ * `role === 'dizgi'` hesapları uygulama içinde yalnızca bu ekranı görür.
  * Yalnızca dizgi iş paketleri ve DIP ara stok bakiyeleri okunur; SMD/DIP adımları
- * ilerletilebilir. QC onayı bu portalda bulunmaz.
+ * ilerletilebilir. Yeni paket, silme ve QC onayı bu ekranda bulunmaz.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -42,9 +42,18 @@ import {
   tamamlaDizgiSmd,
   updateDizgiPublic,
 } from './stokApi';
+import { AppUser } from '../types';
 import { DizgiPortalKayit } from './types';
 
 type Tema = 'light' | 'dark';
+
+interface DizgiPortalPageProps {
+  /** Ana EWATT kabuğunun içinde gösterilir; kendi başlığı/rotasını çizmez. */
+  embedded?: boolean;
+  /** Uygulama teması; gömülü modda Header'daki tema seçiciyle senkron kalır. */
+  theme?: Tema;
+  user?: AppUser | null;
+}
 
 const THEME_KEY = 'ewatt_dizgi_theme';
 const TAMAMLANAN_DURUMLAR = ['ewatt_devredildi', 'stok_onaylandi'];
@@ -94,8 +103,8 @@ function durumRengi(durum: string | null | undefined, koyu: boolean): string {
     : 'border-slate-200 bg-slate-50 text-slate-600';
 }
 
-export const DizgiPortalPage: React.FC = () => {
-  const [tema, setTema] = useState<Tema>(temaBaslat);
+export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = false, theme, user }) => {
+  const [tema, setTema] = useState<Tema>(() => theme || temaBaslat());
   const [kayitlar, setKayitlar] = useState<DizgiPortalKayit[]>([]);
   const [yukleniyor, setYukleniyor] = useState(true);
   const [hata, setHata] = useState<string | null>(null);
@@ -108,13 +117,17 @@ export const DizgiPortalPage: React.FC = () => {
   const koyu = tema === 'dark';
 
   useEffect(() => {
+    if (theme) {
+      setTema(theme);
+      return;
+    }
     try {
       localStorage.setItem(THEME_KEY, tema);
     } catch {
       // Depolama kapalıysa tema yalnızca bu oturumda kalır.
     }
     document.documentElement.setAttribute('data-theme', tema);
-  }, [tema]);
+  }, [tema, theme]);
 
   const uyar = useCallback((baslik: string, govde: string) => {
     playNotificationSound();
@@ -157,7 +170,7 @@ export const DizgiPortalPage: React.FC = () => {
         const yeni = kayit.kayit_turu === 'ara_stok'
           ? `DIP Ara Stoğa yeni bakiye: ${kayit.part_ad} · ${kayit.adet} adet`
           : `${kayit.takip_kodu || 'Yeni iş'} · ${kayit.adet} adet · ${dizgiDurumLabel(kayit.durum || '')}`;
-        uyar('EWATT • DİZGİ • PORTAL — Yeni Talimat', yeni);
+        uyar('EWATT | STK • MFG • SRV — Dizgi Atölyesi — Yeni Talimat', yeni);
       }
       bilinenIdRef.current.add(kayit.id);
       void yukle(true);
@@ -213,7 +226,7 @@ export const DizgiPortalPage: React.FC = () => {
     try {
       await islem();
       await yukle(true);
-      uyar('EWATT • DİZGİ • PORTAL', mesaj);
+      uyar('EWATT | STK • MFG • SRV — Dizgi Atölyesi', mesaj);
     } catch (err: any) {
       setHata(err?.message || 'İşlem tamamlanamadı.');
     } finally {
@@ -228,9 +241,9 @@ export const DizgiPortalPage: React.FC = () => {
     }
     const izin = await requestPushPermission();
     if (izin) {
-      await initPushForUser('ewatt-dizgi-atolye', {
+      await initPushForUser(user?.id || 'ewatt-dizgi-atolye', {
         role: 'dizgi',
-        fullName: 'EWATT • DİZGİ • PORTAL Atölyesi',
+        fullName: user?.fullName || 'Dizgi Atölyesi',
         isFounder: false,
       });
     }
@@ -243,6 +256,28 @@ export const DizgiPortalPage: React.FC = () => {
 
   const notunuAl = (id: string) => (notlar[id] || '').trim() || null;
 
+  const canliRozet = (
+    <span className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-black tracking-wide ${
+      koyu
+        ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
+        : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+    }`}>
+      <CircleDot className="h-3 w-3" /> Canlı
+    </span>
+  );
+  const bildirimButonu = (
+    <button type="button" onClick={() => void bildirimAc()} className={btnYardimci} title="Sesli ve push bildirimlerini aç">
+      <BellRing className="h-4 w-4" />
+      <span className="hidden lg:inline">Bildirimler</span>
+    </button>
+  );
+  const yenileButonu = (
+    <button type="button" onClick={() => void yukle()} className={btnYardimci} title="Listeyi yenile" disabled={yukleniyor}>
+      <RefreshCw className={`h-4 w-4 ${yukleniyor ? 'animate-spin' : ''}`} />
+      <span className="hidden lg:inline">Yenile</span>
+    </button>
+  );
+
   const istatistikler = [
     { label: 'DIP Ara Stokta Bekleyen', value: sayimlar.araStok, accent: '#F59E0B', icon: <Layers3 className="h-4 w-4" />, iconKoyu: 'bg-amber-500/15 text-amber-300', iconAcik: 'bg-amber-50 text-amber-600' },
     { label: 'Aktif SMD’de Olan', value: sayimlar.smd, accent: '#0EA5E9', icon: <CircleDot className="h-4 w-4" />, iconKoyu: 'bg-sky-500/15 text-sky-300', iconAcik: 'bg-sky-50 text-sky-600' },
@@ -251,55 +286,67 @@ export const DizgiPortalPage: React.FC = () => {
   ];
 
   return (
-    <div className={`min-h-screen font-sans transition-colors ${koyu ? 'bg-[#0B132B] text-slate-100' : 'bg-[#F6F8F6] text-[#3A3A3A]'}`}>
-      <header className={`sticky top-0 z-20 border-b backdrop-blur-xl ${koyu ? 'border-slate-700/70 bg-[#0B132B]/90' : 'border-slate-200 bg-white/90'}`}>
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-3 py-3 sm:px-5">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            <div className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl border ${koyu ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-white'}`}>
-              <img src={EWATT_LOGO_SRC} alt="EWATT" className="h-8 w-auto max-w-[80px] object-contain sm:h-9" />
-            </div>
-            <div className="min-w-0">
-              <div className={`truncate text-[15px] font-black tracking-tight sm:text-lg ${metin}`}>
-                <span>EWATT</span>{' '}
-                <span className="font-black text-[#E30A17]">•</span>{' '}
-                <span>DİZİ</span>{' '}
-                <span className="font-black text-[#2D9CDB]">•</span>{' '}
-                <span>PORTAL</span>
+    <div className={`font-sans transition-colors ${
+      embedded
+        ? koyu ? 'text-slate-100' : 'text-[#2B2B2B]'
+        : `min-h-screen ${koyu ? 'bg-[#0B132B] text-slate-100' : 'bg-[#F6F8F6] text-[#3A3A3A]'}`
+    }`}>
+      {!embedded && (
+        <header className={`sticky top-0 z-20 border-b backdrop-blur-xl ${koyu ? 'border-slate-700/70 bg-[#0B132B]/90' : 'border-slate-200 bg-white/90'}`}>
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-3 py-3 sm:px-5">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <div className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl border ${koyu ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-white'}`}>
+                <img src={EWATT_LOGO_SRC} alt="EWATT" className="h-8 w-auto max-w-[80px] object-contain sm:h-9" />
               </div>
-              <div className={`truncate text-[10px] font-semibold tracking-wide sm:text-xs ${altMetin}`}>
-                Elektronik Kart Dizgi &amp; Üretim Takip Sistemi
+              <div className="min-w-0">
+                <div className={`truncate text-[15px] font-black tracking-tight sm:text-lg ${metin}`}>
+                  <span>EWATT</span>{' '}
+                  <span className="font-black text-[#E30A17]">•</span>{' '}
+                  <span>DİZİ</span>{' '}
+                  <span className="font-black text-[#2D9CDB]">•</span>{' '}
+                  <span>PORTAL</span>
+                </div>
+                <div className={`truncate text-[10px] font-semibold tracking-wide sm:text-xs ${altMetin}`}>
+                  Elektronik Kart Dizgi &amp; Üretim Takip Sistemi
+                </div>
               </div>
             </div>
+            <div className="flex items-center gap-2">
+              {canliRozet}
+              <button
+                type="button"
+                onClick={() => setTema((prev) => (prev === 'light' ? 'dark' : 'light'))}
+                className={btnYardimci}
+                aria-label={koyu ? 'Açık temaya geç' : 'Koyu temaya geç'}
+                title={koyu ? 'Açık tema' : 'Koyu tema'}
+              >
+                {koyu ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                <span className="hidden lg:inline">{koyu ? 'Açık' : 'Koyu'}</span>
+              </button>
+              {bildirimButonu}
+              {yenileButonu}
+            </div>
+          </div>
+        </header>
+      )}
+
+      {embedded && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className={`truncate text-lg font-black tracking-tight sm:text-2xl ${metin}`}>
+              Elektronik Kart Dizgi &amp; DIP Ara Stok
+            </h1>
+            <p className={`mt-0.5 text-xs ${altMetin}`}>
+              SMD/DIP adımları ve DIP ara stok bakiyeleri canlı olarak yansır.
+            </p>
           </div>
           <div className="flex items-center gap-2">
-            <span className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-black tracking-wide ${
-              koyu
-                ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
-                : 'border-emerald-200 bg-emerald-50 text-emerald-700'
-            }`}>
-              <CircleDot className="h-3 w-3" /> Canlı
-            </span>
-            <button
-              type="button"
-              onClick={() => setTema((prev) => (prev === 'light' ? 'dark' : 'light'))}
-              className={btnYardimci}
-              aria-label={koyu ? 'Açık temaya geç' : 'Koyu temaya geç'}
-              title={koyu ? 'Açık tema' : 'Koyu tema'}
-            >
-              {koyu ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-              <span className="hidden lg:inline">{koyu ? 'Açık' : 'Koyu'}</span>
-            </button>
-            <button type="button" onClick={() => void bildirimAc()} className={btnYardimci} title="Sesli ve push bildirimlerini aç">
-              <BellRing className="h-4 w-4" />
-              <span className="hidden lg:inline">Bildirimler</span>
-            </button>
-            <button type="button" onClick={() => void yukle()} className={btnYardimci} title="Listeyi yenile" disabled={yukleniyor}>
-              <RefreshCw className={`h-4 w-4 ${yukleniyor ? 'animate-spin' : ''}`} />
-              <span className="hidden lg:inline">Yenile</span>
-            </button>
+            {canliRozet}
+            {bildirimButonu}
+            {yenileButonu}
           </div>
         </div>
-      </header>
+      )}
 
       <main className="mx-auto max-w-6xl space-y-5 px-3 py-4 sm:px-5 sm:py-6">
         {bildirimDurumu && (

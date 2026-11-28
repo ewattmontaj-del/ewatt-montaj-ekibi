@@ -131,7 +131,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
     });
   }, [orders]);
 
-  // Atölye portalındaki SMD tamamlamaları admin ekranına canlı düşer ve
+  // Dizgi Atölyesi ekranındaki SMD tamamlamaları admin ekranına canlı düşer ve
   // OneSignal / tarayıcı bildirimi + ses ile duyurulur. QC onayı burada kalır.
   useEffect(() => {
     if (!isStokAdmin) return;
@@ -150,7 +150,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
           type: 'status',
           title: 'SMD Tamamlandı — DIP Ara Stoğa Alındı',
           body: `${kayit.takip_kodu || 'İş paketi'} · ${kayit.part_ad} · ${kayit.adet} adet`,
-          actor: 'EWATT • DİZGİ • PORTAL',
+          actor: 'Dizgi Atölyesi',
         });
       }
       void reloadRef.current();
@@ -235,6 +235,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
         firmaSorumlu: yeni.firmaSorumlu || DIZGI_FASON_VARSAYILAN,
       });
       onShowToast(`${olusturulan.takip_kodu} dizgi iş paketi oluşturuldu.`, 'success');
+      playNotificationSound();
       notifyApp({
         type: 'order',
         title: 'Yeni Dizgi İş Paketi',
@@ -345,6 +346,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
         `${adet} adet ara stoktan çekildi. ${sonuc.takip_kodu} DIP iş paketi açıldı; kalan bakiye ${sonuc.kalan_bakiye}.`,
         'success'
       );
+      playNotificationSound();
       notifyApp({
         type: 'order',
         title: 'DIP Ara Stoktan DIP Dizgiye Gönderildi',
@@ -422,7 +424,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
             </p>
           </div>
           <span className="rounded-lg border border-[#2D9CDB]/25 bg-[#0e1b33]/60 px-2 py-1 text-[10px] font-bold text-[#8FD3FF]">
-            EWATT • DİZGİ • PORTAL ile canlı
+            Dizgi Atölyesi ile canlı
           </span>
         </div>
         <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
@@ -810,7 +812,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
         <div className="space-y-3">
           <div className="rounded-xl border border-[#2D9CDB]/25 bg-[#0e1b33]/60 p-3 text-[11px] text-gray-300">
             Girilen adet ara stok bakiyesinden otomatik düşülür ve yeni DIP iş paketi
-            <b className="text-white"> EWATT • DİZGİ • PORTAL </b> uygulamasına canlı düşer. Atölyeye sesli/push bildirim gider.
+            <b className="text-white"> Dizgi Atölyesi </b> ekranına canlı düşer. Atölyeye sesli/push bildirim gider.
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Çekilecek Adet" required hint="Mevcut bakiyeyi aşamazsınız.">

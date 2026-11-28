@@ -219,7 +219,7 @@ BEGIN
       NEW.email,
       COALESCE(NEW.raw_user_meta_data->>'full_name', ''),
       CASE
-        WHEN COALESCE(NEW.raw_user_meta_data->>'role', 'Montaj Ekibi') IN ('Montaj Ekibi', 'Müdür')
+        WHEN COALESCE(NEW.raw_user_meta_data->>'role', 'Montaj Ekibi') IN ('Montaj Ekibi', 'Müdür', 'dizgi')
           THEN COALESCE(NEW.raw_user_meta_data->>'role', 'Montaj Ekibi')
         ELSE 'Montaj Ekibi'
       END,
@@ -329,7 +329,7 @@ BEGIN
       id = auth.uid()
       AND approval_status = 'pending'
       AND is_founder = false
-      AND role IN ('Montaj Ekibi', 'Müdür')
+      AND role IN ('Montaj Ekibi', 'Müdür', 'dizgi')
     );
 
   -- GÜNCELLEME: yönetici tüm satırları; kullanıcı kendi satırını

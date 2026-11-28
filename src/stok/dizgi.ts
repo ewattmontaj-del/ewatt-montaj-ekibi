@@ -108,9 +108,9 @@ export function dizgiPortalAktifMi(durum: string | null | undefined): boolean {
   return DIZGI_PORTAL_AKTIF_DURUMLAR.includes(durum as DizgiDurumu);
 }
 
-/** Bağımsız atölye uygulamasının (PWA) açılış adresi. */
+/** Dizgi Atölyesi ekranının açıldığı ana EWATT uygulaması (tek PWA kimliği). */
 export function dizgiPortalUrl(): string {
-  return `${dizgiSiteBaseUrl()}/?portal=dizgi`;
+  return `${dizgiSiteBaseUrl()}/`;
 }
 
 export const dizgiDurumLabel = (durum: string): string =>

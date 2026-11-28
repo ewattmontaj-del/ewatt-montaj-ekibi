@@ -33,7 +33,7 @@ import { ShippingModal } from './components/ShippingModal';
 import { CustomerTrackingPage } from './components/CustomerTrackingPage';
 import { DizgiTrackingPage } from './components/DizgiTrackingPage';
 import { DizgiPortalPage } from './stok/DizgiPortalPage';
-import { isDizgiPortalLocation } from './lib/portalMeta';
+import { isDizgiRole } from './lib/roles';
 import { ServiceReceiptModal } from './components/ServiceReceiptModal';
 import { Siparisler } from './components/Siparisler';
 import { AuthScreen } from './components/AuthScreen';
@@ -320,12 +320,6 @@ export default function App() {
     }
   });
 
-  /**
-   * Bağımsız EWATT • DİZGİ • PORTAL atölye uygulaması. Ana uygulama kabuğundan,
-   * menülerden ve oturum ekranlarından tamamen bağımsız olarak açılır.
-   */
-  const [isDizgiPortal] = useState(() => isDizgiPortalLocation());
-
   // Admin İçeriden Önizleme Durumu
   const [adminPreviewDevice, setAdminPreviewDevice] = useState<DeviceRecord | null>(null);
 
@@ -337,7 +331,6 @@ export default function App() {
       setCustomerCode(trackParam.trim().toUpperCase());
     }
     setDizgiToken(searchParams.get('dizgi')?.trim() || null);
-    if (isDizgiPortalLocation()) window.location.reload();
   }, []);
 
   useEffect(() => {
@@ -686,11 +679,6 @@ export default function App() {
   // Active in-shop repairs count (not yet delivered)
   const activeRepairsCount = devices.filter((d) => d.status !== 'Teslim Edildi').length;
 
-  // 0.0 BAĞIMSIZ EWATT • DİZGİ • PORTAL PORTALI — menü, oturum ve ana uygulama kabuğu yok.
-  if (isDizgiPortal) {
-    return <DizgiPortalPage />;
-  }
-
   // 0. İNTERNET BAĞLANTISI KESİLİNCE ÇÖKMESİN - 'Bağlantı yok, tekrar dene' EKRANI
   if (!isOnline) {
     return (
@@ -818,6 +806,10 @@ export default function App() {
     );
   }
 
+  // Dizgi Atölyesi hesabı URL'den başka sekmeye yönlendirilse bile burada kalır.
+  const dizgiOnly = isDizgiRole(user.role);
+  const visibleTab: ActiveTab = dizgiOnly ? 'dizgi' : activeTab;
+
   const handleToggleTheme = async () => {
     if (!user) return;
     const nextTheme: UserTheme = userTheme === 'light' ? 'dark' : 'light';
@@ -847,8 +839,10 @@ export default function App() {
       }`}
     >
       <Header
-        activeTab={activeTab}
-        onTabChange={setActiveTab}
+        activeTab={visibleTab}
+        onTabChange={(tab) => {
+          if (!dizgiOnly) setActiveTab(tab);
+        }}
         onOpenNewRecordModal={() => {
           setDeviceToEdit(null);
           setIsRecordModalOpen(true);
@@ -865,7 +859,11 @@ export default function App() {
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl mx-auto w-full px-3 sm:px-6 lg:px-8 pt-4 sm:pt-8 min-w-0">
-        {activeTab === 'panel' && (
+        {visibleTab === 'dizgi' && (
+          <DizgiPortalPage embedded theme={userTheme} user={user} />
+        )}
+
+        {visibleTab === 'panel' && (
           <div className="space-y-4">
             {/* TEKNİK SERVİS bölüm sekmeleri: Servis / Cihaz Takibi / Müşteriler */}
             <nav className="neon-glow-card rounded-2xl px-2 sm:px-4 py-1.5 flex items-center gap-1.5 sm:gap-3 overflow-x-auto no-scrollbar">
@@ -937,14 +935,14 @@ export default function App() {
           </div>
         )}
 
-        {activeTab === 'stok' && (
+        {visibleTab === 'stok' && (
           <StokModule
             currentUser={user}
             onShowToast={showToast}
           />
         )}
 
-        {activeTab === 'siparisler' && (
+        {visibleTab === 'siparisler' && (
           <Siparisler
             currentUser={user}
             onShowToast={showToast}
@@ -952,7 +950,7 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'onaylar' && (
+        {visibleTab === 'onaylar' && (
           <ApprovalManagement
             currentUser={user}
             onShowToast={showToast}
@@ -960,7 +958,7 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'gecmis' && <AuditLog />}
+        {visibleTab === 'gecmis' && <AuditLog />}
       </main>
 
       {/* Cihaz Kayıt / Düzenleme Modalı */}

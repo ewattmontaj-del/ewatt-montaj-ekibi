@@ -264,7 +264,7 @@ export interface DizgiAraStokBakiyesi {
   updated_at?: string;
 }
 
-/** EWATT • DİZGİ • PORTAL portalının salt-okunur canlı besleme satırı. */
+/** Dizgi Atölyesi ekranının salt-okunur canlı besleme satırı. */
 export interface DizgiPortalKayit {
   id: string;
   kayit_turu: 'paket' | 'ara_stok';

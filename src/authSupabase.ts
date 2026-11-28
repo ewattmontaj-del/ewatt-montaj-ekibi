@@ -326,3 +326,27 @@ export async function deleteUserSupabase(uid: string): Promise<boolean> {
   await logAction('delete', 'profiles', String(uid), data[0] as Record<string, unknown>, null);
   return true;
 }
+
+/** Yönetici: kullanıcının görevini değiştirir (dizgi atölyesi dahil). */
+export async function updateUserRoleSupabase(uid: string, role: UserRole): Promise<AppUser> {
+  const { data: oldProfile } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('id', uid)
+    .maybeSingle();
+
+  const { data, error } = await supabase
+    .from('profiles')
+    .update({ role, updated_at: new Date().toISOString() })
+    .eq('id', uid)
+    .select()
+    .maybeSingle();
+  if (error) {
+    throw new Error(`Görev güncellenemedi: ${error.message}`);
+  }
+  if (!data) {
+    throw new Error('Kullanıcı bulunamadı veya görev değiştirme yetkiniz yok.');
+  }
+  await logAction('update', 'profiles', String(uid), oldProfile as Record<string, unknown> | null, data as Record<string, unknown>);
+  return profileRowToAppUser(data as ProfileRow);
+}

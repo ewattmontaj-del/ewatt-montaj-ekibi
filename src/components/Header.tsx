@@ -3,7 +3,8 @@ import { ActiveTab, AppUser, UserTheme } from '../types';
 import { BrandLogo } from './BrandLogo';
 import { UserAvatar } from './UserAvatar';
 import { NotificationBell } from './NotificationBell';
-import { Wrench, Plus, Package, ShieldCheck, Sun, Moon, History, Boxes, Bell } from 'lucide-react';
+import { Wrench, Plus, Package, ShieldCheck, Sun, Moon, History, Boxes, Bell, CircuitBoard } from 'lucide-react';
+import { isDizgiRole, roleLabel } from '../lib/roles';
 
 interface HeaderProps {
   activeTab: ActiveTab;
@@ -86,8 +87,15 @@ export const Header: React.FC<HeaderProps> = ({
     });
   }
 
-  // Herkes tüm sekmeleri görür (e-posta tabanlı kısıtlama kaldırıldı).
-  const tabs = allTabs;
+  // DİZGİ ATÖLYESİ: diğer tüm sekmeler tamamen gizlenir; yalnızca kendi ekranı.
+  const dizgiOnly = isDizgiRole(currentUser.role);
+  const tabs: typeof allTabs = dizgiOnly
+    ? [{
+        id: 'dizgi',
+        label: 'DİZGİ & ARA STOK',
+        icon: <CircuitBoard className="w-5 h-5" />,
+      }]
+    : allTabs;
 
   return (
     <header className="theme-header-bg sticky top-0 z-40 pb-1">
@@ -159,7 +167,7 @@ export const Header: React.FC<HeaderProps> = ({
                   {currentUser.fullName}
                 </div>
                 <div className="text-[10px] font-bold text-gray-400">
-                  {currentUser.role}
+                  {roleLabel(currentUser.role)}
                 </div>
               </div>
             </button>

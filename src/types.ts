@@ -51,7 +51,7 @@ export interface DeviceRecord {
 // Backward compatibility alias
 export type Customer = DeviceRecord;
 
-export type ActiveTab = 'panel' | 'musteriler' | 'cihaz_takip' | 'siparisler' | 'onaylar' | 'stok' | 'gecmis';
+export type ActiveTab = 'panel' | 'musteriler' | 'cihaz_takip' | 'siparisler' | 'onaylar' | 'stok' | 'gecmis' | 'dizgi';
 
 export type DeviceStockStatus = 'Var' | 'Yok' | 'Siparişle';
 
@@ -93,8 +93,8 @@ export interface StockMovementRecord {
   createdAt: string;
 }
 
-// 'admin' | 'montaj' → e-posta tabanlı yeni rol sistemi (src/lib/roles.ts)
-export type UserRole = 'Müdür' | 'Yönetici' | 'Montaj Ekibi' | 'admin' | 'montaj';
+// E-posta tabanlı eski roller korunur; dizgi atölyesi ayrı bir görevdir.
+export type UserRole = 'Müdür' | 'Yönetici' | 'Montaj Ekibi' | 'admin' | 'montaj' | 'dizgi';
 export type UserApprovalStatus = 'approved' | 'pending' | 'rejected';
 export type UserTheme = 'dark' | 'light';
 

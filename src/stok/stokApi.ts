@@ -8,6 +8,7 @@
 import { supabase } from '../supabaseClient';
 import { getCurrentUser } from '../authService';
 import { assertStokAdmin, isStokAdminUser, STOK_ADMIN_REQUIRED_MESSAGE } from './permissions';
+import { isDizgiRole } from '../lib/roles';
 import {
   BottleneckPart,
   BulkDeviceExitResult,
@@ -160,12 +161,12 @@ function requireStokAdmin(): void {
 }
 
 /**
- * ?dizgi=TOKEN gibi oturumsuz herkese açık bağlantılar bu kapıyı kullanmaz.
- * Yalnızca oturum açmış bir kullanıcı admin değilse işlemi engeller.
+ * ?dizgi=TOKEN gibi oturumsuz bağlantılar ve `dizgi` görevli atölye hesapları
+ * SMD/DIP adımlarını ilerletebilir. Diğer oturum açmış kullanıcılar engellenir.
  */
 function requireStokAdminIfSignedIn(): void {
   const user = getCurrentUser();
-  if (user && !isStokAdminUser(user)) {
+  if (user && !isStokAdminUser(user) && !isDizgiRole(user.role)) {
     throw new Error(STOK_ADMIN_REQUIRED_MESSAGE);
   }
 }
@@ -1340,13 +1341,13 @@ export async function fetchDizgiAraStok(): Promise<DizgiAraStokBakiyesi[]> {
   }));
 }
 
-/** EWATT • DİZGİ • PORTAL portalı: yalnızca dizgi paketleri ve ara stok satırları. */
+/** Dizgi Atölyesi canlı akışı: yalnızca dizgi paketleri ve ara stok satırları. */
 export async function fetchDizgiPortalFeed(): Promise<DizgiPortalKayit[]> {
   const { data, error } = await supabase
     .from('ewatt_dizgi_portal_feed')
     .select('*')
     .order('updated_at', { ascending: false });
-  if (error) throw fail(error, 'Dizgi portalı verileri yüklenemedi.');
+  if (error) throw fail(error, 'Dizgi Atölyesi verileri yüklenemedi.');
   return (data || []) as DizgiPortalKayit[];
 }
 

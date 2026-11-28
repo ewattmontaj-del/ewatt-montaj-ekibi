@@ -18,25 +18,6 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="EWATT | STK • MFG • SRV" />
 
-    <!-- Tek index.html: bağımsız DİZGI PWA'sı için başlık ve manifest değişimi
-         React yüklenmeden önce uygulanır; ana uygulama adresleri etkilenmez. -->
-    <script>
-      (function () {
-        var path = location.pathname.replace(/\/+$/, '');
-        var portal = path === '/dizgi-portal' || path.indexOf('/dizgi-portal/') === 0 ||
-          new URLSearchParams(location.search).get('portal') === 'dizgi';
-        if (!portal) return;
-        document.title = 'EWATT • DİZGİ • PORTAL';
-        document.documentElement.setAttribute('data-ewatt-portal', 'dizgi');
-        document.documentElement.setAttribute('data-theme', 'light');
-        document.querySelectorAll('link[rel="manifest"]').forEach(function (link) { link.remove(); });
-        var manifest = document.createElement('link');
-        manifest.rel = 'manifest';
-        manifest.href = '/manifest-dizgi.json';
-        document.head.appendChild(manifest);
-      })();
-    </script>
-
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">

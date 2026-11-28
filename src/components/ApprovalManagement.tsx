@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { AppUser } from '../types';
+import { AppUser, UserRole } from '../types';
 import {
   fetchAllUsersSupabase,
   approveUserSupabase,
   rejectUserSupabase,
   deleteUserSupabase,
+  updateUserRoleSupabase,
 } from '../authSupabase';
+import { normalizeRole, ROLE_OPTIONS, roleLabel } from '../lib/roles';
 import { formatTimeTR } from '../utils/dateFormat';
 import { UserAvatar } from './UserAvatar';
 import { 
@@ -80,7 +82,7 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
       onPendingCountChange?.(
         Math.max(0, users.filter((u) => u.approvalStatus === 'pending').length - 1)
       );
-      onShowToast(`${user.fullName} (${user.role}) onaylandı, artık giriş yapabilir.`, 'success');
+      onShowToast(`${user.fullName} (${roleLabel(user.role)}) onaylandı, artık giriş yapabilir.`, 'success');
       loadUsers(true);
     } catch (err: any) {
       onShowToast(err?.message || 'Onaylama işlemi başarısız', 'error');
@@ -135,6 +137,31 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
     } catch (err: any) {
       onShowToast(err?.message || 'Silinemedi', 'error');
     }
+  };
+
+  const handleRoleChange = async (target: AppUser, role: UserRole) => {
+    if (!isManager) {
+      onShowToast('Sadece Müdür veya Yönetici görev değiştirebilir.', 'error');
+      return;
+    }
+    if (target.role === role) return;
+    setActionInProgress(target.id);
+    try {
+      const updated = await updateUserRoleSupabase(target.id, role);
+      setUsers((prev) => prev.map((u) => (u.id === target.id ? updated : u)));
+      onShowToast(`${updated.fullName} görevi ${roleLabel(role)} olarak güncellendi.`, 'success');
+    } catch (err: any) {
+      onShowToast(err?.message || 'Görev güncellenemedi.', 'error');
+    } finally {
+      setActionInProgress(null);
+    }
+  };
+
+  const roleValueForSelect = (role?: string): UserRole => {
+    const normalized = normalizeRole(role);
+    if (normalized === 'dizgi' || normalized === 'dizgi atölyesi') return 'dizgi';
+    if (normalized === 'montaj' || normalized === 'montaj ekibi') return 'Montaj Ekibi';
+    return 'Müdür';
   };
 
   const pendingUsers = users.filter((u) => u.approvalStatus === 'pending');
@@ -281,7 +308,7 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
                       <span>•</span>
                       <span className="flex items-center gap-1 font-bold text-white">
                         <Briefcase className="w-3.5 h-3.5 text-[#2ED9A0]" />
-                        Talep Edilen Görev: <strong className="text-[#2ED9A0]">{user.role}</strong>
+                        Talep Edilen Görev: <strong className="text-[#2ED9A0]">{roleLabel(user.role)}</strong>
                       </span>
                     </div>
                   </div>
@@ -353,7 +380,21 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
                   <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs text-gray-400 mt-0.5">
                     <span className="text-[#2ED9A0] font-mono break-all sm:truncate max-w-full">{user.email}</span>
                     <span className="hidden sm:inline">•</span>
-                    <span className="font-semibold text-gray-300 shrink-0">{user.role}</span>
+                    {isManager ? (
+                      <select
+                        aria-label={`${user.fullName} görevini değiştir`}
+                        value={roleValueForSelect(user.role)}
+                        onChange={(event) => void handleRoleChange(user, event.target.value as UserRole)}
+                        disabled={actionInProgress === user.id}
+                        className="max-w-full rounded-lg border border-[#2D9CDB]/40 bg-[#0e1b33] px-2 py-1 text-[11px] font-bold text-[#2ED9A0] outline-none cursor-pointer disabled:opacity-50"
+                      >
+                        {ROLE_OPTIONS.map((option) => (
+                          <option key={option.value} value={option.value}>{option.label}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="font-semibold text-gray-300 shrink-0">{roleLabel(user.role)}</span>
+                    )}
                   </div>
                 </div>
               </div>

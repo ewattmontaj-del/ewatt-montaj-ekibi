@@ -1,11 +1,88 @@
 -- supabase/stok_schema_v20_dizgi_portal_ara_stok.sql
--- EWatt | DIZGI portalı + SMD → DIP Ara Stok bakiyesi ve kısmi adet çekme.
+-- EWatt Dizgi Atölyesi + SMD → DIP Ara Stok bakiyesi ve kısmi adet çekme.
 --
 -- Ön koşul: v16 (stok_parts.kod), v17 (kart dizgi), v18/v19 (güvenlik) uygulanmış olmalı.
 -- Mevcut ?dizgi=TOKEN linkleri ve QC onayı değiştirilmez; yalnızca yeni durum,
--- yeni tablolar, yeni RPC'ler ve salt-okunur portal beslemesi eklenir.
+-- yeni tablolar, yeni RPC'ler ve canlı besleme eklenir.
 --
 -- Supabase SQL Editor'da bir kez çalıştırın.
+
+-- ---------------------------------------------------------------- 0) DİZGİ ATÖLYESİ ROLLERİ
+-- Dizgi hesabı yalnızca SMD/DIP adımlarını ilerletebilir; QC ve ara stok çekme
+-- admin'de kalır. Onaylanmamış dizgi hesapları yetki alamaz.
+
+create or replace function public.ewatt_is_dizgi_user()
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if auth.role() = 'service_role' then
+    return true;
+  end if;
+  if auth.uid() is null or to_regclass('public.profiles') is null then
+    return false;
+  end if;
+  return exists (
+    select 1
+      from public.profiles p
+     where p.id = auth.uid()
+       and p.approval_status = 'approved'
+       and lower(btrim(coalesce(p.role, ''))) in ('dizgi', 'dizgi atölyesi')
+  );
+end;
+$$;
+
+revoke all on function public.ewatt_is_dizgi_user() from public, anon;
+grant execute on function public.ewatt_is_dizgi_user() to authenticated, service_role;
+
+-- Kayıt tetikleyicisi 'dizgi' görevini de kabul etsin; aksi halde yeni
+-- Dizgi Atölyesi başvuruları sessizce 'Montaj Ekibi' olarak yazılır.
+create or replace function public.ewatt_sync_auth_user_to_profile() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if to_regclass('public.profiles') is null then
+    raise notice 'on_auth_user_sync: profiles tablosu yok; profil satiri olusturulmadi.';
+    return new;
+  end if;
+
+  if (select count(*) from information_schema.columns
+      where table_schema = 'public'
+        and table_name = 'profiles'
+        and column_name in ('id', 'email', 'full_name', 'role', 'avatar',
+                            'approval_status', 'is_founder')) < 7 then
+    raise notice 'on_auth_user_sync: profiles kolonlari eksik; profil satiri olusturulmadi.';
+    return new;
+  end if;
+
+  if exists (select 1 from public.profiles where id = new.id) then
+    update public.profiles set email = new.email where id = new.id;
+  else
+    insert into public.profiles (id, email, full_name, role, avatar, approval_status, is_founder)
+    values (
+      new.id,
+      new.email,
+      coalesce(new.raw_user_meta_data->>'full_name', ''),
+      case
+        when coalesce(new.raw_user_meta_data->>'role', 'Montaj Ekibi') in ('Montaj Ekibi', 'Müdür', 'dizgi')
+          then coalesce(new.raw_user_meta_data->>'role', 'Montaj Ekibi')
+        else 'Montaj Ekibi'
+      end,
+      new.raw_user_meta_data->>'avatar',
+      'pending',
+      false
+    );
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_sync on auth.users;
+create trigger on_auth_user_sync
+after insert or update of email on auth.users
+for each row execute function public.ewatt_sync_auth_user_to_profile();
 
 -- ---------------------------------------------------------------- 1) YENİ DURUM
 
@@ -258,7 +335,11 @@ begin
     raise exception 'Takip linki geçersiz.';
   end if;
 
-  if auth.uid() is not null and not public.ewatt_is_stok_admin_user() then
+  -- Dış link (anon), stok admini veya onaylı dizgi atölyesi ilerletebilir.
+  -- QC onayı ve ara stoktan çekme yalnızca admin'de kalır.
+  if auth.uid() is not null
+     and not public.ewatt_is_stok_admin_user()
+     and not public.ewatt_is_dizgi_user() then
     raise exception 'Bu işlem için yalnızca admin yetkisi gereklidir.';
   end if;
 
