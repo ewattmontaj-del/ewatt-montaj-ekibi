@@ -18,7 +18,7 @@ declare const Deno: {
 const MAX_LEN = 500;
 
 const CORS_HEADERS = {
-  'Access-Control-Allow-Origin': 'https://ewatt-teknik-servis.netlify.app',
+  'Access-Control-Allow-Origin': 'https://ewatt-montaj-ekibi.vercel.app',
 } as const;
 
 function json(status: number, body: unknown): Response {
@@ -71,6 +71,16 @@ Deno.serve(async (req: Request) => {
   if (error || !data?.user) {
     console.error('telegram-notify 401: oturum doğrulanamadı');
     return json(401, { ok: false, error: 'unauthorized' });
+  }
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('approval_status')
+    .eq('id', data.user.id)
+    .maybeSingle();
+  if (!profile || profile.approval_status !== 'approved') {
+    console.error('telegram-notify 403: onaylanmamış hesap');
+    return json(403, { ok: false, error: 'forbidden' });
   }
 
   let payload: Record<string, unknown>;

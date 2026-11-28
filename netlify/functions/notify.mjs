@@ -3,7 +3,8 @@ import { createClient } from "@supabase/supabase-js";
 const ONESIGNAL_APP_ID = process.env.ONESIGNAL_APP_ID || process.env.VITE_ONESIGNAL_APP_ID;
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
-const ORIGIN = process.env.URL || process.env.APP_URL || "https://ewatt-teknik-servis.netlify.app";
+const ORIGIN = process.env.URL || process.env.APP_URL || "https://ewatt-montaj-ekibi.vercel.app";
+const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -22,6 +23,22 @@ export async function handler(event) {
   if (!token) return json(401, { error: "Giriş gerekli" });
   const { data: { user }, error } = await supabase.auth.getUser(token);
   if (error || !user) return json(401, { error: "Geçersiz oturum" });
+
+  const profileClient = SERVICE_ROLE_KEY
+    ? createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
+    : createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        global: { headers: { Authorization: `Bearer ${token}` } },
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+  const { data: profile } = await profileClient
+    .from("profiles")
+    .select("approval_status")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (!profile || profile.approval_status !== "approved") {
+    return json(403, { error: "Onaylanmamış hesap" });
+  }
+
   const { tip, detay } = JSON.parse(event.body || "{}");
   if (!BILDIRIM_TIPLERI[tip]) return json(400, { error: "Geçersiz tip" });
   if (!detay) return json(400, { error: "Detay gerekli" });

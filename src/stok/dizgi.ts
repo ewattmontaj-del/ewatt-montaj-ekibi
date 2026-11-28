@@ -9,7 +9,7 @@ export const DIZGI_FASON_VARSAYILAN = 'DIP Dizgi';
 export const DIZGI_ALICI_BIRIM = 'EWatt Şarj Montaj Ekibi';
 
 /** Yerel geliştirmede üretilen linklerin WhatsApp'ta tıklanabilir olması için gerçek canlı site. */
-export const DIZGI_CANLI_SITE_URL = 'https://ewatt-stk-mfg-srv.netlify.app';
+export const DIZGI_CANLI_SITE_URL = 'https://ewatt-montaj-ekibi.vercel.app';
 
 export const DIZGI_ASAMALAR: { durum: DizgiDurumu; label: string }[] = [
   { durum: 'gonderildi', label: 'Fasona Gönderildi' },

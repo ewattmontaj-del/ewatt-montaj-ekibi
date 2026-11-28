@@ -5,9 +5,9 @@
  * yoksa gönderim atlanır; ağ/ Telegram hataları akışı durdurmaz, yalnızca
  * konsola uyarı yazılır. Token ve diğer gizli değerler burada tutulmaz.
  */
-import { supabase } from '../supabaseClient';
+import { supabase, SUPABASE_URL } from '../supabaseClient';
 
-const ENDPOINT = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/telegram-notify`;
+const ENDPOINT = `${SUPABASE_URL}/functions/v1/telegram-notify`;
 
 export async function sendTelegramNotification(input: {
   title: string;

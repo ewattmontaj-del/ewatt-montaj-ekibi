@@ -18,13 +18,7 @@ const PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || '';
 // Yalnızca ortam değişkenleri; kodda sabit adres/anahtar fallback'i yok.
 const SUPABASE_URL = process.env.SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
-
-const supabase =
-  SUPABASE_URL && SUPABASE_ANON_KEY
-    ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-        auth: { persistSession: false, autoRefreshToken: false },
-      })
-    : null;
+const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 
 if (PUBLIC_KEY && PRIVATE_KEY) {
   webpush.setVapidDetails('mailto:ewatt@localhost', PUBLIC_KEY, PRIVATE_KEY);
@@ -77,10 +71,46 @@ export async function handler(event) {
       console.error('push 401: oturum doğrulanamadı');
       return json(401, { ok: false, error: 'unauthorized' });
     }
+
+    const authData = (await r.json()) || {};
+    const userId = authData?.user?.id || authData?.id;
+    if (!userId) {
+      console.error('push 401: oturum doğrulanamadı');
+      return json(401, { ok: false, error: 'unauthorized' });
+    }
+
+    const profileClient = process.env.SUPABASE_SERVICE_ROLE_KEY
+      ? createClient(SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        })
+      : createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+          global: { headers: { Authorization: `Bearer ${token}` } },
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
+    const { data: profile } = await profileClient
+      .from('profiles')
+      .select('approval_status')
+      .eq('id', userId)
+      .maybeSingle();
+    if (!profile || profile.approval_status !== 'approved') {
+      console.error('push 403: onaylanmamış hesap');
+      return json(403, { ok: false, error: 'forbidden' });
+    }
   } catch {
     console.error('push 401: oturum doğrulanamadı');
     return json(401, { ok: false, error: 'unauthorized' });
   }
+
+  // Abonelik okuma/silme service_role varsa onunla, yoksa onaylı kullanıcı
+  // token'ıyla yapılır. Anon, RLS nedeniyle kayıt göremez.
+  const dataClient = SERVICE_ROLE_KEY
+    ? createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      })
+    : createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        global: { headers: { Authorization: `Bearer ${token}` } },
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
 
   if (!PUBLIC_KEY || !PRIVATE_KEY) {
     return json(200, {
@@ -103,7 +133,7 @@ export async function handler(event) {
 
   let rows = [];
   try {
-    const { data, error } = await supabase
+    const { data, error } = await dataClient
       .from('push_subscriptions')
       .select('id, endpoint, p256dh, auth');
     if (error) throw error;
@@ -140,7 +170,7 @@ export async function handler(event) {
 
   if (deadIds.length) {
     try {
-      const { error } = await supabase.from('push_subscriptions').delete().in('id', deadIds);
+      const { error } = await dataClient.from('push_subscriptions').delete().in('id', deadIds);
       if (error) console.error('Ölü push abonelikleri silinemedi:', error.code || 'bilinmeyen hata');
     } catch (err) {
       console.error('Ölü push abonelikleri silinemedi:', err?.code || 'bilinmeyen hata');

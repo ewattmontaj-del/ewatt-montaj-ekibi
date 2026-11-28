@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import { DeviceStatus } from '../types';
 import { getCargoCompanyWebsite } from '../lib/cargoCompanies';
-import { markReceived } from '../lib/shippingApi';
-import { Truck, Copy, Check, CheckCircle2, ExternalLink, AlertCircle } from 'lucide-react';
+import { Truck, Copy, Check, CheckCircle2, ExternalLink } from 'lucide-react';
 import { formatDateTR, formatDateTimeTR } from '../utils/dateFormat';
 
 /** Müşteri kargo kartının ihtiyaç duyduğu minimum cihaz alanları. */
@@ -22,7 +21,7 @@ export interface CustomerShippingDevice {
 
 interface CustomerShippingProps {
   device: CustomerShippingDevice | null | undefined;
-  /** Teslim onayı başarılı olduktan sonra veriyi tazelemek için çağrılır. */
+  /** Geriye dönük uyumluluk için tutulur; müşteri linki artık hiç yazmaz. */
   onUpdate?: () => void;
 }
 
@@ -37,18 +36,15 @@ function formatDateTime(value?: string | null): string {
  * Müşteri takip sayfasındaki kargo kartı.
  * Yalnızca cihaz "Kargoda" veya "Teslim Edildi" durumundayken görünür.
  */
-export const CustomerShipping: React.FC<CustomerShippingProps> = ({ device, onUpdate }) => {
+export const CustomerShipping: React.FC<CustomerShippingProps> = ({ device }) => {
   const [copied, setCopied] = useState(false);
-  const [isConfirming, setIsConfirming] = useState(false);
-  const [confirmedLocally, setConfirmedLocally] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   if (!device) return null;
   if (device.status !== 'Kargoda' && device.status !== 'Teslim Edildi') return null;
 
   const carrier = (device.shipping_carrier || device.cargoCompany || '').trim();
   const trackingNumber = (device.tracking_number || device.cargoTrackingNo || '').trim();
-  const isDelivered = device.status === 'Teslim Edildi' || confirmedLocally;
+  const isDelivered = device.status === 'Teslim Edildi';
   const deliveredAt = device.received_at || device.deliveredAt || '';
   const carrierWebsite = getCargoCompanyWebsite(carrier);
   const carrierLabel = carrier.replace(/\s*Kargo$/i, '').trim();
@@ -72,26 +68,6 @@ export const CustomerShipping: React.FC<CustomerShippingProps> = ({ device, onUp
 
     setCopied(true);
     window.setTimeout(() => setCopied(false), 2000);
-  };
-
-  const handleConfirmReceived = async () => {
-    if (isDelivered || isConfirming) return;
-
-    const confirmed = window.confirm('Kargonuzu teslim aldığınızdan emin misiniz?');
-    if (!confirmed) return;
-
-    setIsConfirming(true);
-    setError(null);
-
-    try {
-      await markReceived(device.id);
-      setConfirmedLocally(true);
-      onUpdate?.();
-    } catch (err: any) {
-      setError(err?.message || 'Teslim durumu kaydedilemedi. Lütfen tekrar deneyin.');
-    } finally {
-      setIsConfirming(false);
-    }
   };
 
   return (
@@ -155,26 +131,6 @@ export const CustomerShipping: React.FC<CustomerShippingProps> = ({ device, onUp
           )}
         </div>
       </div>
-
-      {!isDelivered && (
-        <div className="pt-1 space-y-2">
-          <button
-            type="button"
-            onClick={handleConfirmReceived}
-            disabled={isConfirming}
-            className="w-full flex items-center justify-center gap-2.5 px-6 py-3.5 bg-[#5EBE2F] hover:bg-[#4fa327] active:bg-[#438e21] disabled:opacity-70 disabled:cursor-not-allowed text-white font-black text-base rounded-xl transition-all shadow-md cursor-pointer"
-          >
-            <CheckCircle2 className="w-5 h-5" />
-            <span>{isConfirming ? 'Kaydediliyor...' : 'Teslim Aldım'}</span>
-          </button>
-          {error && (
-            <p className="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2 flex items-start gap-1.5">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{error}</span>
-            </p>
-          )}
-        </div>
-      )}
 
       {isDelivered && (
         <div className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#5EBE2F]/10 border border-[#5EBE2F]/40 text-[#2B2B2B] text-sm font-black">

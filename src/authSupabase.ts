@@ -209,10 +209,14 @@ export async function saveOwnProfileFields(
   uid: string,
   fields: { full_name?: string; avatar?: string; theme?: UserTheme }
 ): Promise<void> {
-  const { error } = await supabase
-    .from('profiles')
-    .update({ ...fields, updated_at: new Date().toISOString() })
-    .eq('id', uid);
+  // Profil tablosuna doğrudan yazma yalnızca admin'dir. Kendi tercihler
+  // (ad / avatar / tema) salt okunur RPC üzerinden, onaylı oturumla güncellenir.
+  void uid;
+  const { error } = await supabase.rpc('ewatt_update_own_profile_prefs', {
+    p_full_name: fields.full_name ?? null,
+    p_avatar: fields.avatar ?? null,
+    p_theme: fields.theme ?? null,
+  });
   if (error) {
     throw new Error(`Profil güncellenemedi: ${error.message}`);
   }

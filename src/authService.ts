@@ -1,5 +1,6 @@
 import { AppUser, UserRole, UserTheme } from './types';
 import { isDemotedToMontajEmail } from './lib/roles';
+import { getSupabaseAuthHeaders } from './lib/apiAuth';
 
 /**
  * E-posta tabanlı kalıcı yönetici listesi.
@@ -93,7 +94,9 @@ export async function loginApi(credentials: {
 
 export async function checkUserStatusApi(userId: string): Promise<AppUser | null> {
   try {
-    const res = await fetch(`/api/auth/user/${userId}`);
+    const res = await fetch(`/api/auth/user/${userId}`, {
+      headers: await getSupabaseAuthHeaders(),
+    });
     if (!res.ok) return null;
     const user = await res.json();
     setCurrentUser(user);
@@ -113,7 +116,7 @@ export async function updateProfileApi(payload: {
 }): Promise<AppUser> {
   const res = await fetch('/api/auth/profile', {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(await getSupabaseAuthHeaders()) },
     body: JSON.stringify(payload),
   });
 
@@ -132,7 +135,7 @@ export async function updateUserThemeApi(
 ): Promise<AppUser> {
   const res = await fetch('/api/auth/theme', {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(await getSupabaseAuthHeaders()) },
     body: JSON.stringify({ id, theme }),
   });
 
@@ -151,7 +154,7 @@ export async function updateUserByManagerApi(
 ): Promise<AppUser> {
   const res = await fetch(`/api/users/${id}`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(await getSupabaseAuthHeaders()) },
     body: JSON.stringify(payload),
   });
 
@@ -164,7 +167,7 @@ export async function updateUserByManagerApi(
 
 export async function fetchUsersApi(): Promise<AppUser[]> {
   try {
-    const res = await fetch('/api/users');
+    const res = await fetch('/api/users', { headers: await getSupabaseAuthHeaders() });
     if (!res.ok) return [];
     return await res.json();
   } catch {
@@ -175,7 +178,7 @@ export async function fetchUsersApi(): Promise<AppUser[]> {
 export async function approveUserApi(userId: string, approverName: string): Promise<AppUser> {
   const res = await fetch(`/api/users/${userId}/approve`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(await getSupabaseAuthHeaders()) },
     body: JSON.stringify({ approverName }),
   });
 
@@ -189,6 +192,7 @@ export async function approveUserApi(userId: string, approverName: string): Prom
 export async function rejectUserApi(userId: string): Promise<AppUser> {
   const res = await fetch(`/api/users/${userId}/reject`, {
     method: 'POST',
+    headers: await getSupabaseAuthHeaders(),
   });
 
   const data = await res.json();
@@ -201,6 +205,7 @@ export async function rejectUserApi(userId: string): Promise<AppUser> {
 export async function deleteUserApi(userId: string): Promise<boolean> {
   const res = await fetch(`/api/users/${userId}`, {
     method: 'DELETE',
+    headers: await getSupabaseAuthHeaders(),
   });
 
   if (!res.ok) {

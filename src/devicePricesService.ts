@@ -1,5 +1,6 @@
 import { supabase } from './supabaseClient';
 import { logAction } from './lib/access';
+import { getSupabaseAuthHeaders } from './lib/apiAuth';
 import { bildirimGonder } from '../utils/bildirim';
 import {
   DevicePriceRecord,
@@ -91,7 +92,13 @@ function mapSupabaseMovementToRecord(item: any): StockMovementRecord {
  */
 async function mirrorToLocalServer(path: string, init: RequestInit): Promise<any | null> {
   try {
-    const res = await fetch(path, init);
+    const res = await fetch(path, {
+      ...init,
+      headers: {
+        ...((init.headers as Record<string, string> | undefined) || {}),
+        ...(await getSupabaseAuthHeaders()),
+      },
+    });
     if (!res.ok) return null;
     const contentType = res.headers.get('content-type') || '';
     if (!contentType.includes('application/json')) return null;

@@ -7,8 +7,8 @@
  * NE YAPAR?
  *   1. data/users.json içindeki kullanıcıları okur.
  *   2. Her biri için Supabase Auth'ta kullanıcı oluşturur (service_role yetkisiyle).
- *      - Şifre: users.json'daki eski şifreler çok zayıf olduğundan ("123"),
- *        her kullanıcıya GÜÇLÜ GEÇİCİ ŞİFRE üretilir (Supabase min. 6 karakter ister).
+ *      - Şifre: users.json'daki eski şifreler zayıf olabileceğinden her kullanıcıya
+ *        GÜÇLÜ GEÇİCİ ŞİFRE üretilir (Supabase min. 6 karakter ister).
  *      - E-posta doğrulaması istemez (email_confirm: true).
  *   3. "profiles" tablosuna rol / onay / kurucu bilgilerini yazar.
  *   4. Üretilen geçici şifreleri ekrana yazar ve scripts/migration_passwords.txt

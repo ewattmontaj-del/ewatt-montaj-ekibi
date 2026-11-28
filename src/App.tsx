@@ -9,6 +9,7 @@ import {
   loadDevices, 
   saveDevices, 
   loadDevicesFromSupabase,
+  mapSupabaseDeviceToRecord,
   getTodayDateString
 } from './storage';
 import { 
@@ -278,6 +279,34 @@ export default function App() {
       return null;
     }
   });
+
+  // Müşteri takip linki (?track=KOD): salt okunur SECURITY DEFINER RPC ile beslenir.
+  // Anon oturum doğrudan customers/devices tablolarını okuyamaz.
+  const [publicTrackDevice, setPublicTrackDevice] = useState<DeviceRecord | null>(null);
+
+  const refreshPublicTrack = useCallback(async () => {
+    if (!isDirectCustomer || !customerCode) {
+      setPublicTrackDevice(null);
+      return;
+    }
+    try {
+      const { data, error } = await supabase.rpc('ewatt_public_track_get', {
+        p_code: customerCode,
+      });
+      if (error || !data) {
+        setPublicTrackDevice(null);
+        return;
+      }
+      setPublicTrackDevice(mapSupabaseDeviceToRecord(data));
+    } catch (err) {
+      console.error('Müşteri takip kaydı okunamadı:', err);
+      setPublicTrackDevice(null);
+    }
+  }, [isDirectCustomer, customerCode]);
+
+  useEffect(() => {
+    void refreshPublicTrack();
+  }, [refreshPublicTrack]);
 
   // Kart Dizgi ortak takip linki (?dizgi=TOKEN): giriş ekranını atlar,
   // yalnızca public_token ile çalışan takip sayfasını açar.
@@ -696,15 +725,11 @@ export default function App() {
 
   // 1. GERÇEK MÜŞTERİ EKRANI (Link ile giren müşteri: Asla yönetim paneline giremez, menü görmez, geri tuşuyla gidemez)
   if (isDirectCustomer) {
-    const trackedCustomer = devices.find(
-      (d) => d.trackingCode.toUpperCase() === (customerCode || '').toUpperCase()
-    ) || null;
-
     return (
       <CustomerTrackingPage
-        customer={trackedCustomer}
+        customer={publicTrackDevice}
         isAdminPreview={false}
-        onRefresh={() => reloadDevices(false)}
+        onRefresh={() => void refreshPublicTrack()}
       />
     );
   }

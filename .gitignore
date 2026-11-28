@@ -6,8 +6,24 @@ coverage/
 .DS_Store
 *.log
 .env
+.env.local
+.env.*.local
 .env.*
 !.env.example
+# Gizli anahtarlar, sertifikalar ve servis hesabı dosyaları
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+*.der
+*.keystore
+*.jks
+*service-account*.json
+*credentials*.json
+migration_passwords.txt
+scripts/migration_passwords.txt
 # Masaüstü paketleme sırasında üretilen sunucu paketi
 server.cjs
 # Çalışma zamanı verileri (kullanıcı/şifre/sipariş içerebilir)

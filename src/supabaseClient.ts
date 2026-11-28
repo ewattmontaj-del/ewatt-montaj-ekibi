@@ -15,8 +15,13 @@ export { playNotificationSound };
  * in request URL"). Bu yüzden ortam değişkeni okunmaz; tek bir doğru adres
  * kullanılır. Adresin sonunda `/`, başında/sonunda boşluk veya tırnak yoktur.
  */
-export const SUPABASE_URL = 'https://atnwikbqwhosbsvmgpxg.supabase.co';
-export const SUPABASE_ANON_KEY = 'sb_publishable_aTwB-2rV7fcJNccptOsB0g_P_qvtB6f';
+// Bu iki değer herkese açıktır (publishable/anon). Yine de ortam değişkeni
+// önceliklidir; service_role veya herhangi bir gizli anahtar ASLA buraya girmez.
+const ENV_SUPABASE_URL = String(import.meta.env.VITE_SUPABASE_URL || '').trim();
+const ENV_SUPABASE_ANON_KEY = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+
+export const SUPABASE_URL = ENV_SUPABASE_URL || 'https://atnwikbqwhosbsvmgpxg.supabase.co';
+export const SUPABASE_ANON_KEY = ENV_SUPABASE_ANON_KEY || 'sb_publishable_aTwB-2rV7fcJNccptOsB0g_P_qvtB6f';
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 

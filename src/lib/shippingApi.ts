@@ -14,6 +14,7 @@
 
 import { supabase } from '../supabaseClient';
 import { logAction } from './access';
+import { getSupabaseAuthHeaders } from './apiAuth';
 
 export interface MarkShippedPayload {
   deviceId: string;
@@ -55,7 +56,7 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
   try {
     response = await fetch(path, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(await getSupabaseAuthHeaders()) },
       body: JSON.stringify(body),
     });
   } catch {

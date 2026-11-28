@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import express from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -102,13 +102,15 @@ export function isDemotedToMontaj(email: string): boolean {
   return email.trim().toLowerCase() === DEMOTED_TO_MONTAJ_EMAIL;
 }
 
-// Initial seed users
+// Initial seed users (legacy yerel mod). Supabase Auth birincil giriş yoludur;
+// kodda sabit şifre tutulmaz, gerekirse ortamdan okunur.
+const SEED_USER_PASSWORD = process.env.SEED_USER_PASSWORD || '';
 const SEED_USERS = [
   {
     id: 'user_bedirhan',
     fullName: 'Bedirhan Muhammet',
     email: 'badralbadralmahmoud2003@gmail.com',
-    password: '123',
+    password: SEED_USER_PASSWORD,
     role: 'montaj',
     avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=256&q=80',
     approvalStatus: 'approved',
@@ -121,7 +123,7 @@ const SEED_USERS = [
     id: 'user_ewattmontaj',
     fullName: 'EWatt Montaj',
     email: 'ewattmontaj@gmail.com',
-    password: '123',
+    password: SEED_USER_PASSWORD,
     role: 'Yönetici',
     avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=256&q=80',
     approvalStatus: 'approved',
@@ -292,7 +294,7 @@ app.post('/api/auth/login', (req, res) => {
         id: `user_perm_${Date.now()}`,
         fullName: defaultName,
         email: cleanEmail,
-        password: String(password).trim() || '123',
+        password: String(password).trim(),
         role: 'Yönetici',
         avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=256&q=80',
         approvalStatus: 'approved',
@@ -322,7 +324,7 @@ app.post('/api/auth/login', (req, res) => {
     return res.status(401).json({ error: 'E-posta veya şifre hatalı.' });
   }
 
-  // Kalıcı yöneticiler için eğer ilk şifresi '123' ise ve yeni şifre girdiyse şifreyi güncelle veya eşleştir
+  // Kalıcı yöneticiler ilk girişte kendi şifresini belirler; kodda varsayılan şifre yoktur.
   if (isPermanentManager(cleanEmail) && user.password !== String(password).trim()) {
     // Şifreyi kullanıcının girdiği şifre olarak güncelle
     user.password = String(password).trim();
@@ -375,6 +377,66 @@ app.post('/api/auth/login', (req, res) => {
     message: 'Giriş başarılı.',
   });
 });
+
+// ================= DAHİLİ API OTURUM / ONAY KAPISI =================
+// Kayıt ve giriş dışındaki tüm /api uçları oturum + onaylı profil ister.
+// For public client key retrieval GET /api/push is intentionally exempt.
+function bearerToken(req: Request): string {
+  const header = String(req.headers.authorization || '');
+  return header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+}
+
+async function requireApprovedApiUser(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  const pathname = req.originalUrl.split('?')[0];
+  if (req.method === 'GET' && pathname === '/api/push') {
+    next();
+    return;
+  }
+
+  const token = bearerToken(req);
+  if (!token) {
+    res.status(401).json({ error: 'Bu işlem için giriş yapmış ve onaylanmış bir hesap gereklidir.' });
+    return;
+  }
+
+  try {
+    const { data, error } = await supabaseAdmin.auth.getUser(token);
+    if (error || !data?.user) {
+      res.status(401).json({ error: 'Geçersiz oturum.' });
+      return;
+    }
+
+    // Service role yoksa profili kullanıcı token'ıyla oku; RLS kendi satırını okumaya izin verir.
+    const profileClient = SUPABASE_SERVICE_ROLE_KEY
+      ? supabaseAdmin
+      : createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+          global: { headers: { Authorization: `Bearer ${token}` } },
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
+
+    const { data: profile, error: profileError } = await profileClient
+      .from('profiles')
+      .select('approval_status')
+      .eq('id', data.user.id)
+      .maybeSingle();
+
+    if (profileError || profile?.approval_status !== 'approved') {
+      res.status(403).json({ error: 'Hesabınız yönetici onayı bekliyor veya erişim yetkiniz yok.' });
+      return;
+    }
+
+    (req as Request & { approvedUser?: unknown }).approvedUser = data.user;
+    next();
+  } catch {
+    res.status(401).json({ error: 'Oturum doğrulanamadı.' });
+  }
+}
+
+app.use('/api', requireApprovedApiUser);
 
 // Get user profile / live status check
 app.get('/api/auth/user/:id', (req, res) => {
@@ -806,10 +868,19 @@ app.post('/api/push', async (req, res) => {
   const body = String(req.body?.body || '').slice(0, 300);
   const message = JSON.stringify({ title, body, url: '/' });
 
+  // Abonelik okuma/silme service_role varsa onunla, yoksa onaylı kullanıcı
+  // token'ıyla yapılır. Anon, RLS nedeniyle kayıt göremez.
+  const pushDataClient = SUPABASE_SERVICE_ROLE_KEY
+    ? supabaseAdmin
+    : createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        global: { headers: { Authorization: `Bearer ${bearerToken(req)}` } },
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+
   // Abonelikler sunucuda tutulur; istemci yalnızca bildirim isteği gönderir.
   let rows: Array<{ id: string; endpoint: string; p256dh: string; auth: string }> = [];
   try {
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await pushDataClient
       .from('push_subscriptions')
       .select('id, endpoint, p256dh, auth');
     if (error) throw error;
@@ -846,7 +917,7 @@ app.post('/api/push', async (req, res) => {
 
   if (deadIds.length) {
     try {
-      const { error } = await supabaseAdmin
+      const { error } = await pushDataClient
         .from('push_subscriptions')
         .delete()
         .in('id', deadIds);

@@ -8,6 +8,7 @@
  * görünmez. Honeypot doluysa sessizce 200 dönülür, Telegram'a iletilmez.
  */
 const TELEGRAM_API = 'https://api.telegram.org';
+const CANLI_SITE_URL = 'https://ewatt-montaj-ekibi.vercel.app';
 const MAX_LEN = 500;
 
 // Yalnızca genel bildirimlerin oturum doğrulamasında kullanılır.
@@ -63,7 +64,7 @@ function isAllowedOrigin(event) {
     return false;
   }
 
-  const allowed = new Set(['ewatt-teknik-servis.netlify.app']);
+  const allowed = new Set([new URL(CANLI_SITE_URL).hostname]);
   for (const key of ['URL', 'DEPLOY_PRIME_URL']) {
     const value = process.env[key];
     if (!value) continue;
@@ -118,6 +119,28 @@ async function authorizeGeneral(event) {
     if (!r.ok) {
       console.error('telegram-notify 401: oturum doğrulanamadı');
       return json(401, { ok: false, error: 'unauthorized' });
+    }
+
+    const authData = (await r.json()) || {};
+    const userId = authData?.user?.id || authData?.id;
+    if (!userId) {
+      console.error('telegram-notify 401: oturum doğrulanamadı');
+      return json(401, { ok: false, error: 'unauthorized' });
+    }
+
+    const profileRes = await fetch(
+      `${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=approval_status`,
+      {
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+    const profiles = profileRes.ok ? await profileRes.json() : [];
+    if (!Array.isArray(profiles) || profiles[0]?.approval_status !== 'approved') {
+      console.error('telegram-notify 403: onaylanmamış hesap');
+      return json(403, { ok: false, error: 'forbidden' });
     }
   } catch {
     console.error('telegram-notify 401: oturum doğrulanamadı');

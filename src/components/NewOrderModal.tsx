@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { X, Send, User, Phone, MapPin, Box, Calendar, Truck, FileText, Mail } from 'lucide-react';
 import { OrderDeliveryMethod, OrderModel } from '../types';
+import { getSupabaseAuthHeaders } from '../lib/apiAuth';
 
 /**
  * Telegram bildirimi form kaydından bağımsızdır: sonucu beklenmez, başarısızlık
@@ -13,11 +14,14 @@ function notifyTelegramRequest(data: {
   mesaj: string;
   website: string;
 }): void {
-  void fetch('/.netlify/functions/telegram-notify', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  })
+  void getSupabaseAuthHeaders()
+    .then((authHeaders) =>
+      fetch('/.netlify/functions/telegram-notify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify(data),
+      })
+    )
     .then((res) => {
       if (!res.ok) console.warn('Telegram bildirimi gönderilemedi (HTTP ' + res.status + ').');
     })
