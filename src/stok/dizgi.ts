@@ -91,7 +91,27 @@ export const DIZGI_ASAMALAR: { durum: DizgiDurumu; label: string }[] = [
   { durum: 'dip_diziliyor', label: 'DIP Diziliyor' },
   { durum: 'ewatt_devredildi', label: 'EWatt Şarj Montaj Ekibine Devredildi' },
   { durum: 'stok_onaylandi', label: 'Kalite Kontrol Onaylandı — Stoğa Alındı' },
+  // Terminal: SMD bitti, adet DIP ara stoğa alındı. Yeni bir DIP paketi açılır.
+  { durum: 'smd_ara_stokta', label: 'SMD Tamamlandı — DIP Ara Stoğa Alındı' },
 ];
+
+/** Atölye portalında (PIN olmadan) gösterilecek aktif iş paketi durumları. */
+export const DIZGI_PORTAL_AKTIF_DURUMLAR: DizgiDurumu[] = [
+  'gonderildi',
+  'smd_teslim_alindi',
+  'smd_diziliyor',
+  'dip_devredildi',
+  'dip_diziliyor',
+];
+
+export function dizgiPortalAktifMi(durum: string | null | undefined): boolean {
+  return DIZGI_PORTAL_AKTIF_DURUMLAR.includes(durum as DizgiDurumu);
+}
+
+/** Bağımsız atölye uygulamasının (PWA) açılış adresi. */
+export function dizgiPortalUrl(): string {
+  return `${dizgiSiteBaseUrl()}/?portal=dizgi`;
+}
 
 export const dizgiDurumLabel = (durum: string): string =>
   DIZGI_ASAMALAR.find((a) => a.durum === durum)?.label || durum || '—';

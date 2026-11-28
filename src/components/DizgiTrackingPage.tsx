@@ -16,7 +16,7 @@ import {
   dizgiSaltOkunurMu,
   dizgiSonrakiAdim,
 } from '../stok/dizgi';
-import { getDizgiPublic, updateDizgiPublic } from '../stok/stokApi';
+import { getDizgiPublic, tamamlaDizgiSmd, updateDizgiPublic } from '../stok/stokApi';
 import { DizgiPublicKayit } from '../stok/types';
 import { formatDateTime } from '../stok/ui';
 
@@ -58,6 +58,14 @@ const ASAMALAR: AsamaKarti[] = [
     bitis: 6,
     durumlar: ['ewatt_devredildi', 'stok_onaylandi'],
   },
+  {
+    no: 4,
+    baslik: 'DIP Ara Stok (Bekleme)',
+    aciklama: 'SMD tamamlandı; adet DIP dizgi için bekliyor',
+    baslangic: 7,
+    bitis: 7,
+    durumlar: ['smd_ara_stokta'],
+  },
 ];
 
 /** URL'de ?dizgi=TOKEN varsa giriş ekranı olmadan açılan ortak takip sayfası. */
@@ -96,6 +104,21 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
     }, 15000);
     return () => window.clearInterval(interval);
   }, [yukle]);
+
+  const smdTamamla = async (secenek: 'direkt' | 'ara_stok') => {
+    if (!kayit || islemYapiliyor) return;
+    setIslemYapiliyor(true);
+    setHata(null);
+    try {
+      const guncel = await tamamlaDizgiSmd(token, secenek, not);
+      setKayit(guncel);
+      setNot('');
+    } catch (err: any) {
+      setHata(err?.message || 'SMD tamamlama kaydedilemedi.');
+    } finally {
+      setIslemYapiliyor(false);
+    }
+  };
 
   const ilerlet = async () => {
     if (!kayit || islemYapiliyor) return;
@@ -150,6 +173,7 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
   }
 
   const mevcutSira = dizgiAsamaSirasi(kayit.durum);
+  const araStokta = kayit.durum === 'smd_ara_stokta';
   const saltOkunur = dizgiSaltOkunurMu(kayit.durum);
   const sonraki = dizgiSonrakiAdim(kayit.durum);
   const gecmis = Array.isArray(kayit.durum_gecmisi) ? kayit.durum_gecmisi : [];
@@ -197,8 +221,9 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
               <span>Salt Okunur Canlı İzleme Modu</span>
             </div>
             <p className="text-sm font-semibold text-[#2B2B2B] leading-relaxed">
-              Dizgi tamamlandı ve EWatt Şarj Montaj Ekibine devredildi. Süreci
-              buradan canlı izleyebilirsiniz.
+              {araStokta
+                ? 'SMD dizgisi tamamlandı. Adet DIP ara stoğa alındı; DIP iş paketi EWatt admini tarafından açıldığında süreç buradan canlı izlenir.'
+                : 'Dizgi tamamlandı ve EWatt Şarj Montaj Ekibine devredildi. Süreci buradan canlı izleyebilirsiniz.'}
             </p>
           </div>
         )}
@@ -290,8 +315,12 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
         {/* 3 aşamalı devir kartları */}
         <div className="space-y-4">
           {ASAMALAR.map((asama) => {
-            const acik = mevcutSira >= asama.baslangic;
-            const tamamlandi = mevcutSira > asama.bitis;
+            // Ara stok terminal durumunda DIP / EWatt kartları açılmaz; yalnızca
+            // SMD kartı tamamlanmış, ara stok kartı ise "Şu An" olarak gösterilir.
+            const acik = araStokta
+              ? asama.no <= 1 || asama.no === 4
+              : mevcutSira >= asama.baslangic;
+            const tamamlandi = araStokta ? asama.no === 1 : mevcutSira > asama.bitis;
             const buAsamada = !tamamlandi && acik;
             return (
               <section
@@ -338,7 +367,9 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
                   <div className="mt-3 space-y-1.5">
                     {asama.durumlar.map((durum) => {
                       const sira = dizgiAsamaSirasi(durum);
-                      const gecildi = mevcutSira > sira;
+                      const gecildi = araStokta
+                        ? sira <= dizgiAsamaSirasi('smd_diziliyor')
+                        : mevcutSira > sira;
                       const suAn = mevcutSira === sira;
                       return (
                         <div
@@ -378,14 +409,34 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
                       placeholder="Aşama notu (opsiyonel)"
                       className="w-full rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs text-[#2B2B2B] placeholder-slate-400 focus:outline-none focus:border-[#0090D9]"
                     />
-                    <button
-                      onClick={() => void ilerlet()}
-                      disabled={islemYapiliyor}
-                      className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-[#5EBE2F] hover:bg-[#4fa327] active:bg-[#438e21] text-white font-black text-sm rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      <CheckCircle2 className="w-4 h-4" />
-                      {islemYapiliyor ? 'Güncelleniyor...' : sonraki.label}
-                    </button>
+                    {kayit.durum === 'smd_diziliyor' ? (
+                      <div className="grid grid-cols-1 gap-2">
+                        <button
+                          onClick={() => void smdTamamla('direkt')}
+                          disabled={islemYapiliyor}
+                          className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-[#5EBE2F] hover:bg-[#4fa327] active:bg-[#438e21] text-white font-black text-sm rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          Direkt DIP Dizgiye Geçir
+                        </button>
+                        <button
+                          onClick={() => void smdTamamla('ara_stok')}
+                          disabled={islemYapiliyor}
+                          className="w-full flex items-center justify-center gap-2 px-4 py-3 border-2 border-[#0090D9] bg-[#0090D9]/10 text-[#006b9f] font-black text-sm rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          DIP Ara Stoğa Al (Bekleme Stoğu)
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => void ilerlet()}
+                        disabled={islemYapiliyor}
+                        className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-[#5EBE2F] hover:bg-[#4fa327] active:bg-[#438e21] text-white font-black text-sm rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <CheckCircle2 className="w-4 h-4" />
+                        {islemYapiliyor ? 'Güncelleniyor...' : sonraki.label}
+                      </button>
+                    )}
                   </div>
                 )}
               </section>

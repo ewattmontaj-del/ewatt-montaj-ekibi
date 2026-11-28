@@ -1,0 +1,18 @@
+{
+  "id": "/?portal=dizgi",
+  "name": "EWATT | DIZGI",
+  "short_name": "EWATT | DIZGI",
+  "description": "EWATT | DIZGI — Fason dizgi atölyesi iş paketleri ve DIP ara stok takibi.",
+  "start_url": "/?portal=dizgi",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F6F8F6",
+  "theme_color": "#F6F8F6",
+  "icons": [
+    { "src": "/dizgi-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/dizgi-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/dizgi-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/dizgi-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

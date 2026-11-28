@@ -199,7 +199,9 @@ export type DizgiDurumu =
   | 'dip_devredildi'
   | 'dip_diziliyor'
   | 'ewatt_devredildi'
-  | 'stok_onaylandi';
+  | 'stok_onaylandi'
+  /** SMD tamamlandı; adet DIP ara stoğa alındı. Bu paket terminaldir. */
+  | 'smd_ara_stokta';
 
 /** durum_gecmisi dizisindeki tek adım. */
 export interface DizgiGecmisAdimi {
@@ -249,6 +251,47 @@ export interface DizgiPublicKayit {
   created_at: string;
   updated_at?: string;
   completed_at?: string | null;
+}
+
+/** DIP Ara Stok bakiyesi (ürün / kart kodu bazında SMD hazır adedi). */
+export interface DizgiAraStokBakiyesi {
+  id: string;
+  part_id: string;
+  part_ad: string;
+  part_kod?: string | null;
+  adet: number;
+  son_takip_kodu?: string | null;
+  updated_at?: string;
+}
+
+/** EWATT | DIZGI portalının salt-okunur canlı besleme satırı. */
+export interface DizgiPortalKayit {
+  id: string;
+  kayit_turu: 'paket' | 'ara_stok';
+  dizgi_id?: string | null;
+  public_token?: string | null;
+  takip_kodu?: string | null;
+  part_id: string;
+  part_ad: string;
+  part_kod?: string | null;
+  adet: number;
+  durum?: string | null;
+  firma_sorumlu?: string | null;
+  created_at?: string | null;
+  updated_at?: string;
+}
+
+/** DIP ara stoktan kısmi adet çekilerek açılan yeni DIP iş paketi. */
+export interface DizgiAraStokCekSonucu {
+  id: string;
+  takip_kodu: string;
+  public_token: string;
+  part_id: string;
+  part_ad: string;
+  part_kod?: string | null;
+  adet: number;
+  kalan_bakiye: number;
+  durum: DizgiDurumu;
 }
 
 export type StokTab =

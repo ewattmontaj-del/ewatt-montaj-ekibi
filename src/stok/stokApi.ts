@@ -12,7 +12,10 @@ import {
   BottleneckPart,
   BulkDeviceExitResult,
   BulkProductionResult,
+  DizgiAraStokBakiyesi,
+  DizgiAraStokCekSonucu,
   DizgiDurumu,
+  DizgiPortalKayit,
   DizgiPublicKayit,
   isAksesuar,
   ModelBottleneck,
@@ -1182,7 +1185,7 @@ export function computeBottlenecks(
 function dizgiRpcError(error: { message?: string } | null, fallback: string): Error {
   if (/could not find the function|function .* does not exist/i.test(error?.message || '')) {
     return new Error(
-      'Dizgi takip fonksiyonları bulunamadı. Supabase SQL Editor üzerinde supabase/stok_schema_v17_kart_dizgi.sql dosyasını çalıştırın.'
+      'Dizgi takip fonksiyonları bulunamadı. Supabase SQL Editor üzerinde supabase/stok_schema_v17_kart_dizgi.sql ve supabase/stok_schema_v20_dizgi_portal_ara_stok.sql dosyalarını çalıştırın.'
     );
   }
   return new Error(error?.message || fallback);
@@ -1297,4 +1300,100 @@ export async function onaylaDizgiQc(input: DizgiQcInput): Promise<void> {
     p_yapan: input.yapan.trim() || null,
   });
   if (error) throw dizgiRpcError(error, 'Kalite kontrol onayı kaydedilemedi.');
+}
+
+/** SMD bitişi: tüm adet doğrudan DIP'e veya DIP ara stoğa alınır. */
+export async function tamamlaDizgiSmd(
+  token: string,
+  secenek: 'direkt' | 'ara_stok',
+  not?: string | null
+): Promise<DizgiPublicKayit> {
+  requireStokAdminIfSignedIn();
+  const { data, error } = await supabase.rpc('stok_dizgi_smd_tamamla', {
+    p_token: token.trim(),
+    p_secenek: secenek,
+    p_not: not?.trim() || null,
+  });
+  if (error) throw dizgiRpcError(error, 'SMD tamamlama kaydedilemedi.');
+  return normalizeDizgiPublic(data);
+}
+
+/** Yönetim ekranı: DIP ara stok bakiyeleri (ürün / kart bazında). */
+export async function fetchDizgiAraStok(): Promise<DizgiAraStokBakiyesi[]> {
+  const { data, error } = await supabase
+    .from('ewatt_dizgi_portal_feed')
+    .select('*')
+    .eq('kayit_turu', 'ara_stok')
+    .order('adet', { ascending: false });
+  if (error) {
+    if (/could not find the table|relation .* does not exist/i.test(error.message || '')) return [];
+    fail(error, 'DIP ara stok bakiyeleri yüklenemedi.');
+  }
+  return ((data || []) as DizgiPortalKayit[]).map((row) => ({
+    id: row.id,
+    part_id: row.part_id,
+    part_ad: row.part_ad,
+    part_kod: row.part_kod,
+    adet: Number(row.adet || 0),
+    son_takip_kodu: row.takip_kodu,
+    updated_at: row.updated_at,
+  }));
+}
+
+/** EWATT | DIZGI portalı: yalnızca dizgi paketleri ve ara stok satırları. */
+export async function fetchDizgiPortalFeed(): Promise<DizgiPortalKayit[]> {
+  const { data, error } = await supabase
+    .from('ewatt_dizgi_portal_feed')
+    .select('*')
+    .order('updated_at', { ascending: false });
+  if (error) throw fail(error, 'Dizgi portalı verileri yüklenemedi.');
+  return (data || []) as DizgiPortalKayit[];
+}
+
+/** Portal canlı akışı: postgres_changes ile besleme tablosunu izler. */
+export function aboneDizgiPortal(
+  onChange: (kayit: DizgiPortalKayit, eventType: string) => void
+): () => void {
+  const kanalAdi =
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? `ewatt-dizgi-portal-canli-${crypto.randomUUID()}`
+      : `ewatt-dizgi-portal-canli-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const channel = supabase
+    .channel(kanalAdi)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'ewatt_dizgi_portal_feed' },
+      (payload) => {
+        const row = (payload.new || payload.old) as DizgiPortalKayit | null;
+        if (row?.id) onChange(row, payload.eventType);
+      }
+    )
+    .subscribe();
+  return () => {
+    void supabase.removeChannel(channel);
+  };
+}
+
+export interface DizgiAraStokCekInput {
+  partId: string;
+  adet: number;
+  firmaSorumlu: string;
+  not?: string | null;
+}
+
+/** Admin: ara stoktan seçilen adedi düşer ve canlı DIP iş paketi açar. */
+export async function cekDizgiAraStok(
+  input: DizgiAraStokCekInput
+): Promise<DizgiAraStokCekSonucu> {
+  requireStokAdmin();
+  const adet = Math.trunc(Number(input.adet) || 0);
+  if (adet <= 0) throw new Error('Çekilecek adet 0’dan büyük olmalıdır.');
+  const { data, error } = await supabase.rpc('stok_dizgi_ara_stok_cek', {
+    p_part_id: input.partId,
+    p_adet: adet,
+    p_firma_sorumlu: input.firmaSorumlu.trim() || DIZGI_FASON_VARSAYILAN,
+    p_not: input.not?.trim() || null,
+  });
+  if (error) throw dizgiRpcError(error, 'DIP ara stoktan adet çekilemedi.');
+  return data as DizgiAraStokCekSonucu;
 }

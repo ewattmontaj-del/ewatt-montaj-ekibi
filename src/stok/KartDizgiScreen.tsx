@@ -1,18 +1,27 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ClipboardList,
   Copy,
+  Layers3,
   Link2,
   MessageCircle,
   Plus,
   ShieldCheck,
+  Truck,
 } from 'lucide-react';
 import { AppUser } from '../types';
 import { isStokAdminUser } from './permissions';
 import { notifyApp } from '../lib/appNotifications';
-import { StokDizgi, StokPart } from './types';
-import { createDizgiEmri, onaylaDizgiQc } from './stokApi';
+import { playNotificationSound } from '../notifications';
+import { DizgiAraStokBakiyesi, DizgiAraStokCekSonucu, StokDizgi, StokPart } from './types';
+import {
+  aboneDizgiPortal,
+  cekDizgiAraStok,
+  createDizgiEmri,
+  onaylaDizgiQc,
+  tamamlaDizgiSmd,
+} from './stokApi';
 import {
   DIZGI_ALICI_BIRIM,
   DIZGI_FASON_VARSAYILAN,
@@ -41,6 +50,7 @@ import {
 interface Props {
   orders: StokDizgi[];
   parts: StokPart[];
+  araStok: DizgiAraStokBakiyesi[];
   currentUser: AppUser;
   onReload: () => Promise<void> | void;
   onShowToast: (message: string, type?: 'success' | 'error' | 'info') => void;
@@ -83,6 +93,7 @@ function dizgiWhatsappUrl(
 export const KartDizgiScreen: React.FC<Props> = ({
   orders,
   parts,
+  araStok,
   currentUser,
   onReload,
   onShowToast,
@@ -100,7 +111,51 @@ export const KartDizgiScreen: React.FC<Props> = ({
   const [qcForm, setQcForm] = useState({ saglam: '', hatali: '0', not: '' });
   const [qcSaving, setQcSaving] = useState(false);
 
+  const [araStokTarget, setAraStokTarget] = useState<DizgiAraStokBakiyesi | null>(null);
+  const [araStokForm, setAraStokForm] = useState({ adet: '10', firma: DIZGI_FASON_VARSAYILAN, not: '' });
+  const [araStokSaving, setAraStokSaving] = useState(false);
+  const [smdBusyId, setSmdBusyId] = useState<string | null>(null);
+  const [sonDipPaketi, setSonDipPaketi] = useState<DizgiAraStokCekSonucu | null>(null);
+
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const reloadRef = useRef(onReload);
+  useEffect(() => {
+    reloadRef.current = onReload;
+  }, [onReload]);
+
+  const bildirilenAraStokRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    orders.forEach((order) => {
+      if (order.durum === 'smd_ara_stokta') bildirilenAraStokRef.current.add(order.id);
+    });
+  }, [orders]);
+
+  // Atölye portalındaki SMD tamamlamaları admin ekranına canlı düşer ve
+  // OneSignal / tarayıcı bildirimi + ses ile duyurulur. QC onayı burada kalır.
+  useEffect(() => {
+    if (!isStokAdmin) return;
+    return aboneDizgiPortal((kayit, eventType) => {
+      // Besleme satırı paket açılırken eklenir; SMD tamamlanması UPDATE ile gelir.
+      if (
+        eventType !== 'DELETE' &&
+        kayit.kayit_turu === 'paket' &&
+        kayit.durum === 'smd_ara_stokta' &&
+        kayit.dizgi_id &&
+        !bildirilenAraStokRef.current.has(kayit.dizgi_id)
+      ) {
+        bildirilenAraStokRef.current.add(kayit.dizgi_id);
+        playNotificationSound();
+        notifyApp({
+          type: 'status',
+          title: 'SMD Tamamlandı — DIP Ara Stoğa Alındı',
+          body: `${kayit.takip_kodu || 'İş paketi'} · ${kayit.part_ad} · ${kayit.adet} adet`,
+          actor: 'EWATT | DIZGI',
+        });
+      }
+      void reloadRef.current();
+    });
+  }, [isStokAdmin]);
 
   const aktifKartlar = useMemo(
     () =>
@@ -115,6 +170,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
   const sayimlar = useMemo(() => {
     const smdSonu = dizgiAsamaSirasi('smd_diziliyor');
     const dipSonu = dizgiAsamaSirasi('dip_diziliyor');
+    const adetToplam = (list: { adet: number }[]) => list.reduce((sum, o) => sum + Number(o.adet || 0), 0);
     return {
       smd: orders.filter((o) => dizgiAsamaSirasi(o.durum) <= smdSonu).length,
       dip: orders.filter((o) => {
@@ -123,8 +179,15 @@ export const KartDizgiScreen: React.FC<Props> = ({
       }).length,
       kalite: orders.filter((o) => o.durum === 'ewatt_devredildi').length,
       stok: orders.filter((o) => o.durum === 'stok_onaylandi').length,
+      araStokAdet: adetToplam(araStok),
+      smdAdet: adetToplam(orders.filter((o) => dizgiAsamaSirasi(o.durum) <= smdSonu)),
+      dipAdet: adetToplam(orders.filter((o) => {
+        const sira = dizgiAsamaSirasi(o.durum);
+        return sira > smdSonu && sira <= dipSonu;
+      })),
+      tamamlananAdet: adetToplam(orders.filter((o) => o.durum === 'ewatt_devredildi' || o.durum === 'stok_onaylandi')),
     };
-  }, [orders]);
+  }, [orders, araStok]);
 
   const openNew = () => {
     setYeni({ partId: '', adet: '1', firmaSorumlu: DIZGI_FASON_VARSAYILAN });
@@ -232,6 +295,70 @@ export const KartDizgiScreen: React.FC<Props> = ({
     }
   };
 
+  const handleSmdTamamla = async (order: StokDizgi, secenek: 'direkt' | 'ara_stok') => {
+    setSmdBusyId(order.id);
+    try {
+      await tamamlaDizgiSmd(order.public_token, secenek, null);
+      onShowToast(
+        secenek === 'direkt'
+          ? `${order.takip_kodu} doğrudan DIP dizgiye devredildi.`
+          : `${order.takip_kodu} DIP ara stoğa alındı.`,
+        'success'
+      );
+      notifyApp({
+        type: 'order',
+        title: secenek === 'direkt' ? 'SMD Tamamlandı — DIP Devri' : 'SMD Tamamlandı — DIP Ara Stoğa Alındı',
+        body: `${order.takip_kodu} · ${order.adet} adet · ${secenek === 'direkt' ? 'Doğrudan DIP dizgiye devredildi.' : 'DIP ara stok bakiyesine eklendi.'}`,
+        actor: currentUser.fullName || currentUser.email,
+      });
+      await onReload();
+    } catch (err: any) {
+      onShowToast(err?.message || 'SMD tamamlama kaydedilemedi.', 'error');
+    } finally {
+      setSmdBusyId(null);
+    }
+  };
+
+  const openAraStok = (row: DizgiAraStokBakiyesi) => {
+    setAraStokTarget(row);
+    setAraStokForm({ adet: String(Math.min(10, row.adet)), firma: DIZGI_FASON_VARSAYILAN, not: '' });
+    setSonDipPaketi(null);
+  };
+
+  const handleAraStokCek = async () => {
+    if (!araStokTarget) return;
+    const adet = Math.trunc(Number(araStokForm.adet) || 0);
+    if (adet <= 0 || adet > araStokTarget.adet) {
+      onShowToast(`Adet 1 ile ${araStokTarget.adet} arasında olmalıdır.`, 'error');
+      return;
+    }
+    setAraStokSaving(true);
+    try {
+      const sonuc = await cekDizgiAraStok({
+        partId: araStokTarget.part_id,
+        adet,
+        firmaSorumlu: araStokForm.firma,
+        not: araStokForm.not,
+      });
+      setSonDipPaketi(sonuc);
+      onShowToast(
+        `${adet} adet ara stoktan çekildi. ${sonuc.takip_kodu} DIP iş paketi açıldı; kalan bakiye ${sonuc.kalan_bakiye}.`,
+        'success'
+      );
+      notifyApp({
+        type: 'order',
+        title: 'DIP Ara Stoktan DIP Dizgiye Gönderildi',
+        body: `${sonuc.takip_kodu} · ${sonuc.part_ad} · ${adet} adet · Kalan ara stok: ${sonuc.kalan_bakiye}`,
+        actor: currentUser.fullName || currentUser.email,
+      });
+      await onReload();
+    } catch (err: any) {
+      onShowToast(err?.message || 'DIP ara stoktan adet çekilemedi.', 'error');
+    } finally {
+      setAraStokSaving(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -281,6 +408,67 @@ export const KartDizgiScreen: React.FC<Props> = ({
           tone="green"
           icon={<CheckCircle2 className="w-5 h-5" />}
         />
+      </div>
+
+      <div className={`${cardCls} p-3 sm:p-4`}>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="flex items-center gap-2 text-sm font-black text-white">
+              <Layers3 className="h-4 w-4 text-[#2ED9A0]" />
+              DIP Ara Stok &amp; Süreç Özeti
+            </h3>
+            <p className="mt-0.5 text-[11px] text-gray-400">
+              SMD tamamlanan kartlar DIP ara stoğa alınır; EWatt admini kısmi adet çekerek DIP başlatır.
+            </p>
+          </div>
+          <span className="rounded-lg border border-[#2D9CDB]/25 bg-[#0e1b33]/60 px-2 py-1 text-[10px] font-bold text-[#8FD3FF]">
+            EWATT | DIZGI ile canlı
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+          {[
+            { label: 'DIP Ara Stokta Bekleyen', value: sayimlar.araStokAdet, tone: 'text-amber-400' },
+            { label: "Aktif SMD'de Olan", value: sayimlar.smdAdet, tone: 'text-sky-400' },
+            { label: "Aktif DIP'te Olan", value: sayimlar.dipAdet, tone: 'text-orange-400' },
+            { label: 'Tamamlanan / Teslim Edilen', value: sayimlar.tamamlananAdet, tone: 'text-emerald-400' },
+          ].map((kutu) => (
+            <div key={kutu.label} className="min-w-0 rounded-xl border border-gray-700/60 bg-gray-900/40 p-3">
+              <div className="text-[10px] font-bold leading-tight text-gray-400">{kutu.label}</div>
+              <div className={`mt-1 text-2xl font-black tabular-nums ${kutu.tone}`}>{kutu.value}</div>
+              <div className="text-[10px] text-gray-500">adet</div>
+            </div>
+          ))}
+        </div>
+
+        {araStok.length > 0 && (
+          <div className="mt-3 space-y-2">
+            {araStok.map((row) => (
+              <div
+                key={row.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-700/60 bg-gray-900/40 p-3"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-bold text-white" title={row.part_ad}>
+                    {row.part_ad}{row.part_kod ? ` · ${row.part_kod}` : ''}
+                  </div>
+                  <div className="text-[10px] text-gray-500">
+                    Son SMD paketi: {row.son_takip_kodu || '—'}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-lg bg-amber-500/10 px-2 py-1 text-xs font-black tabular-nums text-amber-400">
+                    {row.adet} adet bekliyor
+                  </span>
+                  {isStokAdmin && (
+                    <button type="button" onClick={() => openAraStok(row)} className={btnPrimary}>
+                      <Truck className="h-3.5 w-3.5" /> DIP Dizgiye Gönder
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {orders.length === 0 ? (
@@ -358,6 +546,28 @@ export const KartDizgiScreen: React.FC<Props> = ({
                           <ShieldCheck className="w-3.5 h-3.5" />
                           Kalite Kontrolü Onayla &amp; Stoğa Aktar
                         </button>
+                      )}
+                      {isStokAdmin && order.durum === 'smd_diziliyor' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => void handleSmdTamamla(order, 'direkt')}
+                            disabled={smdBusyId === order.id}
+                            className={btnPrimary}
+                            title="Tüm adedi beklemeden doğrudan DIP dizgiye devreder."
+                          >
+                            <Truck className="w-3.5 h-3.5" /> Direkt DIP
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleSmdTamamla(order, 'ara_stok')}
+                            disabled={smdBusyId === order.id}
+                            className={btnSecondary}
+                            title="Tamamlanan adedi DIP ara stok bakiyesine ekler."
+                          >
+                            <Layers3 className="w-3.5 h-3.5" /> Ara Stoğa Al
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>
@@ -578,6 +788,65 @@ export const KartDizgiScreen: React.FC<Props> = ({
           <div className="text-[11px] text-gray-500">
             Onaylayan: <b className="text-gray-300">{currentUser.fullName || currentUser.email}</b>
           </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={isStokAdmin && !!araStokTarget}
+        onClose={() => setAraStokTarget(null)}
+        title="DIP Ara Stoktan DIP Dizgiye Gönder"
+        subtitle={araStokTarget ? `${araStokTarget.part_ad} · mevcut bakiye ${araStokTarget.adet} adet` : ''}
+        footer={
+          <>
+            <button onClick={() => setAraStokTarget(null)} className={btnSecondary} disabled={araStokSaving}>
+              Kapat
+            </button>
+            <button onClick={() => void handleAraStokCek()} className={btnPrimary} disabled={araStokSaving}>
+              {araStokSaving ? 'Gönderiliyor...' : 'Adedi Çek ve DIP Başlat'}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <div className="rounded-xl border border-[#2D9CDB]/25 bg-[#0e1b33]/60 p-3 text-[11px] text-gray-300">
+            Girilen adet ara stok bakiyesinden otomatik düşülür ve yeni DIP iş paketi
+            <b className="text-white"> EWATT | DIZGI </b> uygulamasına canlı düşer. Atölyeye sesli/push bildirim gider.
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Field label="Çekilecek Adet" required hint="Mevcut bakiyeyi aşamazsınız.">
+              <input
+                type="number"
+                min={1}
+                max={araStokTarget?.adet || 1}
+                value={araStokForm.adet}
+                onChange={(e) => setAraStokForm((prev) => ({ ...prev, adet: e.target.value }))}
+                className={inputCls}
+                autoFocus
+              />
+            </Field>
+            <Field label="Dizgi Süreci Sorumlu" hint="Varsayılan: DIP Dizgi">
+              <input
+                value={araStokForm.firma}
+                onChange={(e) => setAraStokForm((prev) => ({ ...prev, firma: e.target.value }))}
+                className={inputCls}
+              />
+            </Field>
+          </div>
+          <Field label="Not" hint="Opsiyonel; iş paketi geçmişine eklenir.">
+            <textarea
+              value={araStokForm.not}
+              onChange={(e) => setAraStokForm((prev) => ({ ...prev, not: e.target.value }))}
+              rows={2}
+              className={inputCls}
+              placeholder="Örn. 100 adet DIP dizgiye verildi."
+            />
+          </Field>
+          {sonDipPaketi && (
+            <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/25 p-3 text-[11px] text-emerald-200">
+              <b>{sonDipPaketi.takip_kodu}</b> açıldı · {sonDipPaketi.adet} adet · Kalan bakiye:{' '}
+              <b>{sonDipPaketi.kalan_bakiye}</b>
+            </div>
+          )}
         </div>
       </Modal>
     </div>

@@ -19,6 +19,7 @@ import {
   fetchAllBom,
   fetchBoxTypes,
   fetchDevices,
+  fetchDizgiAraStok,
   fetchDizgiEmirleri,
   fetchModels,
   fetchMovements,
@@ -26,6 +27,7 @@ import {
   fetchTransactions,
 } from './stokApi';
 import {
+  DizgiAraStokBakiyesi,
   StokCihaz,
   StokDizgi,
   StokHareket,
@@ -73,6 +75,7 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
 
   const [parts, setParts] = useState<StokPart[]>([]);
   const [dizgiEmirleri, setDizgiEmirleri] = useState<StokDizgi[]>([]);
+  const [dizgiAraStok, setDizgiAraStok] = useState<DizgiAraStokBakiyesi[]>([]);
   const [models, setModels] = useState<StokModel[]>([]);
   const [bom, setBom] = useState<BomRow[]>([]);
   const [boxTypes, setBoxTypes] = useState<StokKoliTipi[]>([]);
@@ -84,7 +87,7 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
     if (!silent) setLoading(true);
     setError(null);
     try {
-      const [partsData, dizgiData, modelsData, bomData, boxData, deviceData, movementData, transactionData] =
+      const [partsData, dizgiData, araStokData, modelsData, bomData, boxData, deviceData, movementData, transactionData] =
         await Promise.all([
           fetchParts(true),
           // v17 SQL henüz uygulanmadıysa diğer stok ekranları etkilenmesin.
@@ -92,6 +95,8 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
             console.warn('Kart dizgi emirleri yüklenemedi; v17 SQL uygulanmamış olabilir.');
             return [] as StokDizgi[];
           }),
+          // v20 SQL uygulanmadıysa mevcut ekranlar çalışmaya devam eder.
+          fetchDizgiAraStok().catch(() => [] as DizgiAraStokBakiyesi[]),
           fetchModels(true),
           fetchAllBom(),
           fetchBoxTypes(),
@@ -101,6 +106,7 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
         ]);
       setParts(partsData);
       setDizgiEmirleri(dizgiData);
+      setDizgiAraStok(araStokData);
       setModels(modelsData);
       setBom(bomData);
       setBoxTypes(boxData);
@@ -253,6 +259,7 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
             <KartDizgiScreen
               orders={dizgiEmirleri}
               parts={parts}
+              araStok={dizgiAraStok}
               currentUser={currentUser}
               onReload={reload}
               onShowToast={onShowToast}

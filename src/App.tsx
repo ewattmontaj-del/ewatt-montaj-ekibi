@@ -32,6 +32,8 @@ import { CustomerModal } from './components/CustomerModal';
 import { ShippingModal } from './components/ShippingModal';
 import { CustomerTrackingPage } from './components/CustomerTrackingPage';
 import { DizgiTrackingPage } from './components/DizgiTrackingPage';
+import { DizgiPortalPage } from './stok/DizgiPortalPage';
+import { isDizgiPortalLocation } from './lib/portalMeta';
 import { ServiceReceiptModal } from './components/ServiceReceiptModal';
 import { Siparisler } from './components/Siparisler';
 import { AuthScreen } from './components/AuthScreen';
@@ -75,7 +77,7 @@ export default function App() {
     const params = new URLSearchParams(location.search);
     // Dış Kart Dizgi linki yenilense bile ?dizgi=TOKEN korunmalı; aksi halde
     // ?tab= ile birlikte gelen link token'ı kaybeder ve giriş ekranına düşer.
-    if (params.has('dizgi')) return;
+    if (params.has('dizgi') || params.has('portal')) return;
     const t = params.get("tab");
     if (!t) return;
     // Kaldırılan CİHAZ FİYAT TABLOSU bağlantıları ana sayfaya yönlendirilir.
@@ -318,6 +320,12 @@ export default function App() {
     }
   });
 
+  /**
+   * Bağımsız EWATT | DIZGI atölye uygulaması. Ana uygulama kabuğundan,
+   * menülerden ve oturum ekranlarından tamamen bağımsız olarak açılır.
+   */
+  const [isDizgiPortal] = useState(() => isDizgiPortalLocation());
+
   // Admin İçeriden Önizleme Durumu
   const [adminPreviewDevice, setAdminPreviewDevice] = useState<DeviceRecord | null>(null);
 
@@ -329,6 +337,7 @@ export default function App() {
       setCustomerCode(trackParam.trim().toUpperCase());
     }
     setDizgiToken(searchParams.get('dizgi')?.trim() || null);
+    if (isDizgiPortalLocation()) window.location.reload();
   }, []);
 
   useEffect(() => {
@@ -676,6 +685,11 @@ export default function App() {
 
   // Active in-shop repairs count (not yet delivered)
   const activeRepairsCount = devices.filter((d) => d.status !== 'Teslim Edildi').length;
+
+  // 0.0 BAĞIMSIZ EWATT | DIZGI PORTALI — menü, oturum ve ana uygulama kabuğu yok.
+  if (isDizgiPortal) {
+    return <DizgiPortalPage />;
+  }
 
   // 0. İNTERNET BAĞLANTISI KESİLİNCE ÇÖKMESİN - 'Bağlantı yok, tekrar dene' EKRANI
   if (!isOnline) {
