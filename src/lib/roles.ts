@@ -15,6 +15,17 @@ export function isDemotedToMontajEmail(email?: string | null): boolean {
   return email.trim().toLowerCase() === DEMOTED_TO_MONTAJ_EMAIL;
 }
 
+/**
+ * YALNIZCA `STOK & ÜRETİM` yazma kapısı için e-posta güvencesi.
+ * Genel rol ataması (diğer sekmeler) e-postadan etkilenmez.
+ */
+export const STOK_ADMIN_EMAILS = ['ewattmontaj@gmail.com', 'aktifses@gmail.com'];
+
+export function isStokAdminEmail(email?: string | null): boolean {
+  if (!email || isDemotedToMontajEmail(email)) return false;
+  return STOK_ADMIN_EMAILS.includes(email.trim().toLowerCase());
+}
+
 export function getRoleByEmail(_email?: string | null): UserRole {
   return 'montaj';
 }

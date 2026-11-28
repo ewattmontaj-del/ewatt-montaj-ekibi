@@ -150,7 +150,7 @@ function fail(error: { message?: string } | null, fallback: string): never {
 
 /**
  * STOK & ÜRETİM yazma işlemleri için tek yetki kapısı.
- * Aktif oturum yoksa veya rol admin değilse standart mesajla engellenir.
+ * Aktif oturum yoksa veya stok admin güvencesi yoksa standart mesajla engellenir.
  */
 function requireStokAdmin(): void {
   assertStokAdmin(getCurrentUser());

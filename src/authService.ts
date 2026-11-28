@@ -1,5 +1,5 @@
 import { AppUser, UserRole, UserTheme } from './types';
-import { isDemotedToMontajEmail } from './lib/roles';
+import { isDemotedToMontajEmail, isStokAdminEmail } from './lib/roles';
 import { getSupabaseAuthHeaders } from './lib/apiAuth';
 
 /**
@@ -13,6 +13,14 @@ export const PERMANENT_MANAGERS = [
 export function isPermanentManager(email?: string | null): boolean {
   if (!email) return false;
   return PERMANENT_MANAGERS.includes(email.trim().toLowerCase());
+}
+
+/**
+ * Yalnızca STOK & ÜRETİM yazma yetkisi için oturum e-postası güvencesi.
+ * `getCurrentUser()` / diğer sekmelerin rol davranışı değiştirilmez.
+ */
+export function isStokAdminSessionEmail(email?: string | null): boolean {
+  return isStokAdminEmail(email);
 }
 
 const USER_SESSION_KEY = 'ewatt_auth_user_v1';

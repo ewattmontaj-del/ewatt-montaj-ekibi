@@ -1,15 +1,21 @@
 import { AppUser } from '../types';
+import { isStokAdminSessionEmail } from '../authService';
+import { isDemotedToMontajEmail } from '../lib/roles';
 
 /** STOK & ÜRETİM yazma işlemlerinde gösterilen tek hata mesajı. */
 export const STOK_ADMIN_REQUIRED_MESSAGE =
   'Bu işlem için yalnızca admin yetkisi gereklidir.';
 
 /**
- * STOK & ÜRETİM yazma yetkisi yalnızca `admin` rolündedir.
- * `montaj`, `mudur`, `Yönetici`, `Müdür` ve diğer tüm roller salt okunurdur.
+ * YALNIZCA STOK & ÜRETİM yazma yetkisi.
+ * `profiles.role = admin` veya `is_founder = true` veya stok admin e-postası
+ * yeterlidir. Demote edilen badral hesabı her yoluyla salt okunur kalır.
+ * Diğer sekmelerin rol/görev yetkileri bu fonksiyondan etkilenmez.
  */
 export function isStokAdminUser(user?: AppUser | null): boolean {
-  return String(user?.role ?? '').trim().toLowerCase() === 'admin';
+  if (!user || isDemotedToMontajEmail(user.email)) return false;
+  const role = String(user.role ?? '').trim().toLowerCase();
+  return role === 'admin' || user.isFounder === true || isStokAdminSessionEmail(user.email);
 }
 
 /** Yetki yoksa standart mesajı fırlatır; API katmanı için tek nokta. */

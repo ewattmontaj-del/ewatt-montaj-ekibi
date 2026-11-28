@@ -11,7 +11,7 @@ import { supabase } from './supabaseClient';
 import { bildirimGonder } from '../utils/bildirim';
 import { logAction } from './lib/access';
 import { AppUser, UserRole, UserApprovalStatus, UserTheme } from './types';
-import { isDemotedToMontajEmail } from './lib/roles';
+import { isDemotedToMontajEmail, isStokAdminEmail } from './lib/roles';
 
 export interface ProfileRow {
   id: string;
@@ -44,6 +44,18 @@ export function profileRowToAppUser(row: ProfileRow, fallbackEmail?: string): Ap
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+/**
+ * Supabase `profiles` satırından yalnızca STOK & ÜRETİM yazma yetkisini okur.
+ * Profil -> AppUser eşlemesi ve diğer sekmelerin yetkileri değiştirilmez.
+ */
+export function isStokAdminProfile(
+  profile?: Pick<ProfileRow, 'email' | 'role' | 'is_founder'> | null
+): boolean {
+  if (!profile || isDemotedToMontajEmail(profile.email)) return false;
+  const role = String(profile.role ?? '').trim().toLowerCase();
+  return role === 'admin' || profile.is_founder === true || isStokAdminEmail(profile.email);
 }
 
 async function fetchProfileRow(userId: string): Promise<ProfileRow | null> {
