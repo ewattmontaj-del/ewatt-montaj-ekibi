@@ -52,6 +52,7 @@
   "build": {
     "appId": "com.ewatt.montajekibi",
     "productName": "EWATT | STK • MFG • SRV",
+    "icon": "public/favicon.ico",
     "copyright": "Copyright © 2026 EWatt",
     "directories": {
       "output": "release",

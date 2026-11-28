@@ -13,6 +13,7 @@
  */
 
 import { supabase } from '../supabaseClient';
+import { EWATT_APP_ICON_SRC } from './brand';
 
 export interface PushSubscriptionData {
   endpoint: string;
@@ -185,7 +186,7 @@ export function showBrowserNotification(title: string, body: string): void {
     const notification = new Notification(title, {
       body,
       tag: 'ewatt-bildirim',
-      icon: '/icon-192.png',
+      icon: EWATT_APP_ICON_SRC,
     });
     window.setTimeout(() => notification.close(), 6000);
   } catch {

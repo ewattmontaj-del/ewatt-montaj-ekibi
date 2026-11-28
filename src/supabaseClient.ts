@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { playNotificationSound, type PushResult } from './notifications';
 import { bildirimGonder } from '../utils/bildirim';
 import { logAction } from './lib/access';
+import { EWATT_LOGO_SRC } from './lib/brand';
 
 // Zil sesi artık tek dosyada (notifications.ts) tanımlı.
 // Eski importlar bozulmasın diye buradan yeniden dışa aktarılıyor.
@@ -68,8 +69,8 @@ export function sendNewJobNotification(customerName: string, model?: string | nu
     if ('Notification' in window && Notification.permission === 'granted') {
       new Notification(title, {
         body,
-        icon: '/ewatt-logo.png',
-        badge: '/ewatt-logo.png',
+        icon: EWATT_LOGO_SRC,
+        badge: EWATT_LOGO_SRC,
         tag: 'new-job-' + Date.now(),
       });
     }

@@ -4,6 +4,7 @@
 
 import { getCurrentUser } from '../authService';
 import { formatDateTR } from '../utils/dateFormat';
+import { EWATT_LOGO_SRC } from '../lib/brand';
 
 export type FisTuru = 'Çıkış Fişi' | 'Parça Çıkışı' | 'Üretim Fişi' | 'Giriş Fişi';
 
@@ -38,7 +39,7 @@ export interface FisData {
   items: FisItem[];
 }
 
-const LOGO_URL = '/ewatt-logo.png';
+const LOGO_URL = EWATT_LOGO_SRC;
 
 // Emoji yerine keskin inline SVG: Windows'ta "TR" bozulması olmaz.
 // 24x24 viewBox ve r=12 daire, başlıktaki rozetle birebir aynı geometri.

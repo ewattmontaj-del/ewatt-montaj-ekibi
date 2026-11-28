@@ -4,6 +4,7 @@ import { getCurrentUser } from '../authService';
 import { Printer, X } from 'lucide-react';
 import { CorporateTitle, TurkishFlagIcon } from './BrandLogo';
 import { formatDateTR } from '../utils/dateFormat';
+import { EWATT_LOGO_SRC } from '../lib/brand';
 
 /** YYYY-AA-GG veya ISO tarihi, fişte GG.AA.YYYY olarak gösterir. */
 function tarihGGAAYYYY(deger?: string | null): string {
@@ -144,7 +145,7 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
     }, 50);
   };
 
-  const logoSrc = '/ewatt-logo.png';
+  const logoSrc = EWATT_LOGO_SRC;
 
   return (
     <div className="service-receipt-print fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 print:p-0 print:bg-white print:fixed print:inset-0">

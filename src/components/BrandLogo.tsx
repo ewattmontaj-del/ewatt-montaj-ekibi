@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { EWATT_LOGO_SRC } from '../lib/brand';
 
 interface BrandLogoProps {
   className?: string;
@@ -139,8 +140,8 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   variant = 'inline',
 }) => {
   const [hasError, setHasError] = useState(false);
-  // Yeni EWatt STK-MFG-SRV logosu (header, giriş ve ortak marka alanları)
-  const logoSrc = '/ewatt-logo.png';
+  // Tek kurumsal EWatt logosu (header, giriş ve ortak marka alanları)
+  const logoSrc = EWATT_LOGO_SRC;
 
   const imgHeightClass = 
     size === 'sm' ? 'h-9 sm:h-10' : 

@@ -9,6 +9,7 @@ import type { ServiceHistoryEntry, ServiceHistorySummary } from './serviceHistor
 import { formatStokDurumu } from './stokDurumu';
 import type { StokCihaz } from './types';
 import { formatDate } from './ui';
+import { EWATT_LOGO_SRC } from '../lib/brand';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const A4_W = 210;
@@ -16,7 +17,7 @@ const A4_H = 297;
 const DPI = 150;
 const CANVAS_W = Math.round((A4_W / 25.4) * DPI);
 const CANVAS_H = Math.round((A4_H / 25.4) * DPI);
-const LOGO_PATH = '/ewatt-logo.png';
+const LOGO_PATH = EWATT_LOGO_SRC;
 const TRANSPARENT_PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 
@@ -58,21 +59,19 @@ let logoPromise: Promise<string> | null = null;
 function loadLogoDataUrl(): Promise<string> {
   if (!logoPromise) {
     logoPromise = (async () => {
-      for (const path of [LOGO_PATH, '/ewatt-label-logo.png']) {
-        try {
-          const response = await fetch(new URL(path, window.location.href).href);
-          if (!response.ok) continue;
-          const blob = await response.blob();
-          const dataUrl = await new Promise<string>((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(String(reader.result));
-            reader.onerror = () => reject(new Error('Logo okunamadı.'));
-            reader.readAsDataURL(blob);
-          });
-          if (dataUrl.startsWith('data:image/')) return dataUrl;
-        } catch {
-          // sonraki logo adayına geç
-        }
+      try {
+        const response = await fetch(new URL(LOGO_PATH, window.location.href).href);
+        if (!response.ok) return TRANSPARENT_PNG;
+        const blob = await response.blob();
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(new Error('Logo okunamadı.'));
+          reader.readAsDataURL(blob);
+        });
+        if (dataUrl.startsWith('data:image/')) return dataUrl;
+      } catch {
+        // Logo yüklenemezse şeffaf görselle devam et.
       }
       return TRANSPARENT_PNG;
     })().catch((error) => {

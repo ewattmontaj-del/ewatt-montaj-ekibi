@@ -1,8 +1,8 @@
 /**
  * EWatt ürün etiketi — 30 × 10 mm, yatay, 300 DPI.
  *
- * Referans görseldeki orijinal EWatt logosu (yeşil araç + yeşil/mavi yazı)
- * kullanılır. Sol bölümde küçük logo + ince ayırıcı, sağ bölümde koyu seri
+ * Uygulamanın tek kurumsal EWatt logosu kullanılır. Sol bölümde küçük logo
+ * + ince ayırıcı, sağ bölümde koyu seri
  * numarası ve hemen altında gerçek CODE128 barkod bulunur.
  *
  * Seri numarası standardı (EWA-000123) ve eski seri uyumluluğu serial.ts üzerinden
@@ -10,6 +10,7 @@
  */
 import JsBarcode from 'jsbarcode';
 import { jsPDF } from 'jspdf';
+import { EWATT_LOGO_SRC } from '../lib/brand';
 
 export {
   EWATT_SERIAL_PATTERN,
@@ -27,8 +28,8 @@ const LABEL_H_MM = 10;
 const DPI = 300;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-/** Referanstan çıkarılan orijinal EWatt logosu (yeşil araç + yeşil/mavi yazı). */
-const LOGO_PATH = '/ewatt-label-logo.png';
+/** Tek kurumsal EWatt logosu; etiketler de ana logoyu kullanır. */
+const LOGO_PATH = EWATT_LOGO_SRC;
 
 /** 30 mm @ 300 DPI = 354.33 px; 10 mm @ 300 DPI = 118.11 px. */
 export const LABEL_WIDTH_PX = Math.round((LABEL_W_MM / 25.4) * DPI);
