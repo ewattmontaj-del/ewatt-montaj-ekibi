@@ -82,9 +82,24 @@ export const Modal: React.FC<{
   children: React.ReactNode;
   footer?: React.ReactNode;
   wide?: boolean;
+  /** Üst çubukta, kapatma düğmesinin solunda gösterilen aksiyonlar. */
+  headerActions?: React.ReactNode;
+  /** Panel genişliğini özelleştirir (ör. A4 önizleme için max-w-5xl). */
+  panelClassName?: string;
   /** Üst katmanda açılması gereken modallar için z-index sınıfı. */
   zIndexClass?: string;
-}> = ({ open, title, subtitle, onClose, children, footer, wide, zIndexClass = 'z-50' }) => {
+}> = ({
+  open,
+  title,
+  subtitle,
+  onClose,
+  children,
+  footer,
+  wide,
+  headerActions,
+  panelClassName,
+  zIndexClass = 'z-50',
+}) => {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -107,13 +122,18 @@ export const Modal: React.FC<{
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`w-full ${wide ? 'max-w-3xl' : 'max-w-xl'} my-4 rounded-2xl bg-[#13233F] border border-[#2D9CDB]/40 shadow-2xl overflow-hidden`}
+        className={`w-full ${
+          panelClassName ?? (wide ? 'max-w-3xl' : 'max-w-xl')
+        } my-4 rounded-2xl bg-[#13233F] border border-[#2D9CDB]/40 shadow-2xl overflow-hidden`}
       >
-        <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-[#2D9CDB]/20">
-          <div>
+        <div className="flex flex-wrap items-start justify-between gap-3 px-5 py-4 border-b border-[#2D9CDB]/20">
+          <div className="min-w-0 flex-1">
             <h3 className="text-base font-black text-white">{title}</h3>
-            {subtitle && <p className="text-xs text-gray-400 mt-0.5">{subtitle}</p>}
+            {subtitle && <p className="text-xs text-gray-400 mt-0.5 truncate">{subtitle}</p>}
           </div>
+          {headerActions && (
+            <div className="flex flex-wrap items-center justify-end gap-2">{headerActions}</div>
+          )}
           <button
             onClick={onClose}
             className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-[#0e1b33] transition-colors cursor-pointer"

@@ -1,7 +1,9 @@
 /**
- * Cihaz Sicili raporunu kurumsal A4 PDF olarak indirir.
- * SVG üzerinden canvas'a çiziyoruz; böylece Türkçe karakterler ve EWatt
- * logosu jsPDF'nin standart fontlarına bağlı kalmadan doğru görünür.
+ * Cihaz Sicili raporunu tek kaynaktan üretir.
+ *
+ * Aynı SVG sayfaları hem önizleme modalında hem PDF/canvas çıktısında
+ * kullanılır; böylece ekranda görülen rapor ile indirilen/yazdırılan belge
+ * birebir aynıdır. Türkçe karakterler ve logo SVG üzerinden çizilir.
  */
 import { jsPDF } from 'jspdf';
 import type { SerialLookupResult } from './stokApi';
@@ -9,6 +11,7 @@ import type { ServiceHistoryEntry, ServiceHistorySummary } from './serviceHistor
 import { formatStokDurumu } from './stokDurumu';
 import type { StokCihaz } from './types';
 import { formatDate } from './ui';
+import { formatDateTimeTR } from '../utils/dateFormat';
 import { EWATT_LOGO_SRC } from '../lib/brand';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -21,18 +24,17 @@ const LOGO_PATH = EWATT_LOGO_SRC;
 const TRANSPARENT_PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 
-// bayrak, yazdırma fişindeki 24x24 geometriesiyle aynı inline SVG
-const FLAG_SVG = `<svg xmlns="${SVG_NS}" viewBox="0 0 24 24">
-  <circle cx="12" cy="12" r="12" fill="#E30A17" />
-  <circle cx="11.1" cy="12" r="5.85" fill="#FFFFFF" />
-  <circle cx="12.9" cy="12" r="4.65" fill="#E30A17" />
-  <polygon points="14.63,9.9 15.23,11.55 16.88,11.55 15.53,12.6 16.05,14.1 14.63,13.05 13.2,14.1 13.73,12.6 12.38,11.55 14.03,11.55" fill="#FFFFFF" />
-</svg>`;
-
 export interface CihazSiciliPdfData {
   device: StokCihaz;
   info: SerialLookupResult | null;
   history: ServiceHistorySummary | null;
+}
+
+/** Önizleme, yazdırma ve PDF indirme için kullanılan ortak rapor verisi. */
+export interface CihazSiciliRapor {
+  seriNo: string;
+  olusturmaZamani: string;
+  pages: string[];
 }
 
 function escapeXml(value: unknown): string {
@@ -42,17 +44,6 @@ function escapeXml(value: unknown): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&apos;');
-}
-
-function utf8ToBase64(value: string): string {
-  const bytes = new TextEncoder().encode(value);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
-  return btoa(binary);
-}
-
-function flagHref(): string {
-  return `data:image/svg+xml;base64,${utf8ToBase64(FLAG_SVG)}`;
 }
 
 let logoPromise: Promise<string> | null = null;
@@ -86,7 +77,7 @@ function safeFileName(serial: string): string {
   return serial.replace(/[^A-Za-z0-9_-]+/g, '_') || 'cihaz-sicili';
 }
 
-function wrapLines(value: unknown, maxChars: number): string[] {
+function wrapLines(value: unknown, maxChars: number, maxLines?: number): string[] {
   const text = String(value ?? '').trim() || '—';
   const words = text.split(/\s+/);
   const lines: string[] = [];
@@ -111,7 +102,17 @@ function wrapLines(value: unknown, maxChars: number): string[] {
     }
   }
   if (line) lines.push(line);
-  return lines.length > 0 ? lines : ['—'];
+  if (lines.length === 0) lines.push('—');
+
+  // Çok uzun serbest metinler tek sayfayı taşırmasın; son satır üç nokta ile
+  // işaretlenir. Normal kayıtlarda kırpma yapılmaz.
+  if (maxLines && lines.length > maxLines) {
+    const kisaltildi = lines.slice(0, maxLines);
+    const son = kisaltildi[kisaltildi.length - 1];
+    kisaltildi[kisaltildi.length - 1] = `${son.slice(0, Math.max(0, maxChars - 1))}…`;
+    return kisaltildi;
+  }
+  return lines;
 }
 
 function textBlock(
@@ -175,35 +176,39 @@ function identityValues(data: CihazSiciliPdfData) {
 function headerMarkup(
   data: CihazSiciliPdfData,
   logo: string,
-  flag: string,
-  pageLabel: string
+  olusturmaZamani: string
 ): string {
-  const { seriNo } = identityValues(data);
+  const { seriNo, fisNo } = identityValues(data);
   return `<header>
-    <image href="${escapeXml(logo)}" x="14" y="12" width="22" height="22" preserveAspectRatio="xMidYMid meet" />
-    <text x="40" y="20.5" font-size="7.6" font-weight="900" letter-spacing="0.2" fill="#0b1f3a">EWATT</text>
-    <image href="${escapeXml(flag)}" x="66" y="14.5" width="3.2" height="3.2" />
-    <text x="70.5" y="20.5" font-size="7.6" font-weight="800" letter-spacing="0.2" fill="#0b1f3a">| STK <tspan fill="#3fb833">•</tspan> MFG <tspan fill="#1e90e8">•</tspan> SRV</text>
-    <text x="40" y="26.5" font-size="4.1" font-weight="700" letter-spacing="1" fill="#5b6b80">STOK • ÜRETİM • TEKNİK SERVİS</text>
-    <rect x="150" y="12" width="46" height="13" rx="2" fill="#1e90e8" />
-    <text x="173" y="20.6" text-anchor="middle" font-size="6.2" font-weight="800" fill="#ffffff">CİHAZ SİCİL RAPORU</text>
-    <text x="196" y="31" text-anchor="end" font-size="3.6" font-weight="700" fill="#5b6b80">${escapeXml(pageLabel)} · ${escapeXml(seriNo)}</text>
+    <image href="${escapeXml(logo)}" x="14" y="9" width="20" height="20" preserveAspectRatio="xMidYMid meet" />
+    <text x="38" y="16.6" font-size="7.2" font-weight="900" letter-spacing="0.15" fill="#0b1f3a">EWATT <tspan fill="#8FD3FF">|</tspan> STK <tspan fill="#3fb833">•</tspan> MFG <tspan fill="#1e90e8">•</tspan> SRV</text>
+    <text x="38" y="22.6" font-size="3.8" font-weight="700" letter-spacing="0.35" fill="#5b6b80">Cihaz Sicil &amp; Teknik Servis Geçmişi Belgesi</text>
+
+    <rect x="126" y="9" width="70" height="28" rx="2" fill="#fafcff" stroke="#cfdceb" />
+    <rect x="126" y="9" width="70" height="6.5" rx="2" fill="#1e90e8" />
+    <text x="161" y="13.6" text-anchor="middle" font-size="4.2" font-weight="900" letter-spacing="0.3" fill="#ffffff">CİHAZ SİCİL RAPORU</text>
+    ${label(130, 18.3, 'SERİ NO')}
+    ${textBlock(wrapLines(seriNo, 40), 130, 21.2, 3.4, 3.2, '800')}
+    ${label(130, 24.5, 'FİŞ NO')}
+    ${textBlock(wrapLines(fisNo, 40), 130, 27.4, 3.4, 3.2, '800')}
+    ${label(130, 30.7, 'TARİH / SAAT')}
+    ${textBlock([olusturmaZamani], 130, 33.6, 3.4, 3.2, '700')}
   </header>
-  <rect x="14" y="33" width="84" height="1.8" rx="0.9" fill="#3fb833" />
-  <rect x="98" y="33" width="98" height="1.8" rx="0.9" fill="#1e90e8" />`;
+  <rect x="14" y="40" width="84" height="1.6" rx="0.8" fill="#3fb833" />
+  <rect x="98" y="40" width="98" height="1.6" rx="0.8" fill="#1e90e8" />`;
 }
 
 function identityCardMarkup(data: CihazSiciliPdfData): string {
   const { seriNo, model, tarih, fisNo, musteri, durum } = identityValues(data);
-  return `<rect x="14" y="44" width="182" height="49" rx="3" fill="#fafcff" stroke="#cfdceb" />
-    <rect x="14" y="44" width="182" height="1.6" rx="0.8" fill="#3fb833" />
-    <text x="18" y="50.5" font-size="4" font-weight="900" fill="#1e90e8" letter-spacing="0.4">CİHAZ KİMLİK KARTI</text>
-    ${field(18, 56, 'Seri No', seriNo, 40)}
-    ${field(108, 56, 'Marka / Model', model, 40)}
-    ${field(18, 69, 'Üretim / Çıkış Tarihi', tarih, 40)}
-    ${field(108, 69, 'Fiş No', fisNo, 40)}
-    ${field(18, 82, 'Güncel Müşteri', musteri, 40)}
-    ${field(108, 82, 'Stok Durumu', durum, 40)}`;
+  return `<rect x="14" y="46" width="182" height="49" rx="3" fill="#fafcff" stroke="#cfdceb" />
+    <rect x="14" y="46" width="182" height="1.6" rx="0.8" fill="#3fb833" />
+    <text x="18" y="52.5" font-size="4" font-weight="900" fill="#1e90e8" letter-spacing="0.4">CİHAZ KİMLİK KARTI</text>
+    ${field(18, 58, 'Seri No', seriNo, 40)}
+    ${field(108, 58, 'Marka / Model', model, 40)}
+    ${field(18, 71, 'Üretim / Çıkış Tarihi', tarih, 40)}
+    ${field(108, 71, 'Fiş No', fisNo, 40)}
+    ${field(18, 84, 'Güncel Müşteri', musteri, 40)}
+    ${field(108, 84, 'Stok Durumu', durum, 40)}`;
 }
 
 function summaryMarkup(data: CihazSiciliPdfData): string {
@@ -215,12 +220,12 @@ function summaryMarkup(data: CihazSiciliPdfData): string {
     [104, 'AÇIK KAYIT', String(h?.acik || 0)],
     [148, 'SON GELİŞ', sonGelis],
   ];
-  return `<rect x="14" y="99" width="182" height="19" rx="2.5" fill="#fafcff" stroke="#cfdceb" />
-    <text x="18" y="105" font-size="3" font-weight="800" fill="#5b6b80" letter-spacing="0.3">SERVİS ÖZETİ</text>
+  return `<rect x="14" y="101" width="182" height="19" rx="2.5" fill="#fafcff" stroke="#cfdceb" />
+    <text x="18" y="107" font-size="3" font-weight="800" fill="#5b6b80" letter-spacing="0.3">SERVİS ÖZETİ</text>
     ${columns
       .map(
         ([x, name, value]) =>
-          `${label(x, 110, name)}<text x="${x}" y="116" font-size="4.8" font-weight="900" fill="#0b1f3a">${escapeXml(value)}</text>`
+          `${label(x, 112, name)}<text x="${x}" y="118" font-size="4.8" font-weight="900" fill="#0b1f3a">${escapeXml(value)}</text>`
       )
       .join('')}`;
 }
@@ -231,9 +236,9 @@ interface Card {
 }
 
 function serviceCard(entry: ServiceHistoryEntry, index: number, y: number): Card {
-  const complaintLines = wrapLines(entry.complaint || '—', 96);
-  const partsLines = wrapLines(entry.replacedParts || '—', 96);
-  const personLines = wrapLines(entry.technician || '—', 96);
+  const complaintLines = wrapLines(entry.complaint || '—', 96, 16);
+  const partsLines = wrapLines(entry.replacedParts || '—', 96, 16);
+  const personLines = wrapLines(entry.technician || '—', 96, 16);
   const lineHeight = 3.5;
   const dateText = `${formatDate(entry.receivedDate)} → ${
     entry.deliveredDate ? formatDate(entry.deliveredDate) : 'Henüz teslim edilmedi'
@@ -262,13 +267,13 @@ function serviceCard(entry: ServiceHistoryEntry, index: number, y: number): Card
     <text x="175" y="${y + 6}" text-anchor="middle" font-size="3.2" font-weight="800" fill="${statusFg}">${escapeXml(
     status
   )}</text>
-    ${label(19, dateLabelY, 'Geliş ve Teslim Tarihi')}
+    ${label(19, dateLabelY, 'GELİŞ VE TESLİM TARİHİ')}
     ${textBlock([dateText], 19, dateValueY, 3.8, 3.8, '800')}
-    ${label(19, complaintLabelY, 'Arıza / Şikayet Notu')}
+    ${label(19, complaintLabelY, 'ARIZA / ŞİKAYET NOTU')}
     ${textBlock(complaintLines, 19, complaintValueY, 3.6, lineHeight)}
-    ${label(19, partsLabelY, 'Yapılan İşlemler ve Değişen Parçalar')}
+    ${label(19, partsLabelY, 'YAPILAN İŞLEMLER / DEĞİŞEN PARÇALAR')}
     ${textBlock(partsLines, 19, partsValueY, 3.6, lineHeight)}
-    ${label(19, personLabelY, 'İşlemi Yapan / Teslim Eden Personel')}
+    ${label(19, personLabelY, 'İŞLEMİ YAPAN / TESLİM EDEN PERSONEL')}
     ${textBlock(personLines, 19, personValueY, 3.6, lineHeight)}`;
 
   return { markup, height };
@@ -277,13 +282,12 @@ function serviceCard(entry: ServiceHistoryEntry, index: number, y: number): Card
 function pageMarkup(
   data: CihazSiciliPdfData,
   logo: string,
-  flag: string,
+  olusturmaZamani: string,
   cards: string[],
   pageIndex: number,
   totalPages: number
 ): string {
   const { seriNo } = identityValues(data);
-  const summary = `EWatt · Cihaz Sicil Raporu · ${seriNo}`;
   const body =
     pageIndex === 0
       ? `${identityCardMarkup(data)}
@@ -295,40 +299,67 @@ function pageMarkup(
              : `<rect x="14" y="134" width="182" height="16" rx="2.5" fill="#dcfce7" stroke="#bbf7d0" />
                 <text x="18" y="144" font-size="4.2" font-weight="800" fill="#166534">İlk Kez / Henüz teknik servis kaydı bulunmuyor.</text>`
          }`
-      : `<text x="14" y="40" font-size="4.4" font-weight="900" fill="#1e90e8" letter-spacing="0.4">SERVİS GEÇMİŞİ (DEVAM)</text>
+      : `<text x="14" y="46" font-size="4.4" font-weight="900" fill="#1e90e8" letter-spacing="0.4">KRONOLOJİK SERVİS GEÇMİŞİ (DEVAM)</text>
          ${cards.join('')}`;
 
   return `<svg xmlns="${SVG_NS}" width="${A4_W}mm" height="${A4_H}mm" viewBox="0 0 ${A4_W} ${A4_H}" font-family="Arial, Helvetica, sans-serif">
     <rect x="0" y="0" width="${A4_W}" height="${A4_H}" fill="#ffffff" />
-    ${headerMarkup(data, logo, flag, `Sayfa ${pageIndex + 1}/${totalPages}`)}
+    ${headerMarkup(data, logo, olusturmaZamani)}
     ${body}
-    <line x1="14" y1="286" x2="196" y2="286" stroke="#3fb833" stroke-width="1" />
-    <text x="14" y="291" font-size="3.4" fill="#41546d">${escapeXml(summary)}</text>
-    <text x="196" y="291" text-anchor="end" font-size="3.4" fill="#41546d">EWATT | STK • MFG • SRV</text>
+    <line x1="14" y1="280" x2="196" y2="280" stroke="#3fb833" stroke-width="0.8" />
+    <text x="14" y="286" font-size="3.35" fill="#41546d">${escapeXml(
+      `Belge doğrulama: EWATT | STK • MFG • SRV · ${seriNo}`
+    )}</text>
+    <text x="196" y="286" text-anchor="end" font-size="3.35" font-weight="800" fill="#41546d">Sayfa ${
+      pageIndex + 1
+    } / ${totalPages}</text>
   </svg>`;
 }
 
-function buildPages(data: CihazSiciliPdfData, logo: string, flag: string): string[] {
+function buildPages(
+  data: CihazSiciliPdfData,
+  logo: string,
+  olusturmaZamani: string
+): string[] {
   const pageCards: string[][] = [];
   let cards: string[] = [];
   let y = 134;
 
   for (const [index, entry] of (data.history?.kayitlar || []).entries()) {
-    const card = serviceCard(entry, index, y);
-    if (y + card.height > 282) {
+    let card = serviceCard(entry, index, y);
+    // İlk sayfa üst bilgi kartlarıyla başlar; taşan kayıtlar yeni sayfaya
+    // geçer. Kart yüksekliği üst sınırlandırıldığı için boş sayfa oluşmaz.
+    if (y + card.height > 274 && cards.length > 0) {
       pageCards.push(cards);
       cards = [];
       y = 48;
+      card = serviceCard(entry, index, y);
     }
-    const placed = serviceCard(entry, index, y);
-    cards.push(placed.markup);
-    y += placed.height + 3;
+    cards.push(card.markup);
+    y += card.height + 3;
   }
   pageCards.push(cards);
 
-  return pageCards.map((pageCardsItem, index) =>
-    pageMarkup(data, logo, flag, pageCardsItem, index, pageCards.length)
+  return pageCards.map((sayfaKartlari, index) =>
+    pageMarkup(data, logo, olusturmaZamani, sayfaKartlari, index, pageCards.length)
   );
+}
+
+/** Önizleme ve PDF için aynı A4 sayfalarını üretir. */
+export async function buildCihazSiciliRapor(
+  data: CihazSiciliPdfData,
+  logoDataUrl?: string
+): Promise<CihazSiciliRapor> {
+  const seriNo = data.info?.seriNo || data.device.seri_no || '';
+  if (!seriNo) throw new Error('Seri numarası bulunamadı.');
+
+  const logo = logoDataUrl ?? (await loadLogoDataUrl());
+  const olusturmaZamani = formatDateTimeTR(new Date());
+  return {
+    seriNo,
+    olusturmaZamani,
+    pages: buildPages(data, logo, olusturmaZamani),
+  };
 }
 
 async function svgToCanvas(svg: string): Promise<HTMLCanvasElement> {
@@ -351,14 +382,8 @@ async function svgToCanvas(svg: string): Promise<HTMLCanvasElement> {
   return canvas;
 }
 
-/** Cihaz sicilini A4 PDF olarak indirir; dosya adı seri numarasına göre oluşur. */
-export async function downloadCihazSiciliPdf(data: CihazSiciliPdfData): Promise<void> {
-  const seriNo = data.info?.seriNo || data.device.seri_no || '';
-  if (!seriNo) return;
-
-  const logo = await loadLogoDataUrl();
-  const flag = flagHref();
-  const pages = buildPages(data, logo, flag);
+/** Hazırlanmış raporu A4 PDF olarak indirir; dosya adı seri numarasına göre oluşur. */
+export async function downloadCihazSiciliPdfRapor(rapor: CihazSiciliRapor): Promise<void> {
   const pdf = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
@@ -366,11 +391,87 @@ export async function downloadCihazSiciliPdf(data: CihazSiciliPdfData): Promise<
     compress: true,
   });
 
-  for (let index = 0; index < pages.length; index += 1) {
-    const canvas = await svgToCanvas(pages[index]);
+  for (let index = 0; index < rapor.pages.length; index += 1) {
+    const canvas = await svgToCanvas(rapor.pages[index]);
     if (index > 0) pdf.addPage();
     pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, A4_W, A4_H, undefined, 'FAST');
   }
 
-  pdf.save(`${safeFileName(seriNo)}-Cihaz-Sicili.pdf`);
+  pdf.save(`${safeFileName(rapor.seriNo)}-Cihaz-Sicili.pdf`);
+}
+
+/** Yazdırma belgesinin saf A4 HTML karşılığı (test edilebilir tek kaynak). */
+export function buildCihazSiciliPrintHtml(rapor: CihazSiciliRapor): string {
+  const sayfalar = rapor.pages
+    .map((sayfa) => `<section class="sicil-page">${sayfa}</section>`)
+    .join('');
+
+  return `<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <title>Cihaz Sicil Raporu · ${escapeXml(rapor.seriNo)}</title>
+  <style>
+    @page { size: A4 portrait; margin: 0; }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #fff;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    .sicil-page {
+      width: 210mm;
+      height: 297mm;
+      overflow: hidden;
+      page-break-after: always;
+      break-after: page;
+    }
+    .sicil-page:last-child { page-break-after: auto; break-after: auto; }
+    .sicil-page svg { display: block; width: 210mm; height: 297mm; }
+  </style>
+</head>
+<body>${sayfalar}</body>
+</html>`;
+}
+
+/**
+ * Raporu yalnızca A4 sayfalarını içeren izole bir iframe'den yazdırır.
+ * Ana uygulama, modal çerçevesi ve düğmeler yazıcıya gönderilmez; çıktı
+ * önizlemede görülen SVG sayfalarıyla birebir aynıdır.
+ */
+export function printCihazSiciliRapor(rapor: CihazSiciliRapor): boolean {
+  const iframe = document.createElement('iframe');
+  iframe.setAttribute('aria-hidden', 'true');
+  iframe.setAttribute('title', 'Cihaz Sicil Raporu');
+  iframe.style.cssText =
+    'position:fixed;left:-10000px;top:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none;';
+  document.body.appendChild(iframe);
+
+  const hedefPencere = iframe.contentWindow;
+  const hedefBelge = hedefPencere?.document;
+  if (!hedefPencere || !hedefBelge) {
+    iframe.remove();
+    return false;
+  }
+
+  hedefBelge.open();
+  hedefBelge.write(buildCihazSiciliPrintHtml(rapor));
+  hedefBelge.close();
+
+  const temizle = () => iframe.remove();
+  hedefPencere.addEventListener('afterprint', temizle, { once: true });
+  window.setTimeout(temizle, 30000);
+  window.setTimeout(() => {
+    hedefPencere.focus();
+    hedefPencere.print();
+  }, 50);
+  return true;
+}
+
+/** Geriye dönük uyumluluk için tek adımda rapor üretip indirir. */
+export async function downloadCihazSiciliPdf(data: CihazSiciliPdfData): Promise<void> {
+  const rapor = await buildCihazSiciliRapor(data);
+  await downloadCihazSiciliPdfRapor(rapor);
 }

@@ -1,9 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, FileDown, History } from 'lucide-react';
+import { AlertCircle, CheckCircle2, FileText, History } from 'lucide-react';
 import { StokCihaz } from './types';
 import { lookupServiceDeviceBySerial, type SerialLookupResult } from './stokApi';
 import { lookupServiceHistoryBySerial, type ServiceHistorySummary } from './serviceHistory';
-import { downloadCihazSiciliPdf } from './cihazSiciliPdf';
+import {
+  buildCihazSiciliRapor,
+  type CihazSiciliRapor,
+} from './cihazSiciliPdf';
+import { CihazSiciliOnizlemeModal } from './CihazSiciliOnizlemeModal';
 import { formatStokDurumu } from './stokDurumu';
 import { Badge, btnSecondary, formatDate, Modal, Spinner } from './ui';
 
@@ -105,8 +109,10 @@ export const DeviceRegistryModal: React.FC<Props> = ({
   const [history, setHistory] = useState<ServiceHistorySummary | null>(null);
   const [loading, setLoading] = useState(false);
   const [historyError, setHistoryError] = useState(false);
-  const [pdfBusy, setPdfBusy] = useState(false);
-  const [pdfError, setPdfError] = useState('');
+  const [raporBusy, setRaporBusy] = useState(false);
+  const [raporError, setRaporError] = useState('');
+  const [rapor, setRapor] = useState<CihazSiciliRapor | null>(null);
+  const [onizlemeAcik, setOnizlemeAcik] = useState(false);
   const requestRef = useRef(0);
 
   useEffect(() => {
@@ -116,7 +122,9 @@ export const DeviceRegistryModal: React.FC<Props> = ({
       setHistory(null);
       setLoading(false);
       setHistoryError(false);
-      setPdfError('');
+      setRaporError('');
+      setRapor(null);
+      setOnizlemeAcik(false);
       return;
     }
 
@@ -124,7 +132,9 @@ export const DeviceRegistryModal: React.FC<Props> = ({
     setInfo(null);
     setHistory(null);
     setHistoryError(false);
-    setPdfError('');
+    setRaporError('');
+    setRapor(null);
+    setOnizlemeAcik(false);
     setLoading(true);
 
     void Promise.allSettled([
@@ -156,125 +166,145 @@ export const DeviceRegistryModal: React.FC<Props> = ({
   const firma = info?.fisNo || device?.fatura_no || '—';
   const cikisTarihi = info?.cikisTarihi || null;
 
-  const handleDownloadPdf = async () => {
-    if (!device || pdfBusy) return;
-    setPdfBusy(true);
-    setPdfError('');
+  /** Doğrudan indirme yapmaz; önce A4 kurumsal önizlemeyi açar. */
+  const handleRaporAc = async () => {
+    if (!device || raporBusy || loading) return;
+    setRaporBusy(true);
+    setRaporError('');
     try {
-      await downloadCihazSiciliPdf({ device, info, history });
+      const hazirRapor = await buildCihazSiciliRapor({ device, info, history });
+      setRapor(hazirRapor);
+      setOnizlemeAcik(true);
     } catch (error) {
-      console.error('[DeviceRegistryModal] PDF indirilemedi:', error);
-      setPdfError('PDF oluşturulamadı. Lütfen tekrar deneyin.');
+      console.error('[DeviceRegistryModal] Rapor önizlemesi hazırlanamadı:', error);
+      setRaporError('Rapor önizlemesi hazırlanamadı. Lütfen tekrar deneyin.');
     } finally {
-      setPdfBusy(false);
+      setRaporBusy(false);
     }
   };
 
+  const handleKapat = () => {
+    // Önizleme açıkken Escape yalnızca önizlemeyi kapatır; sicil penceresi açık kalır.
+    if (onizlemeAcik) {
+      setOnizlemeAcik(false);
+      return;
+    }
+    onClose();
+  };
+
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="Cihaz Sicili"
-      subtitle={device?.seri_no ? `${device.seri_no} · Üretim, çıkış ve teknik servis geçmişi` : undefined}
-      wide
-      zIndexClass={overlayClass}
-      footer={
-        <div className="flex flex-wrap items-center justify-end gap-2 w-full">
-          {pdfError && (
-            <span className="mr-auto text-[11px] font-semibold text-red-300">{pdfError}</span>
-          )}
-          <button
-            type="button"
-            onClick={() => void handleDownloadPdf()}
-            disabled={pdfBusy}
-            title="Kurumsal A4 Cihaz Sicil Raporunu indir"
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#2ED9A0] hover:bg-[#23bf8b] active:bg-[#1aa87a] text-slate-950 font-bold text-sm transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <FileDown className="w-4 h-4" />
-            {pdfBusy ? 'PDF hazırlanıyor...' : 'PDF İndir'}
-          </button>
-          <button type="button" onClick={onClose} className={btnSecondary}>
-            Kapat
-          </button>
-        </div>
-      }
-    >
-      {device && (
-        <div className="space-y-4">
-          <section className="rounded-xl border border-[#2D9CDB]/30 bg-[#0e1b33] p-3.5">
-            <h4 className="mb-2.5 text-xs font-black text-white">Üst Kimlik Özeti</h4>
-            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3 text-[12px]">
-              <OzetAlani label="Seri No" mono>
-                {info?.seriNo || device.seri_no}
-              </OzetAlani>
-              <OzetAlani label="Marka / Model">{modelAdi}</OzetAlani>
-              <OzetAlani label="Üretim Tarihi">{formatDate(device.uretim_tarihi)}</OzetAlani>
-              <OzetAlani label="Müşteriye Çıkış Tarihi">{formatDate(cikisTarihi)}</OzetAlani>
-              <OzetAlani label="Fiş No" mono>
-                {firma}
-              </OzetAlani>
-              <OzetAlani label="Güncel Müşteri">{musteri}</OzetAlani>
-              <OzetAlani label="Stok Durumu">
-                <Badge tone="blue">{formatStokDurumu(info?.durum || device.durum)}</Badge>
-              </OzetAlani>
-            </dl>
-          </section>
-
-          <SicilDurumu history={history} loading={loading} error={historyError} />
-
-          {history && history.kayitlar.length > 0 && (
-            <section className="space-y-2.5">
-              <h4 className="flex items-center gap-1.5 text-xs font-black text-white">
-                <History className="w-4 h-4 text-[#2ED9A0]" /> Servis Geçmişi Zaman Tüneli
-              </h4>
-              <div className="space-y-2.5">
-                {history.kayitlar.map((entry, index) => (
-                  <article
-                    key={`${entry.id}-${index}`}
-                    className="min-w-0 rounded-xl border border-[#2D9CDB]/30 bg-[#0e1b33] p-3.5"
-                  >
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className="font-black text-white">#{index + 1}</span>
-                      <span className="font-mono text-sky-300 break-all">{entry.trackingCode || '—'}</span>
-                      <Badge tone={entry.tamamlandi ? 'green' : 'amber'}>
-                        {entry.statusLabel || (entry.tamamlandi ? 'Teslim Edildi' : 'Serviste')}
-                      </Badge>
-                    </div>
-                    <dl className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2 text-[11px]">
-                      <div className="min-w-0 sm:col-span-2">
-                        <dt className="text-gray-400">Geliş ve Teslim Tarihi</dt>
-                        <dd className="font-semibold text-white">
-                          {formatDate(entry.receivedDate)}
-                          {' → '}
-                          {entry.deliveredDate
-                            ? formatDate(entry.deliveredDate)
-                            : 'Henüz teslim edilmedi'}
-                        </dd>
-                      </div>
-                      <div className="min-w-0 sm:col-span-2">
-                        <dt className="text-gray-400">Arıza / Şikayet Notu</dt>
-                        <dd className="whitespace-pre-wrap break-words text-gray-200">
-                          {entry.complaint || '—'}
-                        </dd>
-                      </div>
-                      <div className="min-w-0 sm:col-span-2">
-                        <dt className="text-gray-400">Yapılan İşlemler ve Değişen Parçalar</dt>
-                        <dd className="whitespace-pre-wrap break-words text-gray-200">
-                          {entry.replacedParts || '—'}
-                        </dd>
-                      </div>
-                      <div className="min-w-0 sm:col-span-2">
-                        <dt className="text-gray-400">İşlemi Yapan / Teslim Eden Personel</dt>
-                        <dd className="break-words text-gray-200">{entry.technician || '—'}</dd>
-                      </div>
-                    </dl>
-                  </article>
-                ))}
-              </div>
+    <>
+        <Modal
+        open={open}
+        onClose={handleKapat}
+        title="Cihaz Sicili"
+        subtitle={device?.seri_no ? `${device.seri_no} · Üretim, çıkış ve teknik servis geçmişi` : undefined}
+        wide
+        zIndexClass={overlayClass}
+        footer={
+          <div className="flex flex-wrap items-center justify-end gap-2 w-full">
+            {raporError && (
+              <span className="mr-auto text-[11px] font-semibold text-red-300">{raporError}</span>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleRaporAc()}
+              disabled={raporBusy || loading}
+              title="Önce A4 kurumsal rapor önizlemesini açar; ardından yazdırma veya PDF indirme yapılır."
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#2ED9A0] hover:bg-[#23bf8b] active:bg-[#1aa87a] text-slate-950 font-bold text-sm transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <FileText className="w-4 h-4" />
+              {raporBusy ? 'Rapor hazırlanıyor...' : loading ? 'Sicil sorgulanıyor...' : 'PDF / Yazdır'}
+            </button>
+            <button type="button" onClick={handleKapat} className={btnSecondary}>
+              Kapat
+            </button>
+          </div>
+        }
+      >
+        {device && (
+          <div className="space-y-4">
+            <section className="rounded-xl border border-[#2D9CDB]/30 bg-[#0e1b33] p-3.5">
+              <h4 className="mb-2.5 text-xs font-black text-white">Üst Kimlik Özeti</h4>
+              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3 text-[12px]">
+                <OzetAlani label="Seri No" mono>
+                  {info?.seriNo || device.seri_no}
+                </OzetAlani>
+                <OzetAlani label="Marka / Model">{modelAdi}</OzetAlani>
+                <OzetAlani label="Üretim Tarihi">{formatDate(device.uretim_tarihi)}</OzetAlani>
+                <OzetAlani label="Müşteriye Çıkış Tarihi">{formatDate(cikisTarihi)}</OzetAlani>
+                <OzetAlani label="Fiş No" mono>
+                  {firma}
+                </OzetAlani>
+                <OzetAlani label="Güncel Müşteri">{musteri}</OzetAlani>
+                <OzetAlani label="Stok Durumu">
+                  <Badge tone="blue">{formatStokDurumu(info?.durum || device.durum)}</Badge>
+                </OzetAlani>
+              </dl>
             </section>
-          )}
-        </div>
-      )}
-    </Modal>
+
+            <SicilDurumu history={history} loading={loading} error={historyError} />
+
+            {history && history.kayitlar.length > 0 && (
+              <section className="space-y-2.5">
+                <h4 className="flex items-center gap-1.5 text-xs font-black text-white">
+                  <History className="w-4 h-4 text-[#2ED9A0]" /> Servis Geçmişi Zaman Tüneli
+                </h4>
+                <div className="space-y-2.5">
+                  {history.kayitlar.map((entry, index) => (
+                    <article
+                      key={`${entry.id}-${index}`}
+                      className="min-w-0 rounded-xl border border-[#2D9CDB]/30 bg-[#0e1b33] p-3.5"
+                    >
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="font-black text-white">#{index + 1}</span>
+                        <span className="font-mono text-sky-300 break-all">{entry.trackingCode || '—'}</span>
+                        <Badge tone={entry.tamamlandi ? 'green' : 'amber'}>
+                          {entry.statusLabel || (entry.tamamlandi ? 'Teslim Edildi' : 'Serviste')}
+                        </Badge>
+                      </div>
+                      <dl className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2 text-[11px]">
+                        <div className="min-w-0 sm:col-span-2">
+                          <dt className="text-gray-400">Geliş ve Teslim Tarihi</dt>
+                          <dd className="font-semibold text-white">
+                            {formatDate(entry.receivedDate)}
+                            {' → '}
+                            {entry.deliveredDate
+                              ? formatDate(entry.deliveredDate)
+                              : 'Henüz teslim edilmedi'}
+                          </dd>
+                        </div>
+                        <div className="min-w-0 sm:col-span-2">
+                          <dt className="text-gray-400">Arıza / Şikayet Notu</dt>
+                          <dd className="whitespace-pre-wrap break-words text-gray-200">
+                            {entry.complaint || '—'}
+                          </dd>
+                        </div>
+                        <div className="min-w-0 sm:col-span-2">
+                          <dt className="text-gray-400">Yapılan İşlemler ve Değişen Parçalar</dt>
+                          <dd className="whitespace-pre-wrap break-words text-gray-200">
+                            {entry.replacedParts || '—'}
+                          </dd>
+                        </div>
+                        <div className="min-w-0 sm:col-span-2">
+                          <dt className="text-gray-400">İşlemi Yapan / Teslim Eden Personel</dt>
+                          <dd className="break-words text-gray-200">{entry.technician || '—'}</dd>
+                        </div>
+                      </dl>
+                    </article>
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
+        )}
+      </Modal>
+
+      <CihazSiciliOnizlemeModal
+        open={onizlemeAcik}
+        rapor={rapor}
+        onClose={() => setOnizlemeAcik(false)}
+      />
+    </>
   );
 };
