@@ -275,6 +275,8 @@ export interface DizgiPortalKayit {
   part_ad: string;
   part_kod?: string | null;
   adet: number;
+  /** KK sonrası gerçekten stoğa giren adet (besleme v23 ile taşınır). */
+  saglam_adet?: number | null;
   durum?: string | null;
   firma_sorumlu?: string | null;
   created_at?: string | null;

@@ -2,9 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ClipboardList,
-  Copy,
   Layers3,
-  Plus,
   ShieldCheck,
   Truck,
 } from 'lucide-react';
@@ -16,8 +14,8 @@ import { DizgiAraStokBakiyesi, DizgiAraStokCekSonucu, StokDizgi, StokPart } from
 import {
   aboneDizgiPortal,
   cekDizgiAraStok,
-  createDizgiEmri,
-  onaylaDizgiQc,
+  olusturDizgiUretimTalebi,
+  onaylaDizgiKk,
   tamamlaDizgiSmd,
 } from './stokApi';
 import {
@@ -26,6 +24,7 @@ import {
   dizgiAsamaSirasi,
   dizgiDurumLabel,
   dizgiFirmaAdi,
+  dizgiOzetHesapla,
   dizgiUrunEtiketi,
   dizgiUrunuMu,
 } from './dizgi';
@@ -72,16 +71,17 @@ export const KartDizgiScreen: React.FC<Props> = ({
 }) => {
   const isStokAdmin = isStokAdminUser(currentUser);
   const canExecuteSteps = isStokAdmin || isDizgiExecutionUser(currentUser);
-  const [newOpen, setNewOpen] = useState(false);
-  const [yeni, setYeni] = useState({
+  const [talepOpen, setTalepOpen] = useState(false);
+  const [talep, setTalep] = useState({
     partId: '',
     adet: '1',
     firmaSorumlu: DIZGI_FASON_VARSAYILAN,
+    not: '',
   });
-  const [saving, setSaving] = useState(false);
+  const [talepSaving, setTalepSaving] = useState(false);
 
   const [qcTarget, setQcTarget] = useState<StokDizgi | null>(null);
-  const [qcForm, setQcForm] = useState({ saglam: '', hatali: '0', not: '' });
+  const [qcForm, setQcForm] = useState({ kabul: '', red: '0', redNot: '' });
   const [qcSaving, setQcSaving] = useState(false);
 
   const [araStokTarget, setAraStokTarget] = useState<DizgiAraStokBakiyesi | null>(null);
@@ -137,111 +137,143 @@ export const KartDizgiScreen: React.FC<Props> = ({
     [parts]
   );
 
-  const seciliKart = aktifKartlar.find((part) => part.id === yeni.partId) || null;
+  const seciliKart = aktifKartlar.find((part) => part.id === talep.partId) || null;
+  const talepAraStok = useMemo(
+    () => araStok.find((row) => row.part_id === talep.partId) || null,
+    [araStok, talep.partId]
+  );
+  const talepAdet = Math.max(0, Math.trunc(Number(talep.adet) || 0));
+  const talepDipAdet = Math.min(talepAdet, Math.max(0, Number(talepAraStok?.adet || 0)));
+  const talepSmdAdet = Math.max(0, talepAdet - talepDipAdet);
+  const ozet = useMemo(
+    () =>
+      dizgiOzetHesapla([
+        ...orders.map((o) => ({
+          adet: o.adet,
+          durum: o.durum,
+          saglam_adet: o.saglam_adet,
+          kayit_turu: 'paket',
+        })),
+        ...araStok.map((row) => ({ adet: row.adet, kayit_turu: 'ara_stok' })),
+      ]),
+    [orders, araStok]
+  );
 
-  const sayimlar = useMemo(() => {
-    const smdSonu = dizgiAsamaSirasi('smd_diziliyor');
-    const dipSonu = dizgiAsamaSirasi('dip_diziliyor');
-    const adetToplam = (list: { adet: number }[]) => list.reduce((sum, o) => sum + Number(o.adet || 0), 0);
-    return {
-      smd: orders.filter((o) => dizgiAsamaSirasi(o.durum) <= smdSonu).length,
-      dip: orders.filter((o) => {
-        const sira = dizgiAsamaSirasi(o.durum);
-        return sira > smdSonu && sira <= dipSonu;
-      }).length,
-      kalite: orders.filter((o) => o.durum === 'ewatt_devredildi').length,
-      stok: orders.filter((o) => o.durum === 'stok_onaylandi').length,
-      araStokAdet: adetToplam(araStok),
-      smdAdet: adetToplam(orders.filter((o) => dizgiAsamaSirasi(o.durum) <= smdSonu)),
-      dipAdet: adetToplam(orders.filter((o) => {
-        const sira = dizgiAsamaSirasi(o.durum);
-        return sira > smdSonu && sira <= dipSonu;
-      })),
-      tamamlananAdet: adetToplam(orders.filter((o) => o.durum === 'ewatt_devredildi' || o.durum === 'stok_onaylandi')),
-    };
-  }, [orders, araStok]);
-
-  const openNew = () => {
-    setYeni({ partId: '', adet: '1', firmaSorumlu: DIZGI_FASON_VARSAYILAN });
-    setNewOpen(true);
+  const openTalep = () => {
+    setTalep({ partId: '', adet: '1', firmaSorumlu: DIZGI_FASON_VARSAYILAN, not: '' });
+    setTalepOpen(true);
   };
 
-  const handleCreate = async () => {
-    if (!yeni.partId) {
+  /** Talep; ara stok varsa DIP'e, eksik kalan adet SMD'ye yönlendirilir. */
+  const handleTalep = async () => {
+    if (!talep.partId) {
       onShowToast('Kart seçimi zorunludur.', 'error');
       return;
     }
-    const adet = Math.trunc(Number(yeni.adet) || 0);
-    if (adet <= 0) {
+    if (talepAdet <= 0) {
       onShowToast('Adet 0’dan büyük olmalıdır.', 'error');
       return;
     }
-    setSaving(true);
+    setTalepSaving(true);
     try {
-      const olusturulan = await createDizgiEmri({
-        partId: yeni.partId,
-        adet,
-        firmaSorumlu: yeni.firmaSorumlu || DIZGI_FASON_VARSAYILAN,
+      const sonuc = await olusturDizgiUretimTalebi({
+        partId: talep.partId,
+        adet: talepAdet,
+        firmaSorumlu: talep.firmaSorumlu || DIZGI_FASON_VARSAYILAN,
+        not: talep.not,
       });
-      onShowToast(`${olusturulan.takip_kodu} dizgi iş paketi oluşturuldu.`, 'success');
+      const parcalar = [
+        sonuc.dip_adet > 0 ? `${sonuc.dip_takip_kodu} · ${sonuc.dip_adet} adet DIP` : null,
+        sonuc.smd_adet > 0 ? `${sonuc.smd_takip_kodu} · ${sonuc.smd_adet} adet SMD` : null,
+      ].filter(Boolean);
+      const urun = sonuc.part_ad || 'Ürün';
+      const yapan = currentUser.fullName || currentUser.email;
+
+      onShowToast(
+        `${talepAdet} adet üretim talebi yönlendirildi: ${parcalar.join(' + ')}`,
+        'success'
+      );
       playNotificationSound();
-      notifyApp({
-        type: 'order',
-        category: 'dizgi',
-        title: 'Yeni Dizgi İş Paketi',
-        body: `${olusturulan.takip_kodu} · ${olusturulan.adet} adet · ${dizgiFirmaAdi(olusturulan.firma_sorumlu)}`,
-        actor: currentUser.fullName || currentUser.email,
-      });
-      setNewOpen(false);
+
+      if (sonuc.dip_adet > 0) {
+        notifyApp({
+          type: 'order',
+          category: 'dizgi',
+          title: 'Yeni Dizgi İş Paketi — DIP Ara Stoktan',
+          body: `${sonuc.dip_takip_kodu} · ${urun} · ${sonuc.dip_adet} adet · Kalan ara stok: ${sonuc.kalan_ara_stok}`,
+          actor: yapan,
+        });
+      }
+      if (sonuc.smd_adet > 0) {
+        notifyApp({
+          type: 'order',
+          category: 'dizgi',
+          title: 'Yeni Dizgi İş Paketi — SMD Hattı',
+          body: `${sonuc.smd_takip_kodu} · ${urun} · ${sonuc.smd_adet} adet · Ara stok yetersiz; SMD dizgi başlatıldı.`,
+          actor: yapan,
+        });
+      }
+
+      setTalepOpen(false);
       await onReload();
     } catch (err: any) {
-      onShowToast(err?.message || 'Dizgi iş paketi oluşturulamadı.', 'error');
+      onShowToast(err?.message || 'Üretim talebi oluşturulamadı.', 'error');
     } finally {
-      setSaving(false);
+      setTalepSaving(false);
     }
   };
 
   const openQc = (order: StokDizgi) => {
     setQcTarget(order);
-    setQcForm({ saglam: String(order.adet), hatali: '0', not: '' });
+    setQcForm({ kabul: String(order.adet), red: '0', redNot: '' });
   };
 
   const handleQc = async () => {
     if (!qcTarget) return;
-    const saglam = Math.trunc(Number(qcForm.saglam) || 0);
-    const hatali = Math.trunc(Number(qcForm.hatali) || 0);
-    if (saglam <= 0) {
-      onShowToast('Sağlam adet 0’dan büyük olmalıdır.', 'error');
+    const kabul = Math.trunc(Number(qcForm.kabul) || 0);
+    const red = Math.trunc(Number(qcForm.red) || 0);
+    const redNot = qcForm.redNot.trim();
+    if (kabul <= 0) {
+      onShowToast('Kabul edilen adet 0’dan büyük olmalıdır.', 'error');
       return;
     }
-    if (hatali < 0 || saglam + hatali > qcTarget.adet) {
-      onShowToast('Sağlam + hatalı adet, iş paketi adedini aşamaz.', 'error');
+    if (red < 0) {
+      onShowToast('Red adedi negatif olamaz.', 'error');
+      return;
+    }
+    if (kabul + red !== qcTarget.adet) {
+      onShowToast(`Kabul + red adedi, parti adedine (${qcTarget.adet}) eşit olmalıdır.`, 'error');
+      return;
+    }
+    if (red > 0 && !redNot) {
+      onShowToast('Red adedi varsa red notu zorunludur.', 'error');
       return;
     }
     setQcSaving(true);
     try {
-      await onaylaDizgiQc({
+      const sonuc = await onaylaDizgiKk({
         id: qcTarget.id,
-        saglamAdet: saglam,
-        hataliAdet: hatali,
-        not: qcForm.not,
+        kabulAdet: kabul,
+        redAdet: red,
+        redNot,
         yapan: currentUser.fullName || currentUser.email,
       });
       onShowToast(
-        `${qcTarget.takip_kodu} onaylandı. ${saglam} adet stoğa aktarıldı.`,
+        `${sonuc.takip_kodu} KK tamamlandı. ${kabul} adet ana stoğa alındı${red > 0 ? `, ${red} adet rededildi` : ''}.`,
         'success'
       );
+      playNotificationSound();
       notifyApp({
         type: 'stock',
         category: 'dizgi',
-        title: 'Kart Dizgi Kalite Kontrol Onayı',
-        body: `${qcTarget.takip_kodu} onaylandı. ${saglam} adet sağlam, ${hatali} adet hatalı. Stoğa yalnızca ${saglam} adet girişi yapıldı.`,
+        title: 'KK Tamamlanma — Ana Stoğa Alındı',
+        body: `${sonuc.takip_kodu} · ${sonuc.part_ad} · ${kabul} kabul / ${red} red${redNot ? ` · Red notu: ${redNot}` : ''} · Ana stoğa ${kabul} adet girişi yapıldı.`,
         actor: currentUser.fullName || currentUser.email,
       });
       setQcTarget(null);
       await onReload();
     } catch (err: any) {
-      onShowToast(err?.message || 'Kalite kontrol onayı kaydedilemedi.', 'error');
+      onShowToast(err?.message || 'Kalite kontrol kabul/red kaydedilemedi.', 'error');
     } finally {
       setQcSaving(false);
     }
@@ -328,38 +360,38 @@ export const KartDizgiScreen: React.FC<Props> = ({
           </p>
         </div>
         {isStokAdmin && (
-          <button onClick={openNew} className={btnPrimary}>
-            <Plus className="w-4 h-4" /> Yeni Dizgi İş Paketi
+          <button onClick={openTalep} className={btnPrimary}>
+            + Yeni Üretim Talebi
           </button>
         )}
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <StatCard
-          label="SMD Aşamasında"
-          value={sayimlar.smd}
-          hint="gönderildi + SMD adımları"
+          label="DIP Ara Stokta Bekleyen"
+          value={ozet.araStoktaBekleyen}
+          hint="SMD tamamlanmış, DIP bekleyen"
+          tone="amber"
+          icon={<Layers3 className="w-5 h-5" />}
+        />
+        <StatCard
+          label="SMD'de Aktif"
+          value={ozet.smdAktif}
+          hint="Şu an SMD hattında dizilen"
           tone="blue"
           icon={<ClipboardList className="w-5 h-5" />}
         />
         <StatCard
-          label="DIP Aşamasında"
-          value={sayimlar.dip}
-          hint="DIP devri + dizgi"
-          tone="amber"
-          icon={<Copy className="w-5 h-5" />}
-        />
-        <StatCard
-          label="Kalite Kontrol Bekleyen (EWatt'a Devredilen)"
-          value={sayimlar.kalite}
-          hint="QC onayı bekliyor"
-          tone={sayimlar.kalite > 0 ? 'amber' : 'green'}
+          label="KK (Kalite Kontrol) Bekleyen"
+          value={ozet.kkBekleyen}
+          hint={`Aktif DIP'te olan: ${ozet.aktifDip} adet`}
+          tone={ozet.kkBekleyen > 0 ? 'amber' : 'green'}
           icon={<ShieldCheck className="w-5 h-5" />}
         />
         <StatCard
-          label="Stoğa Alınan"
-          value={sayimlar.stok}
-          hint="QC onayı tamamlandı"
+          label="Tamamlanan / Ana Stoğa Alınan"
+          value={ozet.tamamlanan}
+          hint="KK geçip stoğa giren net adet"
           tone="green"
           icon={<CheckCircle2 className="w-5 h-5" />}
         />
@@ -373,28 +405,13 @@ export const KartDizgiScreen: React.FC<Props> = ({
               DIP Ara Stok &amp; Süreç Özeti
             </h3>
             <p className="mt-0.5 text-[11px] text-gray-400">
-              SMD tamamlanan kartlar DIP ara stoğa alınır; EWatt admini kısmi adet çekerek DIP başlatır.
+              Üretim talebi mevcut ara stoka göre DIP ve SMD hatlarına otomatik bölünür; isterseniz bakiyeden manuel DIP de başlatabilirsiniz.
             </p>
           </div>
           <span className="rounded-lg border border-[#2D9CDB]/25 bg-[#0e1b33]/60 px-2 py-1 text-[10px] font-bold text-[#8FD3FF]">
             Dizgi Atölyesi ile canlı
           </span>
         </div>
-        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-          {[
-            { label: 'DIP Ara Stokta Bekleyen', value: sayimlar.araStokAdet, tone: 'text-amber-400' },
-            { label: "Aktif SMD'de Olan", value: sayimlar.smdAdet, tone: 'text-sky-400' },
-            { label: "Aktif DIP'te Olan", value: sayimlar.dipAdet, tone: 'text-orange-400' },
-            { label: 'Tamamlanan / Teslim Edilen', value: sayimlar.tamamlananAdet, tone: 'text-emerald-400' },
-          ].map((kutu) => (
-            <div key={kutu.label} className="min-w-0 rounded-xl border border-gray-700/60 bg-gray-900/40 p-3">
-              <div className="text-[10px] font-bold leading-tight text-gray-400">{kutu.label}</div>
-              <div className={`mt-1 text-2xl font-black tabular-nums ${kutu.tone}`}>{kutu.value}</div>
-              <div className="text-[10px] text-gray-500">adet</div>
-            </div>
-          ))}
-        </div>
-
         {araStok.length > 0 && (
           <div className="mt-3 space-y-2">
             {araStok.map((row) => (
@@ -434,7 +451,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
             description="Yeni bir dizgi iş paketi oluşturun; Dizgi Atölyesi değişikliği uygulama içinden görsün."
             action={
               isStokAdmin ? (
-                <button onClick={openNew} className={btnPrimary}>Yeni Dizgi İş Paketi</button>
+                <button onClick={openTalep} className={btnPrimary}>+ Yeni Üretim Talebi</button>
               ) : undefined
             }
           />
@@ -475,7 +492,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
                           className={btnPrimary}
                         >
                           <ShieldCheck className="w-3.5 h-3.5" />
-                          Kalite Kontrolü Onayla &amp; Stoğa Aktar
+                          Kalite Kontrol Yap
                         </button>
                       )}
                       {canExecuteSteps && order.durum === 'smd_diziliyor' && (
@@ -574,21 +591,21 @@ export const KartDizgiScreen: React.FC<Props> = ({
       )}
 
       <Modal
-        open={isStokAdmin && newOpen}
-        onClose={() => setNewOpen(false)}
-        title="Yeni Dizgi İş Paketi"
-        subtitle="Paket oluşturulduğunda Dizgi Atölyesi ekranına canlı bildirim düşer."
+        open={isStokAdmin && talepOpen}
+        onClose={() => setTalepOpen(false)}
+        title="+ Yeni Üretim Talebi"
+        subtitle="Sistem seçilen ürünün DIP ara stoğunu kontrol eder ve talebi otomatik böler."
         footer={
           <>
             <button
-              onClick={() => setNewOpen(false)}
+              onClick={() => setTalepOpen(false)}
               className={btnSecondary}
-              disabled={saving}
+              disabled={talepSaving}
             >
               Vazgeç
             </button>
-            <button onClick={handleCreate} className={btnPrimary} disabled={saving}>
-              {saving ? 'Oluşturuluyor...' : 'İş Paketi Oluştur'}
+            <button onClick={() => void handleTalep()} className={btnPrimary} disabled={talepSaving}>
+              {talepSaving ? 'Oluşturuluyor...' : 'Talebi Oluştur'}
             </button>
           </>
         }
@@ -600,8 +617,8 @@ export const KartDizgiScreen: React.FC<Props> = ({
             hint="Yalnızca PCB, elektronik kart, LED, ekran ve modül ürünleri listelenir. Kod ve ad birlikte gösterilir."
           >
             <select
-              value={yeni.partId}
-              onChange={(e) => setYeni((prev) => ({ ...prev, partId: e.target.value }))}
+              value={talep.partId}
+              onChange={(e) => setTalep((prev) => ({ ...prev, partId: e.target.value }))}
               className={inputCls}
               autoFocus
             >
@@ -630,30 +647,57 @@ export const KartDizgiScreen: React.FC<Props> = ({
             )}
           </Field>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Field label="Adet" required>
+            <Field label="İstenen Adet" required>
               <input
                 type="number"
                 min={1}
-                value={yeni.adet}
-                onChange={(e) => setYeni((prev) => ({ ...prev, adet: e.target.value }))}
+                value={talep.adet}
+                onChange={(e) => setTalep((prev) => ({ ...prev, adet: e.target.value }))}
                 className={inputCls}
               />
             </Field>
             <Field label="Dizgi Süreci Sorumlu" hint="Varsayılan: DIP Dizgi">
               <input
-                value={yeni.firmaSorumlu}
+                value={talep.firmaSorumlu}
                 onChange={(e) =>
-                  setYeni((prev) => ({ ...prev, firmaSorumlu: e.target.value }))
+                  setTalep((prev) => ({ ...prev, firmaSorumlu: e.target.value }))
                 }
                 placeholder={DIZGI_FASON_VARSAYILAN}
                 className={inputCls}
               />
             </Field>
           </div>
+          <Field label="Not" hint="Opsiyonel; oluşan iş paketlerinin geçmişine eklenir.">
+            <textarea
+              value={talep.not}
+              onChange={(e) => setTalep((prev) => ({ ...prev, not: e.target.value }))}
+              rows={2}
+              className={inputCls}
+              placeholder="Örn. Acil üretim talebi."
+            />
+          </Field>
+          <div className="rounded-xl border border-[#2D9CDB]/25 bg-[#0e1b33]/60 p-3 text-[11px]">
+            <div className="mb-2 font-black text-[#8FD3FF]">Otomatik Dağılım</div>
+            <div className="text-gray-400">
+              Mevcut DIP ara stok:{' '}
+              <b className="text-amber-300">{talepAraStok?.adet ?? 0} adet</b>
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <div className="rounded-lg border border-amber-500/30 bg-amber-950/25 p-2 text-amber-200">
+                DIP Dizgi: <b className="text-base tabular-nums">{talepDipAdet}</b>
+              </div>
+              <div className="rounded-lg border border-sky-500/30 bg-sky-950/25 p-2 text-sky-200">
+                SMD Dizgi: <b className="text-base tabular-nums">{talepSmdAdet}</b>
+              </div>
+            </div>
+            <div className="mt-2 text-gray-500">
+              Ara stoktan karşılanan adet düşülür; eksik kalan adet SMD hattında yeni
+              paket olarak açılır. Her iki paket için Dizgi Atölyesi’ne bildirim gider.
+            </div>
+          </div>
           <div className="rounded-xl border border-[#2D9CDB]/25 bg-[#0e1b33]/60 p-3 text-[11px] text-gray-400">
-            Alıcı birim: <b className="text-gray-200">{DIZGI_ALICI_BIRIM}</b>. Dış
-            linkten yalnızca sıradaki aşama ilerletilebilir; EWatt devrinden sonra
-            link otomatik olarak salt okunur moda geçer.
+            Alıcı birim: <b className="text-gray-200">{DIZGI_ALICI_BIRIM}</b>. İş paketleri
+            oluşturulduğunda atölye ekranına canlı bildirim düşer.
           </div>
         </div>
       </Modal>
@@ -661,8 +705,8 @@ export const KartDizgiScreen: React.FC<Props> = ({
       <Modal
         open={isStokAdmin && !!qcTarget}
         onClose={() => setQcTarget(null)}
-        title="Kalite Kontrolü Onayla & Stoğa Aktar"
-        subtitle={qcTarget ? `${qcTarget.takip_kodu} · ${qcTarget.adet} adet` : ''}
+        title="Kalite Kontrol Yap"
+        subtitle={qcTarget ? `${qcTarget.takip_kodu} · parti adedi ${qcTarget.adet}` : ''}
         footer={
           <>
             <button
@@ -673,46 +717,61 @@ export const KartDizgiScreen: React.FC<Props> = ({
               Vazgeç
             </button>
             <button onClick={handleQc} className={btnPrimary} disabled={qcSaving}>
-              {qcSaving ? 'Onaylanıyor...' : 'Onayla ve Stoğa Aktar'}
+              {qcSaving ? 'Onaylanıyor...' : 'Onayla ve Ana Stoğa Al'}
             </button>
           </>
         }
       >
         <div className="space-y-3">
           <div className="rounded-xl border border-amber-500/40 bg-amber-950/30 p-3 text-xs text-amber-200">
-            Yalnızca <b>sağlam adet</b> stok hareketi olarak Giriş yapılır. Hatalı
-            adet stoğa aktarılmaz.
+            <b>Kabul + red adedi parti adedine eşit olmalıdır.</b> Yalnızca kabul
+            edilen adet ana stoğa giriş yapılır; red edilen adet stoğa alınmaz.
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Field label="Sağlam Adet" required>
+            <Field label="Kabul Edilen Adet" required>
               <input
                 type="number"
                 min={1}
-                value={qcForm.saglam}
+                value={qcForm.kabul}
                 onChange={(e) =>
-                  setQcForm((prev) => ({ ...prev, saglam: e.target.value }))
+                  setQcForm((prev) => ({ ...prev, kabul: e.target.value }))
                 }
                 className={inputCls}
               />
             </Field>
-            <Field label="Hatalı Adet">
+            <Field
+              label="Red (Hatalı/Revizyon) Adet"
+              required
+              hint="Kabul ile birlikte parti adedini tamamlar."
+            >
               <input
                 type="number"
                 min={0}
-                value={qcForm.hatali}
+                value={qcForm.red}
                 onChange={(e) =>
-                  setQcForm((prev) => ({ ...prev, hatali: e.target.value }))
+                  setQcForm((prev) => ({ ...prev, red: e.target.value }))
                 }
                 className={inputCls}
               />
             </Field>
           </div>
-          <Field label="QC Notu" hint="Opsiyonel; onaylayan kişi otomatik kaydedilir.">
+          <div className="rounded-lg border border-[#2D9CDB]/25 bg-[#0e1b33]/60 p-2 text-[11px] text-gray-400">
+            Toplam:{' '}
+            <b className={Number(qcForm.kabul) + Number(qcForm.red) === qcTarget?.adet ? 'text-emerald-300' : 'text-red-300'}>
+              {(Number(qcForm.kabul) || 0) + (Number(qcForm.red) || 0)}
+            </b>{' '}
+            / {qcTarget?.adet ?? 0} adet
+          </div>
+          <Field
+            label="Red Notu (Hatalı/Revizyon)"
+            required={Number(qcForm.red) > 0}
+            hint="Red adedi varsa zorunludur; hata/revizyon nedeni iş geçmişine yazılır."
+          >
             <textarea
-              value={qcForm.not}
-              onChange={(e) => setQcForm((prev) => ({ ...prev, not: e.target.value }))}
+              value={qcForm.redNot}
+              onChange={(e) => setQcForm((prev) => ({ ...prev, redNot: e.target.value }))}
               rows={3}
-              placeholder="Kontrol sonucu..."
+              placeholder="Red nedeni, revizyon notu..."
               className={inputCls}
             />
           </Field>

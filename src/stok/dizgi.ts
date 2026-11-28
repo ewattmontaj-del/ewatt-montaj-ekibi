@@ -121,6 +121,60 @@ export function dizgiAsamaSirasi(durum: string): number {
   return index < 0 ? -1 : index;
 }
 
+/** Özet kartlarının girdisi: yönetim emirleri ve portal beslemesi aynı biçime sokulur. */
+export interface DizgiOzetGirdi {
+  adet: number;
+  durum?: string | null;
+  kayit_turu?: string | null;
+  saglam_adet?: number | null;
+}
+
+export interface DizgiOzet {
+  /** SMD'si bitmiş, DIP dizgisini bekleyen net adet. */
+  araStoktaBekleyen: number;
+  /** Şu an SMD hattında olan adet. */
+  smdAktif: number;
+  /** DIP tamamlanıp EWatt KK onayını bekleyen adet. */
+  kkBekleyen: number;
+  /** KK bekleme kartının alt bilgisi: aktif DIP'teki adet. */
+  aktifDip: number;
+  /** KK'den geçip ana stoğa giren net (sağlam) adet. */
+  tamamlanan: number;
+}
+
+/**
+ * Net üretim özeti — tek hesaplama kaynağı.
+ *
+ * `smd_ara_stokta` paketlerinin adedi ara stok satırında da bulunur; çift
+ * sayılmaması için burada yalnızca ara stok satırı hesaba katılır. Tamamlanan
+ * adet, QC sonrası gerçekten stoğa giren `saglam_adet` kadardır (eski
+ * kayıtlarda alan boşsa parti adedi kullanılır).
+ */
+export function dizgiOzetHesapla(kayitlar: DizgiOzetGirdi[]): DizgiOzet {
+  const toplam = (list: DizgiOzetGirdi[]) =>
+    list.reduce((sum, kayit) => sum + Math.max(0, Math.trunc(Number(kayit.adet) || 0)), 0);
+
+  const araStok = kayitlar.filter((k) => k.kayit_turu === 'ara_stok');
+  const paketler = kayitlar.filter((k) => k.kayit_turu !== 'ara_stok');
+  const smdDurumlari = ['gonderildi', 'smd_teslim_alindi', 'smd_diziliyor'];
+  const dipDurumlari = ['dip_devredildi', 'dip_diziliyor'];
+
+  return {
+    araStoktaBekleyen: toplam(araStok),
+    smdAktif: toplam(paketler.filter((k) => smdDurumlari.includes(k.durum || ''))),
+    kkBekleyen: toplam(paketler.filter((k) => k.durum === 'ewatt_devredildi')),
+    aktifDip: toplam(paketler.filter((k) => dipDurumlari.includes(k.durum || ''))),
+    tamamlanan: paketler
+      .filter((k) => k.durum === 'stok_onaylandi')
+      .reduce((sum, k) => {
+        const net = k.saglam_adet === null || k.saglam_adet === undefined
+          ? Number(k.adet) || 0
+          : Number(k.saglam_adet) || 0;
+        return sum + Math.max(0, Math.trunc(net));
+      }, 0),
+  };
+}
+
 /** EWatt'a devredilen ve QC onaylanan işler dış linkten değiştirilemez. */
 export const dizgiSaltOkunurMu = (durum: string): boolean =>
   dizgiAsamaSirasi(durum) >= dizgiAsamaSirasi('ewatt_devredildi');

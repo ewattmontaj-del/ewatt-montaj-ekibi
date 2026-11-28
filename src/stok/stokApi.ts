@@ -1184,7 +1184,7 @@ export function computeBottlenecks(
 function dizgiRpcError(error: { message?: string } | null, fallback: string): Error {
   if (/could not find the function|function .* does not exist/i.test(error?.message || '')) {
     return new Error(
-      'Dizgi takip fonksiyonları bulunamadı. Supabase SQL Editor üzerinde supabase/stok_schema_v17_kart_dizgi.sql ve supabase/stok_schema_v20_dizgi_portal_ara_stok.sql dosyalarını çalıştırın.'
+      'Dizgi takip fonksiyonları bulunamadı. Supabase SQL Editor üzerinde supabase/stok_schema_v17_kart_dizgi.sql, supabase/stok_schema_v20_dizgi_portal_ara_stok.sql ve supabase/stok_schema_v23_kk_kabul_red_ve_uretim_talebi.sql dosyalarını sırayla çalıştırın.'
     );
   }
   return new Error(error?.message || fallback);
@@ -1395,4 +1395,80 @@ export async function cekDizgiAraStok(
   });
   if (error) throw dizgiRpcError(error, 'DIP ara stoktan adet çekilemedi.');
   return data as DizgiAraStokCekSonucu;
+}
+
+// --------------------------------------------------- AKILLI ÜRETİM TALEBİ / KK
+
+export interface DizgiUretimTalebiInput {
+  partId: string;
+  adet: number;
+  firmaSorumlu: string;
+  not?: string | null;
+}
+
+export interface DizgiUretimTalebiSonucu {
+  part_id: string;
+  part_ad: string;
+  part_kod?: string | null;
+  istenen_adet: number;
+  dip_adet: number;
+  smd_adet: number;
+  kalan_ara_stok: number;
+  dip_takip_kodu: string | null;
+  smd_takip_kodu: string | null;
+}
+
+/**
+ * Akıllı üretim talebi: mevcut DIP ara stok kadarını DIP'e, kalanını SMD'ye
+ * ayıran tek transaction. RPC bulunamazsa v23 migrasyonunu söyler.
+ */
+export async function olusturDizgiUretimTalebi(
+  input: DizgiUretimTalebiInput
+): Promise<DizgiUretimTalebiSonucu> {
+  requireStokAdmin();
+  const adet = Math.trunc(Number(input.adet) || 0);
+  if (adet <= 0) throw new Error('Talep adedi 0’dan büyük olmalıdır.');
+  const { data, error } = await supabase.rpc('stok_dizgi_uretim_talebi', {
+    p_part_id: input.partId,
+    p_adet: adet,
+    p_firma_sorumlu: input.firmaSorumlu.trim() || DIZGI_FASON_VARSAYILAN,
+    p_not: input.not?.trim() || null,
+  });
+  if (error) throw dizgiRpcError(error, 'Üretim talebi oluşturulamadı.');
+  return data as DizgiUretimTalebiSonucu;
+}
+
+export interface DizgiKkOnayInput {
+  id: string;
+  kabulAdet: number;
+  redAdet: number;
+  redNot?: string | null;
+  yapan: string;
+}
+
+export interface DizgiKkOnaySonucu {
+  id: string;
+  takip_kodu: string;
+  part_ad: string;
+  durum: string;
+  kabul_adet: number;
+  red_adet: number;
+  red_not: string | null;
+}
+
+/**
+ * KK kabul/red onayı: kabul + red parti adedine eşit olmalı; yalnızca kabul
+ * edilen adet ana stoğa hareket olarak yazılır (tek transaction).
+ */
+export async function onaylaDizgiKk(input: DizgiKkOnayInput): Promise<DizgiKkOnaySonucu> {
+  requireStokAdmin();
+  const { data, error } = await supabase.rpc('stok_dizgi_kk_kabul_red', {
+    p_id: input.id,
+    p_kabul: Math.trunc(Number(input.kabulAdet) || 0),
+    p_red: Math.trunc(Number(input.redAdet) || 0),
+    p_red_not: input.redNot?.trim() || null,
+    p_yapan: input.yapan.trim() || null,
+  });
+  if (error) throw dizgiRpcError(error, 'Kalite kontrol kabul/red kaydedilemedi.');
+  return data as DizgiKkOnaySonucu;
 }

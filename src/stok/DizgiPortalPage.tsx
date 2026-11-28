@@ -16,6 +16,7 @@ import {
   Layers3,
   Moon,
   RefreshCw,
+  ShieldCheck,
   Sun,
   Truck,
 } from 'lucide-react';
@@ -43,6 +44,7 @@ import {
   dizgiAsamaSirasi,
   dizgiDurumLabel,
   dizgiFirmaAdi,
+  dizgiOzetHesapla,
   dizgiPortalAktifMi,
   dizgiSonrakiAdim,
 } from './dizgi';
@@ -239,15 +241,9 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
     [araStoklar]
   );
 
-  const sayimlar = useMemo(() => {
-    const toplam = (list: DizgiPortalKayit[]) => list.reduce((sum, k) => sum + Number(k.adet || 0), 0);
-    return {
-      araStok: toplam(araStoklar),
-      smd: toplam(paketler.filter((k) => ['gonderildi', 'smd_teslim_alindi', 'smd_diziliyor'].includes(k.durum || ''))),
-      dip: toplam(paketler.filter((k) => ['dip_devredildi', 'dip_diziliyor'].includes(k.durum || ''))),
-      tamamlanan: toplam(kayitlar.filter((k) => TAMAMLANAN_DURUMLAR.includes(k.durum || ''))),
-    };
-  }, [araStoklar, paketler, kayitlar]);
+  // Yönetim paneliyle aynı net özet; portal beslemesinde paket ve ara stok
+  // satırları birlikte geldiği için tek çağrı yeterlidir.
+  const ozet = useMemo(() => dizgiOzetHesapla(kayitlar), [kayitlar]);
 
   const kart = `rounded-2xl border transition-colors ${
     koyu ? 'border-slate-700/80 bg-slate-900/70' : 'border-slate-200/90 bg-white'
@@ -421,10 +417,10 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
   );
 
   const istatistikler = [
-    { label: 'DIP Ara Stokta Bekleyen', value: sayimlar.araStok, accent: '#F59E0B', icon: <Layers3 className="h-4 w-4" />, iconKoyu: 'bg-amber-500/15 text-amber-300', iconAcik: 'bg-amber-50 text-amber-600' },
-    { label: 'Aktif SMD’de Olan', value: sayimlar.smd, accent: '#0EA5E9', icon: <CircleDot className="h-4 w-4" />, iconKoyu: 'bg-sky-500/15 text-sky-300', iconAcik: 'bg-sky-50 text-sky-600' },
-    { label: 'Aktif DIP’te Olan', value: sayimlar.dip, accent: '#8B5CF6', icon: <Truck className="h-4 w-4" />, iconKoyu: 'bg-violet-500/15 text-violet-300', iconAcik: 'bg-violet-50 text-violet-600' },
-    { label: 'Tamamlanan / Teslim Edilen', value: sayimlar.tamamlanan, accent: '#10B981', icon: <CheckCircle2 className="h-4 w-4" />, iconKoyu: 'bg-emerald-500/15 text-emerald-300', iconAcik: 'bg-emerald-50 text-emerald-600' },
+    { label: 'DIP Ara Stokta Bekleyen', value: ozet.araStoktaBekleyen, alt: '', accent: '#F59E0B', icon: <Layers3 className="h-4 w-4" />, iconKoyu: 'bg-amber-500/15 text-amber-300', iconAcik: 'bg-amber-50 text-amber-600' },
+    { label: "SMD'de Aktif", value: ozet.smdAktif, alt: '', accent: '#0EA5E9', icon: <CircleDot className="h-4 w-4" />, iconKoyu: 'bg-sky-500/15 text-sky-300', iconAcik: 'bg-sky-50 text-sky-600' },
+    { label: 'KK (Kalite Kontrol) Bekleyen', value: ozet.kkBekleyen, alt: `Aktif DIP'te olan: ${ozet.aktifDip} adet`, accent: '#8B5CF6', icon: <ShieldCheck className="h-4 w-4" />, iconKoyu: 'bg-violet-500/15 text-violet-300', iconAcik: 'bg-violet-50 text-violet-600' },
+    { label: 'Tamamlanan / Ana Stoğa Alınan', value: ozet.tamamlanan, alt: '', accent: '#10B981', icon: <CheckCircle2 className="h-4 w-4" />, iconKoyu: 'bg-emerald-500/15 text-emerald-300', iconAcik: 'bg-emerald-50 text-emerald-600' },
   ];
 
   return (
@@ -519,6 +515,9 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
               </div>
               <div className={`mt-3 text-3xl font-black tabular-nums sm:text-4xl ${metin}`}>{kutu.value}</div>
               <div className={`mt-0.5 text-[10px] font-semibold ${altMetin}`}>adet</div>
+              {kutu.alt && (
+                <div className={`mt-1 text-[10px] font-bold ${altMetin}`}>{kutu.alt}</div>
+              )}
             </div>
           ))}
         </section>
