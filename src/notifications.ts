@@ -8,6 +8,8 @@
  *   • Açılışta otomatik bildirim izni ister (tarayıcı kuralı gereği ilk
  *     dokunuşta bir kez daha dener)
  *   • Giriş yapan kullanıcıyı cihaza bağlar (OneSignal.login)
+ *   • Dizgi Atölyesi hesabına cihazda `role = 'dizgi'` etiketi koyar; sunucu
+ *     bu etiketle dizgi dışı push'ları engeller, dizgi push'larını yönlendirir
  *   • Bildirim geldiğinde (uygulama açıkken) zil sesini çalar
  *   • Sunucudaki /api/notify üzerinden tüm abonelere push gönderir
  *   • Başarısız olursa GERÇEK hata mesajını döndürür (sahte başarı yok)
@@ -17,6 +19,7 @@
  * durur. İstemciye asla gönderilmez.
  * ============================================================================
  */
+import { isDizgiRole } from './lib/roles';
 
 export interface PushResult {
   ok: boolean;
@@ -373,15 +376,21 @@ export async function initPushForUser(
     console.warn('[OneSignal] login hatası:', err);
   }
 
-  // Sunucu, bildirimi "admin VEYA siparişi oluşturan" cihazlara göndermek için
-  // bu etiketleri kullanır. Etiketler cihaz başına tutulur.
+  // Sunucu, dizgi dışı bildirimleri bu etiketle ayıklar; dizgi bildirimleri
+  // yalnızca `role = 'dizgi'` cihazlarına gönderilir. Etiketler cihaz başınadır.
   if (!oneSignal.User) return;
+  const hamRol = String(tags?.role || '');
+  const isDizgi = isDizgiRole(hamRol);
   const isAdmin =
-    !!tags?.isFounder || tags?.role === 'Yönetici' || tags?.role === 'Müdür';
-  const role = isAdmin ? 'admin' : 'technician';
+    !!tags?.isFounder ||
+    hamRol === 'Yönetici' ||
+    hamRol === 'Müdür' ||
+    hamRol === 'admin';
+  const role = isDizgi ? 'dizgi' : isAdmin ? 'admin' : 'technician';
   try {
     await oneSignal.User.addTags({
       ewatt_role: role,
+      role,
       ewatt_user_id: userId,
       ewatt_name: String(tags?.fullName || '').slice(0, 60),
     });
@@ -415,6 +424,10 @@ export async function sendTeamPush(
     creatorId?: string;
     /** Bildirime tıklanınca açılacak adres. */
     url?: string;
+    /** Sunucu hedeflemesi için kategori; 'dizgi' yalnızca dizgi cihazlarına gider. */
+    category?: 'dizgi';
+    /** notify.mjs bildirim tipi (ör. 'dizgi'); verilmezse sunucu 'onay' kullanır. */
+    tip?: string;
   }
 ): Promise<PushResult> {
   try {
@@ -424,7 +437,11 @@ export async function sendTeamPush(
         'Content-Type': 'application/json',
         Authorization: `Bearer ${accessToken}`,
       },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        ...payload,
+        tip: payload.tip || (payload.category === 'dizgi' ? 'dizgi' : undefined),
+        detay: payload.message,
+      }),
     });
 
     const data = (await res.json().catch(() => null)) as

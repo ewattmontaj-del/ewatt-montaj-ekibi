@@ -119,6 +119,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
         playNotificationSound();
         notifyApp({
           type: 'status',
+          category: 'dizgi',
           title: 'SMD Tamamlandı — DIP Ara Stoğa Alındı',
           body: `${kayit.takip_kodu || 'İş paketi'} · ${kayit.part_ad} · ${kayit.adet} adet`,
           actor: 'Dizgi Atölyesi',
@@ -186,6 +187,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
       playNotificationSound();
       notifyApp({
         type: 'order',
+        category: 'dizgi',
         title: 'Yeni Dizgi İş Paketi',
         body: `${olusturulan.takip_kodu} · ${olusturulan.adet} adet · ${dizgiFirmaAdi(olusturulan.firma_sorumlu)}`,
         actor: currentUser.fullName || currentUser.email,
@@ -231,6 +233,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
       );
       notifyApp({
         type: 'stock',
+        category: 'dizgi',
         title: 'Kart Dizgi Kalite Kontrol Onayı',
         body: `${qcTarget.takip_kodu} onaylandı. ${saglam} adet sağlam, ${hatali} adet hatalı. Stoğa yalnızca ${saglam} adet girişi yapıldı.`,
         actor: currentUser.fullName || currentUser.email,
@@ -256,6 +259,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
       );
       notifyApp({
         type: 'order',
+        category: 'dizgi',
         title: secenek === 'direkt' ? 'SMD Tamamlandı — DIP Devri' : 'SMD Tamamlandı — DIP Ara Stoğa Alındı',
         body: `${order.takip_kodu} · ${order.adet} adet · ${secenek === 'direkt' ? 'Doğrudan DIP dizgiye devredildi.' : 'DIP ara stok bakiyesine eklendi.'}`,
         actor: currentUser.fullName || currentUser.email,
@@ -297,6 +301,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
       playNotificationSound();
       notifyApp({
         type: 'order',
+        category: 'dizgi',
         title: 'DIP Ara Stoktan DIP Dizgiye Gönderildi',
         body: `${sonuc.takip_kodu} · ${sonuc.part_ad} · ${adet} adet · Kalan ara stok: ${sonuc.kalan_bakiye}`,
         actor: currentUser.fullName || currentUser.email,

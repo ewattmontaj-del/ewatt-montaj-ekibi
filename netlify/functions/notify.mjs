@@ -15,6 +15,7 @@ const BILDIRIM_TIPLERI = {
   fiyat: { baslik: "Fiyat Tablosuna Cihaz Eklendi! 💰", sekme: "fiyat_tablosu" },
   siparis: { baslik: "Yeni Sipariş Geldi! 📦", sekme: "siparisler" },
   onay: { baslik: "Onay Bekleyen İş Var! ⏳", sekme: "onaylar" },
+  dizgi: { baslik: "EWATT Dizgi Atölyesi — Yeni Talimat 🧩", sekme: "dizgi" },
 };
 
 export async function handler(event) {
@@ -39,16 +40,27 @@ export async function handler(event) {
     return json(403, { error: "Onaylanmamış hesap" });
   }
 
-  const { tip, detay } = JSON.parse(event.body || "{}");
+  const { tip, detay, category } = JSON.parse(event.body || "{}");
   if (!BILDIRIM_TIPLERI[tip]) return json(400, { error: "Geçersiz tip" });
   if (!detay) return json(400, { error: "Detay gerekli" });
   const { baslik, sekme } = BILDIRIM_TIPLERI[tip];
+
+  // Dizgi Atölyesi cihazları yalnızca dizgi bildirimi alır; teknik servis,
+  // sipariş, stok ve onay push'ları bu cihazlara hiç gönderilmez.
+  const dizgiBildirimi = tip === "dizgi" || category === "dizgi";
+  const hedefleme = dizgiBildirimi
+    ? { filters: [{ field: "tag", key: "role", relation: "=", value: "dizgi" }] }
+    : {
+        included_segments: ["Subscribed Users"],
+        filters: [{ field: "tag", key: "role", relation: "!=", value: "dizgi" }],
+      };
+
   const res = await fetch("https://api.onesignal.com/notifications", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Key ${process.env.ONESIGNAL_REST_API_KEY}` },
     body: JSON.stringify({
       app_id: ONESIGNAL_APP_ID,
-      included_segments: ["Subscribed Users"],
+      ...hedefleme,
       headings: { en: baslik, tr: baslik },
       contents: { en: detay, tr: detay },
       url: `${ORIGIN}/?tab=${sekme}`,

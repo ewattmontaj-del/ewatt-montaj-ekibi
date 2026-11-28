@@ -22,7 +22,7 @@ import {
 import { getCurrentUser, setCurrentUser } from './authService';
 import { restoreSession, signOutSupabase, saveOwnProfileFields } from './authSupabase';
 import { initPushForUser, logoutPush } from './notifications';
-import { notifyApp } from './lib/appNotifications';
+import { notifyApp, setNotificationAudience } from './lib/appNotifications';
 import { enablePushForUser, disablePushForUser } from './lib/pushNotifications';
 import { Header } from './components/Header';
 import { TeknikServis } from './components/TeknikServis';
@@ -215,12 +215,19 @@ export default function App() {
   // Bildirim izni ve Web Push aboneliği girişten sonra istenir.
   // İzin verilmezse yalnızca uygulama içi bildirimler kullanılır.
   useEffect(() => {
+    // Bildirim kapsamı tek noktada belirlenir: Dizgi Atölyesi yalnızca dizgi
+    // bildirimlerini görür/ses alır; diğer rollerde liste olduğu gibi kalır.
+    setNotificationAudience(user && isDizgiRole(user.role) ? 'dizgi' : 'all');
     if (user) {
-      void enablePushForUser(user.id, user.email);
+      void enablePushForUser(
+        user.id,
+        user.email,
+        isDizgiRole(user.role) ? 'dizgi' : user.role || ''
+      );
     } else {
       void disablePushForUser();
     }
-  }, [user?.id]);
+  }, [user?.id, user?.role]);
 
   // Fiş Modal State
   const [receiptDevice, setReceiptDevice] = useState<DeviceRecord | null>(null);

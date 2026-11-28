@@ -22,8 +22,14 @@ function formatTime(value: string): string {
   return formatDateTimeTR(value, value);
 }
 
+interface NotificationBellProps {
+  /** Dizgi hesabında üst zil gizlidir; yine de filtreyi tek noktada tutar. */
+  dizgiOnly?: boolean;
+}
+
 /** Üst bardaki zil ikonu, okunmamış sayacı ve son bildirimler paneli. */
-export const NotificationBell: React.FC = () => {
+export const NotificationBell: React.FC<NotificationBellProps> = ({ dizgiOnly = false }) => {
+  const scope = dizgiOnly ? ('dizgi' as const) : undefined;
   const [version, setVersion] = useState(0);
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -48,13 +54,13 @@ export const NotificationBell: React.FC = () => {
 
   const notifications = useMemo(() => {
     void version;
-    return getAppNotifications().slice(0, 20);
-  }, [version]);
+    return getAppNotifications(scope).slice(0, 20);
+  }, [version, scope]);
 
   const unread = useMemo(() => {
     void version;
-    return getUnreadCount();
-  }, [version]);
+    return getUnreadCount(scope);
+  }, [version, scope]);
 
   return (
     <div ref={containerRef} className="shrink-0 sm:relative">
@@ -86,7 +92,7 @@ export const NotificationBell: React.FC = () => {
             </div>
             {unread > 0 && (
               <button
-                onClick={() => markAllRead()}
+                onClick={() => markAllRead(scope)}
                 title="Tümünü okundu işaretle"
                 className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold text-[#2ED9A0] hover:bg-[#2ED9A0]/10"
               >

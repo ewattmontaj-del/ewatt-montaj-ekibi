@@ -12,6 +12,7 @@ const ENDPOINT = `${SUPABASE_URL}/functions/v1/telegram-notify`;
 export async function sendTelegramNotification(input: {
   title: string;
   body: string;
+  category?: 'dizgi';
 }): Promise<void> {
   let token: string | undefined;
   try {
@@ -34,7 +35,8 @@ export async function sendTelegramNotification(input: {
         Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({
-        tip: 'genel',
+        tip: input.category === 'dizgi' ? 'dizgi' : 'genel',
+        category: input.category || null,
         ad: input.title,
         telefon: '',
         adres: '',

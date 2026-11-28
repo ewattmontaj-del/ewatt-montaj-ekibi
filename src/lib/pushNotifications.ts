@@ -28,16 +28,19 @@ const VITE_PUBLIC_KEY = String(import.meta.env.VITE_VAPID_PUBLIC_KEY || '').trim
 
 let currentUserId = '';
 let currentUserEmail = '';
+let currentUserRole = '';
 let refreshListenerAttached = false;
 
-export function setPushUser(userId: string, email = ''): void {
+export function setPushUser(userId: string, email = '', role = ''): void {
   currentUserId = userId;
   currentUserEmail = email;
+  currentUserRole = role;
 }
 
 export function clearPushUser(): void {
   currentUserId = '';
   currentUserEmail = '';
+  currentUserRole = '';
 }
 
 export function isPushSupported(): boolean {
@@ -108,6 +111,8 @@ async function saveSubscription(subscription: PushSubscription): Promise<void> {
       p256dh: json.keys.p256dh,
       auth: json.keys.auth,
       user_email: currentUserEmail || null,
+      // Sunucu, dizgi dışı bildirimleri bu etiketli cihazlara göndermez.
+      role: currentUserRole || null,
     },
     { onConflict: 'endpoint' }
   );
@@ -127,14 +132,14 @@ function attachRefreshListener(): void {
   refreshListenerAttached = true;
   navigator.serviceWorker.addEventListener('message', (event: MessageEvent) => {
     if (event.data?.type === 'EWATT_PUSH_REFRESH' && currentUserId) {
-      void enablePushForUser(currentUserId, currentUserEmail);
+      void enablePushForUser(currentUserId, currentUserEmail, currentUserRole);
     }
   });
 }
 
 /** İzin + service worker + VAPID açık anahtarı ile abone olur ve kaydeder. */
-export async function enablePushForUser(userId: string, userEmail = ''): Promise<void> {
-  setPushUser(userId, userEmail);
+export async function enablePushForUser(userId: string, userEmail = '', role = ''): Promise<void> {
+  setPushUser(userId, userEmail, role);
   attachRefreshListener();
   if (!isPushSupported()) return;
 
@@ -195,8 +200,12 @@ export function showBrowserNotification(title: string, body: string): void {
   }
 }
 
-/** Bildirim isteğini sunucuya iletir; tüm aboneliklere gönderim sunucuda yapılır. */
-export async function sendPush(input: { title: string; body: string }): Promise<void> {
+/** Bildirim isteğini sunucuya iletir; hedefleme sunucuda yapılır. */
+export async function sendPush(input: {
+  title: string;
+  body: string;
+  category?: 'dizgi';
+}): Promise<void> {
   let token: string | undefined;
   try {
     const { data } = await supabase.auth.getSession();
@@ -217,7 +226,12 @@ export async function sendPush(input: { title: string; body: string }): Promise<
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ title: input.title, body: input.body, url: '/' }),
+        body: JSON.stringify({
+          title: input.title,
+          body: input.body,
+          category: input.category || null,
+          url: '/',
+        }),
       });
       if (res.ok) return;
     } catch {

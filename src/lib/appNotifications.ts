@@ -2,16 +2,23 @@
  * Uygulama içi tek bildirim listesi.
  *
  * Tüm önemli olaylar (yeni kayıt, durum değişikliği, stok çıkışı, düzeltme,
- * sipariş) buraya yazılır. Liste tarayıcıda tutulur; `bildirimler` tablosu
- * mevcutsa aynı kayıt Supabase'e de yazılır ve canlı yayın (realtime) ile
- * diğer açık oturumlara iletilir. SQL dosyası çalıştırılmamışsa bu adım
- * sessizce atlanır, uygulama içi liste yine çalışır.
+ * sipariş, dizgi iş paketi / DIP ara stok) buraya yazılır. Liste tarayıcıda
+ * tutulur; `bildirimler` tablosu mevcutsa aynı kayıt Supabase'e de yazılır ve
+ * canlı yayın (realtime) ile diğer açık oturumlara iletilir. SQL dosyası
+ * çalıştırılmamışsa bu adım sessizce atlanır, uygulama içi liste yine çalışır.
+ *
+ * Dizgi Atölyesi hesabı için liste tek noktadan süzülür: yalnızca
+ * `category === 'dizgi'` olan (veya eski kayıtlarda başlığından dizgi olduğu
+ * anlaşılan) bildirimler görünür, sesli uyarı ve push üretmez.
  */
 import { supabase } from '../supabaseClient';
 import { sendPush, showBrowserNotification } from './pushNotifications';
 import { sendTelegramNotification } from './telegramNotify';
+import { bildirimGonder } from '../../utils/bildirim';
 
 export type AppNotificationType = 'record' | 'status' | 'stock' | 'correction' | 'order';
+export type AppNotificationCategory = 'dizgi';
+export type NotificationAudience = 'all' | 'dizgi';
 
 /**
  * Telegram'a gidecek olaylar. Üretim ekranı mevcutta 'stock' tipiyle bildirim
@@ -25,14 +32,41 @@ const TELEGRAM_TYPES = new Set<string>([
   'order',
 ]);
 
+/** Eski Supabase satırlarında `category` kolonu yok; başlıktan tanıyoruz. */
+const DIZGI_BASLIK = /dizgi|dip|smd/i;
+
 export interface AppNotification {
   id: string;
   type: AppNotificationType;
+  category?: AppNotificationCategory;
   title: string;
   body: string;
   actor?: string;
   createdAt: string;
   read: boolean;
+}
+
+/** Dizgi bildirimi mi? Açık kategori öncelikli, eski kayıtlarda başlık analizi. */
+export function isDizgiNotification(
+  n: Pick<AppNotification, 'category' | 'title'>
+): boolean {
+  if (n.category === 'dizgi') return true;
+  return DIZGI_BASLIK.test(n.title || '');
+}
+
+/** Aktif oturumun bildirim kapsamı. App.tsx / DizgiPortalPage tek noktadan set eder. */
+let audience: NotificationAudience = 'all';
+
+export function setNotificationAudience(next: NotificationAudience): void {
+  audience = next;
+}
+
+export function getNotificationAudience(): NotificationAudience {
+  return audience;
+}
+
+function visible(n: AppNotification): boolean {
+  return audience !== 'dizgi' || isDizgiNotification(n);
 }
 
 const STORE_KEY = 'ewatt_app_notifications_v1';
@@ -74,16 +108,24 @@ function insertIfMissing(entry: AppNotification): void {
   writeAll([entry, ...current].slice(0, MAX_ITEMS));
 }
 
-export function getAppNotifications(): AppNotification[] {
-  return readAll();
+/** `scope` verilmezse aktif oturumun kapsamı kullanılır. */
+export function getAppNotifications(scope: NotificationAudience = audience): AppNotification[] {
+  const list = readAll();
+  return scope === 'dizgi' ? list.filter(isDizgiNotification) : list;
 }
 
-export function getUnreadCount(): number {
-  return readAll().filter((n) => !n.read).length;
+export function getUnreadCount(scope: NotificationAudience = audience): number {
+  return getAppNotifications(scope).filter((n) => !n.read).length;
 }
 
-export function markAllRead(): void {
-  writeAll(readAll().map((n) => (n.read ? n : { ...n, read: true })));
+export function markAllRead(scope: NotificationAudience = audience): void {
+  writeAll(
+    readAll().map((n) => {
+      if (n.read) return n;
+      if (scope === 'dizgi' && !isDizgiNotification(n)) return n;
+      return { ...n, read: true };
+    })
+  );
 }
 
 export function onAppNotificationsChange(callback: () => void): () => void {
@@ -93,24 +135,41 @@ export function onAppNotificationsChange(callback: () => void): () => void {
 
 export interface NotifyInput {
   type: AppNotificationType;
+  category?: AppNotificationCategory;
   title: string;
   body: string;
   actor?: string;
 }
 
-/** Tek bildirim giriş noktası: liste + tarayıcı + push. */
-export function notifyApp(input: NotifyInput): void {
-  const entry: AppNotification = {
+function makeEntry(input: NotifyInput): AppNotification {
+  return {
     id: uid(),
     type: input.type,
+    category: input.category,
     title: input.title.trim(),
     body: input.body.trim(),
     actor: input.actor?.trim() || undefined,
     createdAt: new Date().toISOString(),
     read: false,
   };
+}
 
+/**
+ * Yalnızca bu cihazın yerel geçmişine yazar. Push / Telegram / Supabase yoktur.
+ * Dizgi portalındaki realtime olayları geçmişe eklemek için kullanılır.
+ */
+export function addLocalAppNotification(input: NotifyInput): AppNotification {
+  const entry = makeEntry(input);
   insertIfMissing(entry);
+  return entry;
+}
+
+/** Tek bildirim giriş noktası: liste + tablo + tarayıcı + Web Push + OneSignal. */
+export function notifyApp(input: NotifyInput): void {
+  const entry = makeEntry(input);
+  insertIfMissing(entry);
+
+  const goster = visible(entry);
 
   // Tablo henüz oluşturulmamış olabilir; hata kullanıcı akışını etkilemez.
   void supabase
@@ -118,6 +177,7 @@ export function notifyApp(input: NotifyInput): void {
     .insert({
       id: entry.id,
       type: entry.type,
+      category: entry.category || null,
       title: entry.title,
       body: entry.body,
       actor: entry.actor || null,
@@ -128,13 +188,25 @@ export function notifyApp(input: NotifyInput): void {
       if (error) console.debug('Bildirim tablosuna yazılamadı:', error.message);
     });
 
+  if (!goster) return;
+
   showBrowserNotification(entry.title, entry.body);
-  void sendPush({ title: entry.title, body: entry.body });
+  void sendPush({ title: entry.title, body: entry.body, category: entry.category });
+
+  // Dizgi iş paketi / DIP ara stok bildirimleri OneSignal'da yalnızca
+  // `role = 'dizgi'` etiketli cihazlara gider (netlify/functions/notify.mjs).
+  if (entry.category === 'dizgi') {
+    void bildirimGonder('dizgi', entry.body);
+  }
 
   // Telegram yalnızca bu akıştan (işlemi yapan istemciden) gönderilir;
   // realtime callback'lerinde Telegram çağrısı yoktur.
   if (TELEGRAM_TYPES.has(entry.type)) {
-    void sendTelegramNotification({ title: entry.title, body: entry.body });
+    void sendTelegramNotification({
+      title: entry.title,
+      body: entry.body,
+      category: entry.category,
+    });
   }
 }
 
@@ -150,15 +222,20 @@ export function startNotificationSync(): () => void {
         (payload: { new?: Record<string, any> }) => {
           const row = payload.new;
           if (!row) return;
-          insertIfMissing({
+          const aday: AppNotification = {
             id: String(row.id),
             type: (row.type as AppNotificationType) || 'record',
+            category: row.category === 'dizgi' ? 'dizgi' : undefined,
             title: String(row.title || 'Bildirim'),
             body: String(row.body || ''),
             actor: row.actor ? String(row.actor) : undefined,
             createdAt: String(row.created_at || new Date().toISOString()),
             read: false,
-          });
+          };
+          // Dizgi hesabına teknik servis / sipariş / stok / onay bildirimi
+          // hiç düşmez; sesli uyarı da tetiklenmez.
+          if (!visible(aday)) return;
+          insertIfMissing(aday);
         }
       )
       .subscribe();

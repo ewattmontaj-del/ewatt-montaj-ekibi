@@ -129,15 +129,21 @@ export async function handler(event) {
 
   const title = String(payload.title || 'EWatt').slice(0, 120);
   const body = String(payload.body || '').slice(0, 300);
-  const url = '/';
+  const dizgiBildirimi = payload.category === 'dizgi';
+  const url = dizgiBildirimi ? '/?tab=dizgi' : '/';
 
   let rows = [];
   try {
+    // `select('*')` kullanıldı: role kolonu henüz migrate edilmemiş olsa bile
+    // abonelik okuma başarısız olmaz (eski kayıtlar "dizgi dışı" sayılır).
     const { data, error } = await dataClient
       .from('push_subscriptions')
-      .select('id, endpoint, p256dh, auth');
+      .select('*');
     if (error) throw error;
-    rows = data || [];
+    const tumAbonelikler = data || [];
+    rows = dizgiBildirimi
+      ? tumAbonelikler.filter((row) => row.role === 'dizgi')
+      : tumAbonelikler.filter((row) => row.role !== 'dizgi');
   } catch (err) {
     console.error('Push abonelikleri okunamadı:', err?.code || err?.name || 'bilinmeyen hata');
     return json(200, { ok: true, skipped: true, reason: 'Abonelik tablosu okunamadı.' });

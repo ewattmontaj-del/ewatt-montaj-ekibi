@@ -8,7 +8,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Bell,
   BellRing,
+  CheckCheck,
   CheckCircle2,
   CircleDot,
   Layers3,
@@ -26,6 +28,16 @@ import {
   requestPushPermission,
 } from '../notifications';
 import { showBrowserNotification } from '../lib/pushNotifications';
+import {
+  addLocalAppNotification,
+  getAppNotifications,
+  getUnreadCount,
+  markAllRead,
+  onAppNotificationsChange,
+  setNotificationAudience,
+  startNotificationSync,
+} from '../lib/appNotifications';
+import { formatDateTimeTR } from '../utils/dateFormat';
 import { formatDateTime } from './ui';
 import {
   dizgiAsamaSirasi,
@@ -108,9 +120,12 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
   const [hata, setHata] = useState<string | null>(null);
   const [islemYapiliyor, setIslemYapiliyor] = useState<string | null>(null);
   const [notlar, setNotlar] = useState<Record<string, string>>({});
-  const [bildirimDurumu, setBildirimDurumu] = useState('');
+  const [izinDurumu, setIzinDurumu] = useState('');
+  const [bildirimPanel, setBildirimPanel] = useState(false);
+  const [bildirimVersion, setBildirimVersion] = useState(0);
   const ilkYuklemeRef = useRef(true);
   const bilinenIdRef = useRef<Set<string>>(new Set());
+  const bildirimRef = useRef<HTMLDivElement>(null);
 
   const koyu = tema === 'dark';
 
@@ -126,6 +141,27 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
     }
     document.documentElement.setAttribute('data-theme', tema);
   }, [tema, theme]);
+
+  // Tek bildirim merkezi: kapsam yalnızca dizgi, canlı akış ve yerel geçmiş
+  // bu portalda abone edilir (üst zil dizgi hesabında zaten gizli).
+  useEffect(() => {
+    setNotificationAudience('dizgi');
+    const off = onAppNotificationsChange(() => setBildirimVersion((v) => v + 1));
+    const stop = startNotificationSync();
+    return () => {
+      off();
+      stop();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!bildirimPanel) return;
+    const disari = (event: MouseEvent) => {
+      if (!bildirimRef.current?.contains(event.target as Node)) setBildirimPanel(false);
+    };
+    document.addEventListener('mousedown', disari);
+    return () => document.removeEventListener('mousedown', disari);
+  }, [bildirimPanel]);
 
   const uyar = useCallback((baslik: string, govde: string) => {
     playNotificationSound();
@@ -168,7 +204,16 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
         const yeni = kayit.kayit_turu === 'ara_stok'
           ? `DIP Ara Stoğa yeni bakiye: ${kayit.part_ad} · ${kayit.adet} adet`
           : `${kayit.takip_kodu || 'Yeni iş'} · ${kayit.adet} adet · ${dizgiDurumLabel(kayit.durum || '')}`;
-        uyar('EWATT | STK • MFG • SRV — Dizgi Atölyesi — Yeni Talimat', yeni);
+        const baslik = 'EWATT | STK • MFG • SRV — Dizgi Atölyesi — Yeni Talimat';
+        uyar(baslik, yeni);
+        // Ses + tarayıcı uyarısının yanında tek bildirim geçmişine de yazılır.
+        addLocalAppNotification({
+          type: 'order',
+          category: 'dizgi',
+          title: baslik,
+          body: yeni,
+          actor: 'Dizgi Atölyesi',
+        });
       }
       bilinenIdRef.current.add(kayit.id);
       void yukle(true);
@@ -234,7 +279,7 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
 
   const bildirimAc = async () => {
     if (!isPushConfigured()) {
-      setBildirimDurumu('Push bildirimleri bu kurulumda etkin değil.');
+      setIzinDurumu('Push bildirimleri bu kurulumda etkin değil.');
       return;
     }
     const izin = await requestPushPermission();
@@ -244,13 +289,20 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
         fullName: user?.fullName || 'Dizgi Atölyesi',
         isFounder: false,
       });
+      setIzinDurumu('Bildirimler açık. Yalnızca dizgi talimatlarında uyarı alacaksınız.');
+    } else {
+      setIzinDurumu(`Bildirim izni: ${getPushPermissionState()}`);
     }
-    setBildirimDurumu(
-      izin
-        ? 'Bildirimler açık. Yeni iş paketlerinde sesli uyarı alacaksınız.'
-        : `Bildirim izni: ${getPushPermissionState()}`
-    );
   };
+
+  const dizgiBildirimleri = useMemo(() => {
+    void bildirimVersion;
+    return getAppNotifications('dizgi').slice(0, 20);
+  }, [bildirimVersion]);
+  const okunmamisDizgi = useMemo(() => {
+    void bildirimVersion;
+    return getUnreadCount('dizgi');
+  }, [bildirimVersion]);
 
   const notunuAl = (id: string) => (notlar[id] || '').trim() || null;
 
@@ -264,10 +316,102 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
     </span>
   );
   const bildirimButonu = (
-    <button type="button" onClick={() => void bildirimAc()} className={btnYardimci} title="Sesli ve push bildirimlerini aç">
-      <BellRing className="h-4 w-4" />
-      <span className="hidden lg:inline">Bildirimler</span>
-    </button>
+    <div ref={bildirimRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setBildirimPanel((v) => !v)}
+        className={`${btnYardimci} relative`}
+        title="Dizgi bildirimleri"
+        aria-label={`Bildirimler${okunmamisDizgi > 0 ? `, ${okunmamisDizgi} okunmamış` : ''}`}
+        aria-expanded={bildirimPanel}
+      >
+        <BellRing className="h-4 w-4" />
+        <span className="hidden lg:inline">Bildirimler</span>
+        {okunmamisDizgi > 0 && (
+          <span className={`absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 bg-red-500 px-1 text-[10px] font-black text-white ${koyu ? 'border-slate-900' : 'border-white'}`}>
+            {okunmamisDizgi > 99 ? '99+' : okunmamisDizgi}
+          </span>
+        )}
+      </button>
+
+      {bildirimPanel && (
+        <div className={`fixed inset-x-3 bottom-3 z-50 max-h-[70vh] overflow-hidden rounded-2xl border shadow-2xl sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[min(360px,calc(100vw-24px))] ${
+          koyu ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-white'
+        }`}>
+          <div className={`flex items-center justify-between gap-2 border-b px-3 py-2.5 ${
+            koyu ? 'border-slate-700 bg-slate-800/60' : 'border-slate-200 bg-slate-50'
+          }`}>
+            <div className="flex min-w-0 items-center gap-2">
+              <Bell className={`h-4 w-4 shrink-0 ${koyu ? 'text-sky-300' : 'text-sky-600'}`} />
+              <span className={`truncate text-xs font-black ${metin}`}>Bildirimler</span>
+              {okunmamisDizgi > 0 && (
+                <span className="shrink-0 rounded-full bg-red-500/20 px-1.5 py-0.5 text-[10px] font-black text-red-400">
+                  {okunmamisDizgi} yeni
+                </span>
+              )}
+            </div>
+            {okunmamisDizgi > 0 && (
+              <button
+                type="button"
+                onClick={() => markAllRead('dizgi')}
+                className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold ${
+                  koyu ? 'text-emerald-300 hover:bg-emerald-400/10' : 'text-emerald-700 hover:bg-emerald-50'
+                }`}
+              >
+                <CheckCheck className="h-3.5 w-3.5" /> Okundu yap
+              </button>
+            )}
+          </div>
+
+          <div className={`flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 ${
+            koyu ? 'border-slate-700' : 'border-slate-200'
+          }`}>
+            <span className={`min-w-0 flex-1 text-[11px] ${altMetin}`}>
+              {izinDurumu || `Push izni: ${getPushPermissionState()}`}
+            </span>
+            <button
+              type="button"
+              onClick={() => void bildirimAc()}
+              className={`shrink-0 rounded-lg border px-2 py-1 text-[11px] font-bold ${
+                koyu
+                  ? 'border-sky-400/40 bg-sky-400/10 text-sky-200 hover:bg-sky-400/20'
+                  : 'border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100'
+              }`}
+            >
+              Bildirimleri Aç
+            </button>
+          </div>
+
+          <div className="max-h-[calc(70vh-112px)] overflow-y-auto sm:max-h-[55vh]">
+            {dizgiBildirimleri.length === 0 ? (
+              <div className={`px-4 py-8 text-center text-xs ${altMetin}`}>
+                Henüz dizgi bildirimi yok. Yeni iş paketleri ve DIP talimatları burada görünür.
+              </div>
+            ) : (
+              <div className={`divide-y ${koyu ? 'divide-slate-800' : 'divide-slate-100'}`}>
+                {dizgiBildirimleri.map((n) => (
+                  <div key={n.id} className={`px-3 py-2.5 ${n.read ? '' : koyu ? 'bg-sky-400/5' : 'bg-sky-50/60'}`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <span className={`min-w-0 flex-1 text-[11px] font-black leading-snug ${metin}`}>
+                        {n.title}
+                      </span>
+                      <span className={`shrink-0 text-[10px] ${altMetin}`}>
+                        {formatDateTimeTR(n.createdAt)}
+                      </span>
+                    </div>
+                    <div className={`mt-0.5 break-words text-[11px] ${altMetin}`}>{n.body}</div>
+                    <div className={`mt-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide ${altMetin}`}>
+                      <span className={koyu ? 'text-emerald-300' : 'text-emerald-700'}>Dizgi</span>
+                      {n.actor && <span>• {n.actor}</span>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
   );
   const yenileButonu = (
     <button type="button" onClick={() => void yukle()} className={btnYardimci} title="Listeyi yenile" disabled={yukleniyor}>
@@ -347,9 +491,9 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
       )}
 
       <main className="mx-auto max-w-6xl space-y-5 px-3 py-4 sm:px-5 sm:py-6">
-        {bildirimDurumu && (
+        {izinDurumu && (
           <div className={`rounded-xl border px-3 py-2 text-xs font-semibold ${koyu ? 'border-sky-400/30 bg-sky-400/10 text-sky-200' : 'border-sky-200 bg-sky-50 text-sky-800'}`}>
-            {bildirimDurumu}
+            {izinDurumu}
           </div>
         )}
         {hata && (

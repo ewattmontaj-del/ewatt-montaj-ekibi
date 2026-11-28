@@ -143,8 +143,9 @@ export const Header: React.FC<HeaderProps> = ({
               )}
             </button>
 
-            {/* Uygulama içi bildirimler */}
-            <NotificationBell />
+            {/* Uygulama içi bildirimler: Dizgi Atölyesi yalnızca kendi portal
+                satırındaki Bildirimler düğmesini kullanır; üst zil gizlidir. */}
+            {!dizgiOnly && <NotificationBell />}
 
             {/* Profile Avatar & Pill (Clickable) */}
             <button

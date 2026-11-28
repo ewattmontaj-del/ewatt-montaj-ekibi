@@ -75,7 +75,7 @@ Deno.serve(async (req: Request) => {
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('approval_status')
+    .select('approval_status, role')
     .eq('id', data.user.id)
     .maybeSingle();
   if (!profile || profile.approval_status !== 'approved') {
@@ -89,6 +89,16 @@ Deno.serve(async (req: Request) => {
     payload = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
   } catch {
     return json(400, { ok: false, error: 'Geçersiz istek gövdesi' });
+  }
+
+  // Dizgi Atölyesi hesabı yalnızca dizgi olaylarını Telegram'a iletebilir;
+  // teknik servis / sipariş / stok / onay bildirimleri bu hesaptan çıkmaz.
+  const callerRole = clean(profile?.role).toLowerCase();
+  const dizgiBildirimi =
+    clean(payload.category).toLowerCase() === 'dizgi' ||
+    clean(payload.tip).toLowerCase() === 'dizgi';
+  if (callerRole === 'dizgi' && !dizgiBildirimi) {
+    return json(200, { ok: true, skipped: true, reason: 'Dizgi dışı bildirim atlandı.' });
   }
 
   const title = clean(payload.title);
