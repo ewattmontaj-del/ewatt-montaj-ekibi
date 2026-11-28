@@ -4,14 +4,12 @@ import {
   ClipboardList,
   Copy,
   Layers3,
-  Link2,
-  MessageCircle,
   Plus,
   ShieldCheck,
   Truck,
 } from 'lucide-react';
 import { AppUser } from '../types';
-import { isStokAdminUser } from './permissions';
+import { isDizgiExecutionUser, isStokAdminUser } from './permissions';
 import { notifyApp } from '../lib/appNotifications';
 import { playNotificationSound } from '../notifications';
 import { DizgiAraStokBakiyesi, DizgiAraStokCekSonucu, StokDizgi, StokPart } from './types';
@@ -28,7 +26,6 @@ import {
   dizgiAsamaSirasi,
   dizgiDurumLabel,
   dizgiFirmaAdi,
-  dizgiTakipUrl,
   dizgiUrunEtiketi,
   dizgiUrunuMu,
 } from './dizgi';
@@ -65,31 +62,6 @@ const durumTonu = (durum: string): DurumTonu => {
   return 'gray';
 };
 
-/** Dizgi ekibine gönderilecek kurumsal WhatsApp daveti. */
-function dizgiWhatsappUrl(
-  order: StokDizgi,
-  partDisplayName: string,
-  link: string
-): string {
-  const mesaj = [
-    'Merhaba SMD - DIP Dizgi Ekibi,',
-    'EWATT kart dizgi süreci başlatılmıştır.',
-    '',
-    `*İş Paketi No:* ${order.takip_kodu}`,
-    `*Kart / Kod:* ${partDisplayName}`,
-    `*Miktar:* ${order.adet} Adet`,
-    '',
-    'Süreç adımlarını aşağıdaki bağlantı üzerinden güncelleyebilirsiniz:',
-    '',
-    link,
-    '',
-    'İyi çalışmalar dileriz.',
-    '*EWATT | STK • MFG • SRV*',
-    '_Stok, Üretim & Teknik Servis Takip Sistemi_',
-  ].join('\n');
-  return `https://wa.me/?text=${encodeURIComponent(mesaj)}`;
-}
-
 export const KartDizgiScreen: React.FC<Props> = ({
   orders,
   parts,
@@ -99,6 +71,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
   onShowToast,
 }) => {
   const isStokAdmin = isStokAdminUser(currentUser);
+  const canExecuteSteps = isStokAdmin || isDizgiExecutionUser(currentUser);
   const [newOpen, setNewOpen] = useState(false);
   const [yeni, setYeni] = useState({
     partId: '',
@@ -116,8 +89,6 @@ export const KartDizgiScreen: React.FC<Props> = ({
   const [araStokSaving, setAraStokSaving] = useState(false);
   const [smdBusyId, setSmdBusyId] = useState<string | null>(null);
   const [sonDipPaketi, setSonDipPaketi] = useState<DizgiAraStokCekSonucu | null>(null);
-
-  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const reloadRef = useRef(onReload);
   useEffect(() => {
@@ -192,29 +163,6 @@ export const KartDizgiScreen: React.FC<Props> = ({
   const openNew = () => {
     setYeni({ partId: '', adet: '1', firmaSorumlu: DIZGI_FASON_VARSAYILAN });
     setNewOpen(true);
-  };
-
-  const handleCopy = async (order: StokDizgi) => {
-    const url = dizgiTakipUrl(order.public_token);
-    try {
-      await navigator.clipboard.writeText(url);
-    } catch {
-      // Eski tarayıcılar için yedek kopyalama.
-      const textarea = document.createElement('textarea');
-      textarea.value = url;
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textarea);
-    }
-    setCopiedId(order.id);
-    window.setTimeout(
-      () => setCopiedId((prev) => (prev === order.id ? null : prev)),
-      2000
-    );
-    onShowToast(`${order.takip_kodu} için ortak takip linki kopyalandı.`, 'success');
   };
 
   const handleCreate = async () => {
@@ -370,8 +318,8 @@ export const KartDizgiScreen: React.FC<Props> = ({
             Kart Dizgi Takibi
           </h2>
           <p className="text-xs text-gray-400 mt-0.5">
-            SMD → DIP → {DIZGI_ALICI_BIRIM}. Dizgi Süreci firmaları tek ortak link
-            üzerinden aşamaları ilerletir; EWatt devrinden sonra link salt okunur.
+            SMD → DIP → {DIZGI_ALICI_BIRIM}. Dizgi Atölyesi aşamaları uygulama içinden
+            canlı olarak ilerletir; EWatt devrinden sonra paket salt okunur.
           </p>
         </div>
         {isStokAdmin && (
@@ -478,7 +426,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
           <EmptyState
             icon={<ClipboardList className="w-8 h-8" />}
             title="Henüz dizgi iş paketi yok"
-            description="Yeni bir dizgi iş paketi oluşturup ortak takip linkini dizgi süreci firmasına iletebilirsiniz."
+            description="Yeni bir dizgi iş paketi oluşturun; Dizgi Atölyesi değişikliği uygulama içinden görsün."
             action={
               isStokAdmin ? (
                 <button onClick={openNew} className={btnPrimary}>Yeni Dizgi İş Paketi</button>
@@ -493,7 +441,6 @@ export const KartDizgiScreen: React.FC<Props> = ({
               const kod = parcaKodu(order.stok_parts);
               const partName = order.stok_parts?.ad || 'Parça';
               const partDisplayName = kod ? `${partName} (${kod})` : partName;
-              const link = dizgiTakipUrl(order.public_token);
               const gecmis = Array.isArray(order.durum_gecmisi) ? order.durum_gecmisi : [];
               return (
                 <div key={order.id} className="p-3 sm:p-4 space-y-3">
@@ -517,29 +464,6 @@ export const KartDizgiScreen: React.FC<Props> = ({
                       )}
                     </div>
                     <div className="flex w-full items-center justify-end gap-2 flex-wrap min-w-0">
-                      <a
-                        href={dizgiWhatsappUrl(order, partDisplayName, link)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title="WhatsApp'a Gönder"
-                        className="inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-emerald-500 cursor-pointer"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" />
-                        WhatsApp'a Gönder
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => void handleCopy(order)}
-                        title="Linki Kopyala"
-                        aria-label="Linki Kopyala"
-                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-700 bg-gray-800/70 text-gray-300 transition-colors hover:bg-gray-700 hover:text-white cursor-pointer"
-                      >
-                        {copiedId === order.id ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                        ) : (
-                          <Link2 className="w-3.5 h-3.5" />
-                        )}
-                      </button>
                       {isStokAdmin && order.durum === 'ewatt_devredildi' && (
                         <button
                           onClick={() => openQc(order)}
@@ -549,7 +473,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
                           Kalite Kontrolü Onayla &amp; Stoğa Aktar
                         </button>
                       )}
-                      {isStokAdmin && order.durum === 'smd_diziliyor' && (
+                      {canExecuteSteps && order.durum === 'smd_diziliyor' && (
                         <>
                           <button
                             type="button"
@@ -648,7 +572,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
         open={isStokAdmin && newOpen}
         onClose={() => setNewOpen(false)}
         title="Yeni Dizgi İş Paketi"
-        subtitle="Ortak takip linki oluşturulduktan sonra dizgi süreci firmasına iletilir."
+        subtitle="Paket oluşturulduğunda Dizgi Atölyesi ekranına canlı bildirim düşer."
         footer={
           <>
             <button

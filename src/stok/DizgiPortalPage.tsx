@@ -13,7 +13,6 @@ import {
   CircleDot,
   Layers3,
   Moon,
-  PackageCheck,
   RefreshCw,
   Sun,
   Truck,
@@ -33,7 +32,6 @@ import {
   dizgiDurumLabel,
   dizgiFirmaAdi,
   dizgiPortalAktifMi,
-  dizgiTakipUrl,
   dizgiSonrakiAdim,
 } from './dizgi';
 import {
@@ -477,11 +475,6 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
                           {p.updated_at && <span>· {formatDateTime(p.updated_at)}</span>}
                         </div>
                       </div>
-                      {token && (
-                        <a href={dizgiTakipUrl(token)} target="_blank" rel="noopener noreferrer" className={`${btnYardimci} shrink-0`}>
-                          <PackageCheck className="h-4 w-4" /> Tekil Takip
-                        </a>
-                      )}
                     </div>
 
                     <div className="mt-4">

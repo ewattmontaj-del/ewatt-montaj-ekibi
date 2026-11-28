@@ -7,8 +7,7 @@
 // stok_parts.stok alanına uygulamadan doğrudan yazılmaz.
 import { supabase } from '../supabaseClient';
 import { getCurrentUser } from '../authService';
-import { assertStokAdmin, isStokAdminUser, STOK_ADMIN_REQUIRED_MESSAGE } from './permissions';
-import { isDizgiRole } from '../lib/roles';
+import { assertDizgiExecutionAccess, assertStokAdmin } from './permissions';
 import {
   BottleneckPart,
   BulkDeviceExitResult,
@@ -161,14 +160,13 @@ function requireStokAdmin(): void {
 }
 
 /**
- * ?dizgi=TOKEN gibi oturumsuz bağlantılar ve `dizgi` görevli atölye hesapları
- * SMD/DIP adımlarını ilerletebilir. Diğer oturum açmış kullanıcılar engellenir.
+ * ?dizgi=TOKEN gibi oturumsuz bağlantılar, stok admini ve onaylı Dizgi
+ * Atölyesi hesabı SMD/DIP adımlarını ilerletebilir. QC ve ara stok çekme
+ * `requireStokAdmin()` ile admin'de kalır.
  */
-function requireStokAdminIfSignedIn(): void {
+function requireDizgiStepAccess(): void {
   const user = getCurrentUser();
-  if (user && !isStokAdminUser(user) && !isDizgiRole(user.role)) {
-    throw new Error(STOK_ADMIN_REQUIRED_MESSAGE);
-  }
+  if (user) assertDizgiExecutionAccess(user);
 }
 
 /**
@@ -1269,7 +1267,7 @@ export async function updateDizgiPublic(
   durum: DizgiDurumu,
   not?: string | null
 ): Promise<DizgiPublicKayit> {
-  requireStokAdminIfSignedIn();
+  requireDizgiStepAccess();
   const { data, error } = await supabase.rpc('stok_dizgi_public_update', {
     p_token: token.trim(),
     p_durum: durum,
@@ -1309,7 +1307,7 @@ export async function tamamlaDizgiSmd(
   secenek: 'direkt' | 'ara_stok',
   not?: string | null
 ): Promise<DizgiPublicKayit> {
-  requireStokAdminIfSignedIn();
+  requireDizgiStepAccess();
   const { data, error } = await supabase.rpc('stok_dizgi_smd_tamamla', {
     p_token: token.trim(),
     p_secenek: secenek,
