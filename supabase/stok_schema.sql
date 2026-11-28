@@ -537,7 +537,7 @@ begin
              'zaman', now(),
              'asama', p_durum,
              'not', v_not,
-             'yapan', coalesce(nullif(btrim(v_kayit.firma_sorumlu), ''), 'fason')
+             'yapan', coalesce(nullif(btrim(v_kayit.firma_sorumlu), ''), 'Dizgi Süreci')
            )
          ),
          completed_at = case when p_durum = 'ewatt_devredildi' then now() else v_kayit.completed_at end,
@@ -571,7 +571,7 @@ begin
    for update;
 
   if not found then
-    raise exception 'Dizgi emri bulunamadı.';
+    raise exception 'Dizgi iş paketi bulunamadı.';
   end if;
 
   if v_kayit.durum <> 'ewatt_devredildi' then

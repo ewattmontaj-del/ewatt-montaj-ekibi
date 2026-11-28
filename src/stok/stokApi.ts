@@ -1222,7 +1222,7 @@ export interface DizgiEmriInput {
   firmaSorumlu: string;
 }
 
-/** Yeni dizgi emri: takip kodu ve public_token veritabanında üretilir. */
+/** Yeni dizgi iş paketi: takip kodu ve public_token veritabanında üretilir. */
 export async function createDizgiEmri(input: DizgiEmriInput): Promise<StokDizgi> {
   requireStokAdmin();
   const adet = Math.trunc(Number(input.adet) || 0);
@@ -1239,18 +1239,18 @@ export async function createDizgiEmri(input: DizgiEmriInput): Promise<StokDizgi>
         {
           zaman: new Date().toISOString(),
           asama: 'gonderildi',
-          not: 'Dizgi emri oluşturuldu.',
+          not: 'Dizgi iş paketi oluşturuldu.',
           yapan: 'EWatt',
         },
       ],
     })
     .select('*, stok_parts(ad, kod)')
     .single();
-  if (error) fail(error, 'Dizgi emri oluşturulamadı.');
+  if (error) fail(error, 'Dizgi iş paketi oluşturulamadı.');
   return data as StokDizgi;
 }
 
-/** Dış link: giriş yapmadan iş emrini okur. */
+/** Dış link: giriş yapmadan iş paketini okur. */
 export async function getDizgiPublic(token: string): Promise<DizgiPublicKayit> {
   const { data, error } = await supabase.rpc('stok_dizgi_public_get', {
     p_token: token.trim(),

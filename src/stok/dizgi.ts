@@ -3,16 +3,88 @@
 // (bkz. supabase/stok_schema_v17_kart_dizgi.sql). Buradaki sıra yalnızca
 // ekranların doğru butonu göstermesi içindir.
 
-import { DizgiDurumu } from './types';
+import { parcaGorunenAd, parcaKodu } from './parcaKodu';
+import { DizgiDurumu, partTypeLabel } from './types';
 
 export const DIZGI_FASON_VARSAYILAN = 'DIP Dizgi';
 export const DIZGI_ALICI_BIRIM = 'EWatt Şarj Montaj Ekibi';
+
+/**
+ * Dizgi iş paketine giren ürünler: PCB / elektronik kart, LED, ekran ve modül.
+ * Kablo, kasa, kutu, vida, etiket, ambalaj, soket ve koli gibi mekanik/aksesuar
+ * kalemleri ad, kod veya kategori (tür) üzerinden dışarıda bırakırız.
+ */
+const DIZGI_URUN_ANAHTARLARI = [
+  'pcb',
+  'kart',
+  'led',
+  'ekran',
+  'display',
+  'lcd',
+  'oled',
+  'modul',
+];
+const DIZGI_HARIC_ANAHTARLAR = [
+  'kablo',
+  'kasa',
+  'kutu',
+  'vida',
+  'etiket',
+  'ambalaj',
+  'soket',
+  'koli',
+];
+
+function dizgiAramaMetni(deger: unknown): string {
+  return String(deger ?? '')
+    .toLocaleLowerCase('tr-TR')
+    .replace(/ğ/g, 'g')
+    .replace(/ü/g, 'u')
+    .replace(/ş/g, 's')
+    .replace(/ı/g, 'i')
+    .replace(/ö/g, 'o')
+    .replace(/ç/g, 'c')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+export interface DizgiUrunGirdisi {
+  ad?: string | null;
+  kod?: string | null;
+  tur?: string | null;
+}
+
+/** Ürün adı / kodu / kategorisine göre dizgiye uygunluk kararı. */
+export function dizgiUrunuMu(part: DizgiUrunGirdisi | null | undefined): boolean {
+  if (!part) return false;
+  const metin = [
+    part.ad,
+    part.kod,
+    part.tur,
+    part.tur ? partTypeLabel(part.tur) : '',
+  ]
+    .map(dizgiAramaMetni)
+    .filter(Boolean)
+    .join(' ');
+
+  if (DIZGI_HARIC_ANAHTARLAR.some((anahtar) => metin.includes(anahtar))) {
+    return false;
+  }
+  return DIZGI_URUN_ANAHTARLARI.some((anahtar) => metin.includes(anahtar));
+}
+
+/** Seçim listesinde kod ve adı birlikte, net biçimde gösterir. */
+export function dizgiUrunEtiketi(part: DizgiUrunGirdisi & { ad: string }): string {
+  const ad = parcaGorunenAd(part) || part.ad || 'Ürün';
+  const kod = parcaKodu(part);
+  return kod ? `Kod: ${kod} · Ad: ${ad}` : `Ad: ${ad}`;
+}
 
 /** Yerel geliştirmede üretilen linklerin WhatsApp'ta tıklanabilir olması için gerçek canlı site. */
 export const DIZGI_CANLI_SITE_URL = 'https://ewatt-montaj-ekibi.vercel.app';
 
 export const DIZGI_ASAMALAR: { durum: DizgiDurumu; label: string }[] = [
-  { durum: 'gonderildi', label: 'Fasona Gönderildi' },
+  { durum: 'gonderildi', label: 'Dizgi Sürecine Gönderildi' },
   { durum: 'smd_teslim_alindi', label: 'Kartlar Teslim Alındı' },
   { durum: 'smd_diziliyor', label: 'SMD Diziliyor' },
   { durum: 'dip_devredildi', label: 'DIP Dizgiye Devredildi' },
@@ -72,11 +144,15 @@ export function dizgiSiteBaseUrl(): string {
   return origin;
 }
 
-/** Eski kayıtlardaki fason adı arayüzde yeni birim adı olarak gösterilir. */
+/** Eski kayıtlardaki dizgi birimi adı arayüzde standart adla gösterilir. */
 export function dizgiFirmaAdi(value?: string | null): string {
   const ad = String(value || '').trim();
-  if (!ad || ad.toLocaleLowerCase('tr-TR') === 'aktif ses') {
+  const anahtar = ad.toLocaleLowerCase('tr-TR');
+  if (!ad || anahtar === 'aktif ses') {
     return DIZGI_FASON_VARSAYILAN;
+  }
+  if (anahtar === 'fason' || anahtar === 'dizgi süreci') {
+    return 'Dizgi Süreci';
   }
   return ad;
 }

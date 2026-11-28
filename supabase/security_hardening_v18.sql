@@ -233,7 +233,7 @@ BEGIN
    FOR UPDATE;
 
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'Dizgi emri bulunamadı.';
+    RAISE EXCEPTION 'Dizgi iş paketi bulunamadı.';
   END IF;
 
   IF v_kayit.durum <> 'ewatt_devredildi' THEN
@@ -285,7 +285,7 @@ REVOKE ALL ON FUNCTION public.stok_dizgi_qc_onayla(uuid, integer, integer, text,
 GRANT EXECUTE ON FUNCTION public.stok_dizgi_qc_onayla(uuid, integer, integer, text, text)
   TO authenticated, service_role;
 
--- Public fason linki anon çalışmaya devam eder; oturumlu non-admin kullanıcı
+-- Public dizgi süreci linki anon çalışmaya devam eder; oturumlu non-admin kullanıcı
 -- aynı RPC'yi kullanarak içeriden yazma yapamaz.
 CREATE OR REPLACE FUNCTION public.stok_dizgi_public_update(
   p_token text,
@@ -354,7 +354,7 @@ BEGIN
              'zaman', now(),
              'asama', p_durum,
              'not', v_not,
-             'yapan', coalesce(nullif(btrim(v_kayit.firma_sorumlu), ''), 'fason')
+             'yapan', coalesce(nullif(btrim(v_kayit.firma_sorumlu), ''), 'Dizgi Süreci')
            )
          ),
          completed_at = CASE WHEN p_durum = 'ewatt_devredildi' THEN now() ELSE v_kayit.completed_at END,

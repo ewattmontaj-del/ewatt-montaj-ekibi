@@ -20,8 +20,10 @@ import {
   dizgiDurumLabel,
   dizgiFirmaAdi,
   dizgiTakipUrl,
+  dizgiUrunEtiketi,
+  dizgiUrunuMu,
 } from './dizgi';
-import { parcaKodu, parcaSecimEtiketi } from './parcaKodu';
+import { parcaGorunenAd, parcaKodu } from './parcaKodu';
 import {
   Badge,
   btnPrimary,
@@ -53,7 +55,7 @@ const durumTonu = (durum: string): DurumTonu => {
   return 'gray';
 };
 
-/** Fason ekibine gönderilecek kurumsal WhatsApp daveti. */
+/** Dizgi ekibine gönderilecek kurumsal WhatsApp daveti. */
 function dizgiWhatsappUrl(
   order: StokDizgi,
   partDisplayName: string,
@@ -63,7 +65,7 @@ function dizgiWhatsappUrl(
     'Merhaba SMD - DIP Dizgi Ekibi,',
     'EWATT kart dizgi süreci başlatılmıştır.',
     '',
-    `*İş Emri:* ${order.takip_kodu}`,
+    `*İş Paketi No:* ${order.takip_kodu}`,
     `*Kart / Kod:* ${partDisplayName}`,
     `*Miktar:* ${order.adet} Adet`,
     '',
@@ -103,8 +105,8 @@ export const KartDizgiScreen: React.FC<Props> = ({
   const aktifKartlar = useMemo(
     () =>
       parts
-        .filter((part) => part.aktif && !part.ad.toLowerCase().includes('koli'))
-        .sort((a, b) => parcaSecimEtiketi(a).localeCompare(parcaSecimEtiketi(b), 'tr')),
+        .filter((part) => part.aktif && dizgiUrunuMu(part))
+        .sort((a, b) => dizgiUrunEtiketi(a).localeCompare(dizgiUrunEtiketi(b), 'tr')),
     [parts]
   );
 
@@ -169,17 +171,17 @@ export const KartDizgiScreen: React.FC<Props> = ({
         adet,
         firmaSorumlu: yeni.firmaSorumlu || DIZGI_FASON_VARSAYILAN,
       });
-      onShowToast(`${olusturulan.takip_kodu} dizgi emri oluşturuldu.`, 'success');
+      onShowToast(`${olusturulan.takip_kodu} dizgi iş paketi oluşturuldu.`, 'success');
       notifyApp({
         type: 'order',
-        title: 'Yeni Kart Dizgi Emri',
+        title: 'Yeni Dizgi İş Paketi',
         body: `${olusturulan.takip_kodu} · ${olusturulan.adet} adet · ${dizgiFirmaAdi(olusturulan.firma_sorumlu)}`,
         actor: currentUser.fullName || currentUser.email,
       });
       setNewOpen(false);
       await onReload();
     } catch (err: any) {
-      onShowToast(err?.message || 'Dizgi emri oluşturulamadı.', 'error');
+      onShowToast(err?.message || 'Dizgi iş paketi oluşturulamadı.', 'error');
     } finally {
       setSaving(false);
     }
@@ -199,7 +201,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
       return;
     }
     if (hatali < 0 || saglam + hatali > qcTarget.adet) {
-      onShowToast('Sağlam + hatalı adet, emir adedini aşamaz.', 'error');
+      onShowToast('Sağlam + hatalı adet, iş paketi adedini aşamaz.', 'error');
       return;
     }
     setQcSaving(true);
@@ -239,13 +241,13 @@ export const KartDizgiScreen: React.FC<Props> = ({
             Kart Dizgi Takibi
           </h2>
           <p className="text-xs text-gray-400 mt-0.5">
-            SMD → DIP → {DIZGI_ALICI_BIRIM}. Fason firmalar tek ortak link üzerinden
-            aşamaları ilerletir; EWatt devrinden sonra link salt okunur.
+            SMD → DIP → {DIZGI_ALICI_BIRIM}. Dizgi Süreci firmaları tek ortak link
+            üzerinden aşamaları ilerletir; EWatt devrinden sonra link salt okunur.
           </p>
         </div>
         {isStokAdmin && (
           <button onClick={openNew} className={btnPrimary}>
-            <Plus className="w-4 h-4" /> Yeni Dizgi Emri
+            <Plus className="w-4 h-4" /> Yeni Dizgi İş Paketi
           </button>
         )}
       </div>
@@ -285,11 +287,11 @@ export const KartDizgiScreen: React.FC<Props> = ({
         <div className={cardCls}>
           <EmptyState
             icon={<ClipboardList className="w-8 h-8" />}
-            title="Henüz dizgi emri yok"
-            description="Yeni bir dizgi emri oluşturup ortak takip linkini fason firmaya iletebilirsiniz."
+            title="Henüz dizgi iş paketi yok"
+            description="Yeni bir dizgi iş paketi oluşturup ortak takip linkini dizgi süreci firmasına iletebilirsiniz."
             action={
               isStokAdmin ? (
-                <button onClick={openNew} className={btnPrimary}>Yeni Dizgi Emri</button>
+                <button onClick={openNew} className={btnPrimary}>Yeni Dizgi İş Paketi</button>
               ) : undefined
             }
           />
@@ -307,8 +309,13 @@ export const KartDizgiScreen: React.FC<Props> = ({
                 <div key={order.id} className="p-3 sm:p-4 space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div className="flex w-full items-center gap-2 flex-wrap min-w-0">
-                      <span className="font-mono text-sm font-black text-[#8FD3FF]">
-                        {order.takip_kodu}
+                      <span className="inline-flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[11px] font-bold text-gray-500">
+                          İş Paketi No:
+                        </span>
+                        <span className="font-mono text-sm font-black text-[#8FD3FF]">
+                          {order.takip_kodu}
+                        </span>
                       </span>
                       <Badge tone={durumTonu(order.durum)}>
                         {dizgiDurumLabel(order.durum)}
@@ -355,23 +362,37 @@ export const KartDizgiScreen: React.FC<Props> = ({
                     </div>
                   </div>
 
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-x-4 gap-y-1 text-xs text-gray-300">
-                    <span className="min-w-0">
-                      <span className="text-gray-500">Kart: </span>
-                      <b className="text-white">{partName}</b>
-                      {kod && <PartCodeBadge code={kod} className="ml-1.5" />}
-                    </span>
-                    <span>
-                      <span className="text-gray-500">Adet: </span>
-                      <b className="font-mono text-white">{order.adet}</b>
-                    </span>
-                    <span>
-                      <span className="text-gray-500">Fason firma: </span>
-                      <b className="text-white">{dizgiFirmaAdi(order.firma_sorumlu)}</b>
-                    </span>
-                    <span className="text-gray-500">
-                      {formatDateTime(order.created_at)}
-                    </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-2 text-xs text-gray-300">
+                    <div className="min-w-0">
+                      <div className="text-[11px] text-gray-500">Ürün / Kart Kodu</div>
+                      <div className="mt-0.5">
+                        {kod ? (
+                          <PartCodeBadge code={kod} />
+                        ) : (
+                          <b className="text-white">—</b>
+                        )}
+                      </div>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[11px] text-gray-500">Ürün / Kart Adı</div>
+                      <b className="mt-0.5 block break-words text-white">{partName}</b>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[11px] text-gray-500">Adet</div>
+                      <b className="mt-0.5 block font-mono text-white">{order.adet}</b>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[11px] text-gray-500">Dizgi Süreci</div>
+                      <b className="mt-0.5 block break-words text-white">
+                        {dizgiFirmaAdi(order.firma_sorumlu)}
+                      </b>
+                    </div>
+                    <div className="min-w-0 sm:col-span-2 lg:col-span-2">
+                      <div className="text-[11px] text-gray-500">Oluşturulma</div>
+                      <div className="mt-0.5 text-gray-400">
+                        {formatDateTime(order.created_at)}
+                      </div>
+                    </div>
                   </div>
 
                   {gecmis.length > 0 && (
@@ -392,7 +413,9 @@ export const KartDizgiScreen: React.FC<Props> = ({
                               {dizgiDurumLabel(adim.asama)}
                             </span>
                             {adim.yapan && (
-                              <span className="text-gray-500">· {adim.yapan}</span>
+                              <span className="text-gray-500">
+                                · {dizgiFirmaAdi(adim.yapan)}
+                              </span>
                             )}
                             {adim.not && (
                               <span className="text-gray-400 italic">“{adim.not}”</span>
@@ -412,8 +435,8 @@ export const KartDizgiScreen: React.FC<Props> = ({
       <Modal
         open={isStokAdmin && newOpen}
         onClose={() => setNewOpen(false)}
-        title="Yeni Dizgi Emri"
-        subtitle="Ortak takip linki oluşturulduktan sonra fason firmaya iletilir."
+        title="Yeni Dizgi İş Paketi"
+        subtitle="Ortak takip linki oluşturulduktan sonra dizgi süreci firmasına iletilir."
         footer={
           <>
             <button
@@ -424,29 +447,44 @@ export const KartDizgiScreen: React.FC<Props> = ({
               Vazgeç
             </button>
             <button onClick={handleCreate} className={btnPrimary} disabled={saving}>
-              {saving ? 'Oluşturuluyor...' : 'Emri Oluştur'}
+              {saving ? 'Oluşturuluyor...' : 'İş Paketi Oluştur'}
             </button>
           </>
         }
       >
         <div className="space-y-3">
-          <Field label="Kart" required hint="Malzeme kodu seçimde ve listede gösterilir.">
+          <Field
+            label="Ürün / Kart"
+            required
+            hint="Yalnızca PCB, elektronik kart, LED, ekran ve modül ürünleri listelenir. Kod ve ad birlikte gösterilir."
+          >
             <select
               value={yeni.partId}
               onChange={(e) => setYeni((prev) => ({ ...prev, partId: e.target.value }))}
               className={inputCls}
               autoFocus
             >
-              <option value="">Kart seçin...</option>
+              <option value="">Ürün / Kart seçin...</option>
               {aktifKartlar.map((part) => (
                 <option key={part.id} value={part.id}>
-                  {parcaSecimEtiketi(part)}
+                  {dizgiUrunEtiketi(part)}
                 </option>
               ))}
             </select>
-            {seciliKart && parcaKodu(seciliKart) && (
-              <div className="mt-2">
-                <PartCodeBadge code={parcaKodu(seciliKart) as string} />
+            {seciliKart && (
+              <div className="mt-2 space-y-1 rounded-xl border border-[#2D9CDB]/25 bg-[#0e1b33]/60 p-2.5 text-[11px]">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-gray-500">Ürün / Kart Kodu:</span>
+                  {parcaKodu(seciliKart) ? (
+                    <PartCodeBadge code={parcaKodu(seciliKart) as string} />
+                  ) : (
+                    <b className="text-gray-300">—</b>
+                  )}
+                </div>
+                <div>
+                  <span className="text-gray-500">Ürün / Kart Adı:</span>{' '}
+                  <b className="text-white">{parcaGorunenAd(seciliKart)}</b>
+                </div>
               </div>
             )}
           </Field>
@@ -460,7 +498,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
                 className={inputCls}
               />
             </Field>
-            <Field label="Fason Sorumlu" hint="Varsayılan: DIP Dizgi">
+            <Field label="Dizgi Süreci Sorumlu" hint="Varsayılan: DIP Dizgi">
               <input
                 value={yeni.firmaSorumlu}
                 onChange={(e) =>

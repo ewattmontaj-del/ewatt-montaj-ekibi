@@ -186,7 +186,7 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
             Kart Dizgi Süreç Takip Ekranı
           </h1>
           <p className="text-xs text-[#6B7280]">
-            İş Emri: <b className="font-mono text-[#2B2B2B]">{kayit.takip_kodu}</b>
+            İş Paketi No: <b className="font-mono text-[#2B2B2B]">{kayit.takip_kodu}</b>
           </p>
         </div>
 
@@ -210,29 +210,40 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
           </div>
         )}
 
-        {/* İş emri özeti */}
+        {/* İş paketi özeti */}
         <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-black uppercase tracking-wide text-[#0090D9]">
-              Dizgi Emri
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wide text-[#0090D9] break-words">
+              Elektronik Dizgi İş Paketi
             </span>
             <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-[#3A3A3A]">
               {dizgiDurumLabel(kayit.durum)}
             </span>
           </div>
 
-          <div>
-            <div className="text-[11px] text-[#6B7280]">Kart Adı</div>
-            <div className="flex items-center gap-2 flex-wrap mt-0.5">
-              <span className="font-black text-[#2B2B2B]">{kayit.part_ad}</span>
-              {kayit.part_kod && (
-                <span
-                  title="Malzeme / Kart Kodu"
-                  className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wide text-sky-800"
-                >
-                  {kayit.part_kod}
-                </span>
-              )}
+          <div className="space-y-2.5">
+            <div>
+              <div className="text-[11px] text-[#6B7280]">İş Paketi No</div>
+              <div className="font-mono font-black text-[#2B2B2B]">{kayit.takip_kodu}</div>
+            </div>
+            <div>
+              <div className="text-[11px] text-[#6B7280]">Ürün / Kart Kodu</div>
+              <div className="mt-0.5">
+                {kayit.part_kod ? (
+                  <span
+                    title="Ürün / Kart Kodu"
+                    className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 font-mono text-[11px] font-bold tracking-wide text-sky-800"
+                  >
+                    {kayit.part_kod}
+                  </span>
+                ) : (
+                  <span className="font-bold text-[#2B2B2B]">—</span>
+                )}
+              </div>
+            </div>
+            <div>
+              <div className="text-[11px] text-[#6B7280]">Ürün / Kart Adı</div>
+              <div className="font-black text-[#2B2B2B] break-words">{kayit.part_ad}</div>
             </div>
           </div>
 
@@ -242,7 +253,7 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
               <div className="font-black font-mono text-[#2B2B2B]">{kayit.adet} adet</div>
             </div>
             <div>
-              <div className="text-[11px] text-[#6B7280]">Fason Firma</div>
+              <div className="text-[11px] text-[#6B7280]">Dizgi Süreci</div>
               <div className="font-black text-[#2B2B2B]">
                 {dizgiFirmaAdi(kayit.firma_sorumlu)}
               </div>
@@ -253,7 +264,7 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
             <div className="flex items-center gap-2 rounded-xl bg-slate-50 p-2.5">
               <Truck className="w-4 h-4 text-[#0090D9] shrink-0" />
               <div className="min-w-0">
-                <div className="text-[10px] text-[#6B7280]">Fason</div>
+                <div className="text-[10px] text-[#6B7280]">Dizgi Süreci</div>
                 <div className="font-bold text-[#2B2B2B] truncate">
                   {dizgiFirmaAdi(kayit.firma_sorumlu)}
                 </div>
@@ -270,7 +281,8 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
 
           {kayit.firma_notu && (
             <div className="text-xs text-[#6B7280]">
-              Fason notu: <span className="italic text-[#3A3A3A]">“{kayit.firma_notu}”</span>
+              Dizgi Süreci notu:{' '}
+              <span className="italic text-[#3A3A3A]">“{kayit.firma_notu}”</span>
             </div>
           )}
         </section>
@@ -429,7 +441,7 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
                     </div>
                     <div className="text-[11px] text-[#6B7280]">
                       {formatDateTime(adim.zaman)}
-                      {adim.yapan ? ` · ${adim.yapan}` : ''}
+                      {adim.yapan ? ` · ${dizgiFirmaAdi(adim.yapan)}` : ''}
                     </div>
                     {adim.not && (
                       <div className="text-xs text-[#3A3A3A] italic mt-0.5">

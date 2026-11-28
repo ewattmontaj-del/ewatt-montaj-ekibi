@@ -50,9 +50,9 @@ $$;
 
 create table if not exists public.stok_kart_dizgi (
   id uuid primary key default gen_random_uuid(),
-  -- İş emri takip kodu (iç kullanım): DZ-00001
+  -- İş paketi takip kodu (iç kullanım): DZ-00001
   takip_kodu text not null unique default public.stok_next_dizgi_kodu(),
-  -- Fason firma / taşeron için üretilen TEK ortak erişim anahtarı.
+  -- Dizgi süreci firması / taşeron için üretilen TEK ortak erişim anahtarı.
   public_token text not null unique default replace(gen_random_uuid()::text, '-', ''),
   part_id uuid not null references public.stok_parts(id),
   adet integer not null check (adet > 0),
@@ -242,7 +242,7 @@ begin
              'zaman', now(),
              'asama', p_durum,
              'not', v_not,
-             'yapan', coalesce(nullif(btrim(v_kayit.firma_sorumlu), ''), 'fason')
+             'yapan', coalesce(nullif(btrim(v_kayit.firma_sorumlu), ''), 'Dizgi Süreci')
            )
          ),
          completed_at = case when p_durum = 'ewatt_devredildi' then now() else v_kayit.completed_at end,
@@ -280,7 +280,7 @@ begin
    for update;
 
   if not found then
-    raise exception 'Dizgi emri bulunamadı.';
+    raise exception 'Dizgi iş paketi bulunamadı.';
   end if;
 
   if v_kayit.durum <> 'ewatt_devredildi' then

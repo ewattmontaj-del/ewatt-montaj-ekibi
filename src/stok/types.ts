@@ -191,7 +191,7 @@ export interface ModelBottleneck {
   shortages: BottleneckPart[];
 }
 
-/** Kart Dizgi iş emrinin aşamaları. DB'de saklanan değerler değiştirilmez. */
+/** Kart Dizgi iş paketinin aşamaları. DB'de saklanan değerler değiştirilmez. */
 export type DizgiDurumu =
   | 'gonderildi'
   | 'smd_teslim_alindi'
@@ -209,7 +209,7 @@ export interface DizgiGecmisAdimi {
   yapan?: string | null;
 }
 
-/** İç yönetim ekranındaki dizgi emri (public_token yönetim için de görünür). */
+/** İç yönetim ekranındaki dizgi iş paketi (public_token yönetim için de görünür). */
 export interface StokDizgi {
   id: string;
   takip_kodu: string;

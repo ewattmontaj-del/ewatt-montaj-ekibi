@@ -67,7 +67,7 @@ export const PartCodeBadge: React.FC<{ code: string; className?: string }> = ({
   className = '',
 }) => (
   <span
-    title={`Malzeme / Kart Kodu: ${code}`}
+    title={`Ürün / Kart Kodu: ${code}`}
     className={`part-code-badge inline-flex items-center rounded-md border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wide text-slate-800 ${className}`}
   >
     {code}
