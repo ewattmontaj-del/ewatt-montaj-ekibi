@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "EWATT | STK • MFG • SRV",
-  "short_name": "EWATT | STK • MFG • SRV",
+  "name": "EWATT",
+  "short_name": "EWATT",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

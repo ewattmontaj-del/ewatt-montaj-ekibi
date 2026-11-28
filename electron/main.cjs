@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const net = require('node:net');
 const http = require('node:http');
 
-const APP_TITLE = 'EWATT | STK • MFG • SRV';
+const APP_TITLE = 'EWATT';
 const UPDATE_CHECK_INTERVAL_MS = 2 * 60 * 60 * 1000; // 2 saat
 
 let mainWindow = null;

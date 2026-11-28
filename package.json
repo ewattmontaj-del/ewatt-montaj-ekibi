@@ -51,7 +51,7 @@
   },
   "build": {
     "appId": "com.ewatt.montajekibi",
-    "productName": "EWATT | STK • MFG • SRV",
+    "productName": "EWATT",
     "icon": "public/favicon.ico",
     "copyright": "Copyright © 2026 EWatt",
     "directories": {
@@ -74,7 +74,7 @@
           ]
         }
       ],
-      "artifactName": "EWATT-STK-MFG-SRV-Setup-${version}.${ext}"
+      "artifactName": "EWATT-Setup-${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -83,7 +83,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "EWATT STK MFG SRV",
+      "shortcutName": "EWATT",
       "deleteAppDataOnUninstall": false
     },
     "publish": [
