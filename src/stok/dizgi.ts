@@ -19,22 +19,15 @@ export const DIZGI_FASON_VARSAYILAN = 'DIP Dizgi';
 export const DIZGI_ALICI_BIRIM = 'EWatt Şarj Montaj Ekibi';
 
 /**
- * Dizgi iş paketine giren ürünler: PCB / elektronik kart, RFID, LED, ekran ve modül.
- * Kablo, kasa, kutu, vida, etiket, ambalaj, soket ve koli gibi mekanik/aksesuar
- * kalemleri ad, kod veya kategori (tür) üzerinden dışarıda bırakırız.
+ * Üretim talebi seçimine yalnızca 4 kart grubu girer: PCB, Ekran, LED, RFID.
+ * Cihaz, reçete, kablo, kasa, aksesuar ve diğer kalemler ad, kod veya
+ * kategori (tür) üzerinden kesinlikle dışarıda bırakılır.
  */
-const DIZGI_URUN_ANAHTARLARI = [
-  'pcb',
-  'kart',
-  'rfid',
-  'nfc',
-  'okuyucu',
-  'led',
-  'ekran',
-  'display',
-  'lcd',
-  'oled',
-  'modul',
+const DIZGI_URUN_KATEGORILERI = [
+  ['pcb', 'anakart', 'ana kart', 'devre'],
+  ['ekran', 'display', 'lcd', 'oled'],
+  ['led'],
+  ['rfid'],
 ];
 const DIZGI_HARIC_ANAHTARLAR = [
   'kablo',
@@ -45,6 +38,9 @@ const DIZGI_HARIC_ANAHTARLAR = [
   'ambalaj',
   'soket',
   'koli',
+  'cihaz',
+  'recete',
+  'aksesuar',
 ];
 
 function dizgiAramaMetni(deger: unknown): string {
@@ -82,7 +78,9 @@ export function dizgiUrunuMu(part: DizgiUrunGirdisi | null | undefined): boolean
   if (DIZGI_HARIC_ANAHTARLAR.some((anahtar) => metin.includes(anahtar))) {
     return false;
   }
-  return DIZGI_URUN_ANAHTARLARI.some((anahtar) => metin.includes(anahtar));
+  return DIZGI_URUN_KATEGORILERI.some((anahtarlar) =>
+    anahtarlar.some((anahtar) => metin.includes(anahtar))
+  );
 }
 
 /** Seçim listesinde kod ve adı birlikte, net biçimde gösterir. */

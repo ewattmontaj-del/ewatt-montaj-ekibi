@@ -95,7 +95,6 @@ const durumTonu = (durum: string): DurumTonu => {
 export const KartDizgiScreen: React.FC<Props> = ({
   orders,
   parts,
-  models,
   bom,
   araStok,
   currentUser,
@@ -211,60 +210,34 @@ export const KartDizgiScreen: React.FC<Props> = ({
     };
   }, [isStokAdmin, ordersImza]);
 
-  const bomByModel = useMemo(() => {
-    const map = new Map<string, BomRow[]>();
-    for (const row of bom) {
-      const arr = map.get(row.model_id) || [];
-      arr.push(row);
-      map.set(row.model_id, arr);
-    }
-    return map;
-  }, [bom]);
-
-  const modelSecenekleri = useMemo(() => {
-    return models
-      .filter((m) => m.aktif)
-      .map((model) => {
-        const rows = (bomByModel.get(model.id) || []).filter((r) => {
-          const p = r.stok_parts;
-          if (!p || p.aktif === false) return false;
-          return dizgiUrunuMu({ ad: p.ad, kod: p.kod, tur: p.tur });
-        });
-        return { model, rows };
-      })
-      .filter((x) => x.rows.length > 0)
-      .sort((a, b) => a.model.kisa_ad.localeCompare(b.model.kisa_ad, 'tr'));
-  }, [models, bomByModel]);
-
-  const receteKartlari = useMemo(() => {
+  // Yalnızca PCB / Ekran / LED / RFID kartları: stok ve reçete kayıtlarının birleşimi.
+  const secilebilirKartlar = useMemo(() => {
     const map = new Map<string, StokPart>();
-    for (const { rows } of modelSecenekleri) {
-      for (const r of rows) {
-        if (r.stok_parts) map.set(r.stok_parts.id, r.stok_parts);
-      }
+    for (const part of parts) {
+      if (part.aktif && dizgiUrunuMu(part)) map.set(part.id, part);
     }
-    return [...map.values()].sort((a, b) => parcaGorunenAd(a).localeCompare(parcaGorunenAd(b), 'tr'));
-  }, [modelSecenekleri]);
-
-  const seciliModel = useMemo(() => {
-    if (!talep.selection.startsWith('model:')) return null;
-    const modelId = talep.selection.slice('model:'.length);
-    return modelSecenekleri.find((x) => x.model.id === modelId) || null;
-  }, [talep.selection, modelSecenekleri]);
+    for (const row of bom) {
+      const part = row.stok_parts;
+      if (part && part.aktif !== false && dizgiUrunuMu(part)) map.set(part.id, part);
+    }
+    return [...map.values()].sort((a, b) =>
+      dizgiUrunEtiketi(a).localeCompare(dizgiUrunEtiketi(b), 'tr')
+    );
+  }, [parts, bom]);
 
   const seciliKart = useMemo(() => {
     if (!talep.selection.startsWith('part:')) return null;
     const partId = talep.selection.slice('part:'.length);
-    return parts.find((p) => p.id === partId) || receteKartlari.find((p) => p.id === partId) || null;
-  }, [talep.selection, parts, receteKartlari]);
+    return secilebilirKartlar.find((p) => p.id === partId) || null;
+  }, [talep.selection, secilebilirKartlar]);
 
   const talepAdet = Math.max(0, Math.trunc(Number(talep.adet) || 0));
   const talepAraStok = useMemo(
     () => (seciliKart ? araStok.find((row) => row.part_id === seciliKart.id) || null : null),
     [araStok, seciliKart]
   );
-  const talepDipAdet = seciliModel ? 0 : Math.min(talepAdet, Math.max(0, Number(talepAraStok?.adet || 0)));
-  const talepSmdAdet = seciliModel ? 0 : Math.max(0, talepAdet - talepDipAdet);
+  const talepDipAdet = Math.min(talepAdet, Math.max(0, Number(talepAraStok?.adet || 0)));
+  const talepSmdAdet = Math.max(0, talepAdet - talepDipAdet);
   const ozet = useMemo(
     () =>
       dizgiOzetHesapla([
@@ -511,9 +484,9 @@ export const KartDizgiScreen: React.FC<Props> = ({
     setTalepOpen(true);
   };
 
-  /** Talep; tek kartta ara stoka göre DIP/SMD bölünür, modelde her kart için ayrı hesaplanır. */
+  /** Talep; ara stoka göre DIP/SMD bölünür. */
   const handleTalep = async () => {
-    if (!talep.selection) { onShowToast('Ürün / kart veya model seçimi zorunludur.', 'error'); return; }
+    if (!talep.selection) { onShowToast('Kart seçimi zorunludur.', 'error'); return; }
     if (talepAdet <= 0) { onShowToast('Adet 0’dan büyük olmalıdır.', 'error'); return; }
     setTalepSaving(true);
     try {
@@ -521,18 +494,11 @@ export const KartDizgiScreen: React.FC<Props> = ({
       const yapan = currentUser.fullName || currentUser.email;
       const items: { partId: string; adet: number; label: string }[] = [];
 
-      if (seciliModel) {
-        for (const r of seciliModel.rows) {
-          const p = r.stok_parts;
-          if (!p) continue;
-          const adet = Math.max(0, Math.trunc(Number(r.miktar) || 0)) * talepAdet;
-          if (adet > 0) items.push({ partId: p.id, adet, label: parcaGorunenAd(p) });
-        }
-      } else if (seciliKart) {
+      if (seciliKart) {
         items.push({ partId: seciliKart.id, adet: talepAdet, label: parcaGorunenAd(seciliKart) });
       }
 
-      if (items.length === 0) { onShowToast('Seçilen modelde dizgi kartı bulunamadı.', 'error'); return; }
+      if (items.length === 0) { onShowToast('Kart seçimi zorunludur.', 'error'); return; }
 
       const ozet: string[] = [];
       for (const item of items) {
@@ -765,7 +731,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
             <div className="mb-1 text-[10px] font-bold text-gray-500">Kart / Model</div>
             <select value={modelFiltre} onChange={(e) => setModelFiltre(e.target.value)} className={inputCls}>
               <option value="">Tüm kartlar</option>
-              {receteKartlari.map((part) => (
+              {secilebilirKartlar.map((part) => (
                 <option key={part.id} value={part.id}>{dizgiUrunEtiketi(part)}</option>
               ))}
             </select>
@@ -1439,7 +1405,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
           <Field
             label="Ürün / Kart"
             required
-            hint="Mevcut model reçetelerini veya reçete/stok kartlarını seçin. Model seçildiğinde reçetedeki dizgi kartları istenen adede göre DIP/SMD ayrıştırılır."
+            hint="Yalnızca PCB, Ekran, LED ve RFID kartları listelenir. Kod ve ad birlikte gösterilir."
           >
             <select
               value={talep.selection}
@@ -1448,20 +1414,11 @@ export const KartDizgiScreen: React.FC<Props> = ({
               autoFocus
             >
               <option value="">Ürün / Kart seçin...</option>
-              <optgroup label="Mevcut Model Reçeteleri (BOM)">
-                {modelSecenekleri.map(({ model, rows }) => (
-                  <option key={model.id} value={`model:${model.id}`}>
-                    {model.kisa_ad} — {model.tam_ad} ({rows.length} kart)
-                  </option>
-                ))}
-              </optgroup>
-              <optgroup label="Reçete & Stok Kartları (PCB / RFID / Ekran / LED)">
-                {receteKartlari.map((part) => (
-                  <option key={part.id} value={`part:${part.id}`}>
-                    {dizgiUrunEtiketi(part)}
-                  </option>
-                ))}
-              </optgroup>
+              {secilebilirKartlar.map((part) => (
+                <option key={part.id} value={`part:${part.id}`}>
+                  {dizgiUrunEtiketi(part)}
+                </option>
+              ))}
             </select>
             {seciliKart && (
               <div className="mt-2 space-y-1 rounded-xl border border-[#2D9CDB]/25 bg-[#0e1b33]/60 p-2.5 text-[11px]">
@@ -1476,27 +1433,6 @@ export const KartDizgiScreen: React.FC<Props> = ({
                 <div>
                   <span className="text-gray-500">Ürün / Kart Adı:</span>{' '}
                   <b className="text-white">{parcaGorunenAd(seciliKart)}</b>
-                </div>
-              </div>
-            )}
-            {seciliModel && (
-              <div className="mt-2 rounded-xl border border-[#2D9CDB]/25 bg-[#0e1b33]/60 p-2.5 text-[11px] space-y-1">
-                <div className="text-gray-300 font-bold">{seciliModel.model.kisa_ad} — {seciliModel.model.tam_ad}</div>
-                <div className="text-gray-500">Reçetedeki dizgi kartları ({seciliModel.rows.length}):</div>
-                <div className="space-y-1">
-                  {seciliModel.rows.map((r) => {
-                    const p = r.stok_parts!;
-                    const gerekli = Math.max(0, Math.trunc(Number(r.miktar) || 0)) * talepAdet;
-                    const ara = araStok.find((a) => a.part_id === p.id)?.adet || 0;
-                    const dip = Math.min(gerekli, Math.max(0, ara));
-                    const smd = Math.max(0, gerekli - dip);
-                    return (
-                      <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-800/60 pt-1">
-                        <span className="text-gray-200">{dizgiUrunEtiketi(p)}</span>
-                        <span className="text-gray-400">Gerekli: <b className="text-white">{gerekli}</b> · DIP <b className="text-emerald-300">{dip}</b> · SMD <b className="text-amber-300">{smd}</b></span>
-                      </div>
-                    );
-                  })}
                 </div>
               </div>
             )}
@@ -1533,29 +1469,21 @@ export const KartDizgiScreen: React.FC<Props> = ({
           </Field>
           <div className="rounded-xl border border-[#2D9CDB]/25 bg-[#0e1b33]/60 p-3 text-[11px]">
             <div className="mb-2 font-black text-[#8FD3FF]">Otomatik Dağılım</div>
-            {seciliModel ? (
-              <div className="text-gray-500">
-                Model seçildiğinde her reçete kartı için istenen adede göre DIP ara stok kontrol edilir; ara stoktan karşılanan adet DIP’e, kalan SMD’ye yönlendirilir.
+            <div className="text-gray-400">
+              Mevcut DIP ara stok:{' '}
+              <b className="text-amber-300">{talepAraStok?.adet ?? 0} adet</b>
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <div className="rounded-lg border border-amber-500/30 bg-amber-950/25 p-2 text-amber-200">
+                DIP Dizgi: <b className="text-base tabular-nums">{talepDipAdet}</b>
               </div>
-            ) : (
-              <>
-                <div className="text-gray-400">
-                  Mevcut DIP ara stok:{' '}
-                  <b className="text-amber-300">{talepAraStok?.adet ?? 0} adet</b>
-                </div>
-                <div className="mt-2 grid grid-cols-2 gap-2">
-                  <div className="rounded-lg border border-amber-500/30 bg-amber-950/25 p-2 text-amber-200">
-                    DIP Dizgi: <b className="text-base tabular-nums">{talepDipAdet}</b>
-                  </div>
-                  <div className="rounded-lg border border-sky-500/30 bg-sky-950/25 p-2 text-sky-200">
-                    SMD Dizgi: <b className="text-base tabular-nums">{talepSmdAdet}</b>
-                  </div>
-                </div>
-                <div className="mt-2 text-gray-500">
-                  Ara stoktan karşılanan adet düşülür; eksik kalan adet SMD hattında yeni paket olarak açılır. Her iki paket için Dizgi Atölyesi’ne bildirim gider.
-                </div>
-              </>
-            )}
+              <div className="rounded-lg border border-sky-500/30 bg-sky-950/25 p-2 text-sky-200">
+                SMD Dizgi: <b className="text-base tabular-nums">{talepSmdAdet}</b>
+              </div>
+            </div>
+            <div className="mt-2 text-gray-500">
+              Ara stoktan karşılanan adet düşülür; eksik kalan adet SMD hattında yeni paket olarak açılır. Her iki paket için Dizgi Atölyesi’ne bildirim gider.
+            </div>
           </div>
           <div className="rounded-xl border border-[#2D9CDB]/25 bg-[#0e1b33]/60 p-3 text-[11px] text-gray-400">
             Alıcı birim: <b className="text-gray-200">{DIZGI_ALICI_BIRIM}</b>. İş paketleri
