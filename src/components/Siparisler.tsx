@@ -35,6 +35,7 @@ import {
 import { requestPushPermission, setupAutoPermissionPrompt } from '../notifications';
 import { formatEkleyen } from '../storage';
 import { formatDateTimeTR, formatTimeTR } from '../utils/dateFormat';
+import { isApprovedUser, isManagerUser } from '../permissions';
 import { NewOrderModal } from './NewOrderModal';
 
 interface SiparislerProps {
@@ -150,10 +151,10 @@ export const Siparisler: React.FC<SiparislerProps> = ({
     }
   };
 
-  // Change order status — sadece siparişi ekleyen kişi (RLS ile aynı kural)
+  // Change order status — tüm onaylı kullanıcılar durum ilerletebilir.
   const handleStatusChange = async (order: OrderRecord, newStatus: OrderStatus) => {
-    if (!isOrderOwner(order)) {
-      onShowToast('Bu siparişi sadece ekleyen kişi düzenleyebilir veya silebilir.', 'error');
+    if (!isApprovedUser(currentUser)) {
+      onShowToast('Durum güncellemek için onaylı bir hesap gereklidir.', 'error');
       return;
     }
     try {
@@ -309,13 +310,15 @@ export const Siparisler: React.FC<SiparislerProps> = ({
           </div>
         </div>
 
-        <button
-          onClick={() => setIsModalOpen(true)}
-          className="w-full sm:w-auto px-6 py-3.5 bg-gradient-to-r from-[#2D9CDB] to-[#2ED9A0] hover:opacity-95 active:scale-[0.99] text-[#0B132B] font-black text-sm rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
-        >
-          <Plus className="w-5 h-5 stroke-[3]" />
-          <span>+ Yeni Sipariş / İş Ekle</span>
-        </button>
+        {isManagerUser(currentUser) && (
+          <button
+            onClick={() => setIsModalOpen(true)}
+            className="w-full sm:w-auto px-6 py-3.5 bg-gradient-to-r from-[#2D9CDB] to-[#2ED9A0] hover:opacity-95 active:scale-[0.99] text-[#0B132B] font-black text-sm rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+          >
+            <Plus className="w-5 h-5 stroke-[3]" />
+            <span>+ Yeni Sipariş / İş Ekle</span>
+          </button>
+        )}
       </div>
 
       {/* KPI Stats Grid */}
@@ -435,8 +438,8 @@ export const Siparisler: React.FC<SiparislerProps> = ({
           const isReady = order.status === 'Hazır';
           const isDone = order.status === 'Teslim Edildi / Kargoya Verildi';
           const isCancelled = order.status === 'İptal Edildi';
-          // Bu kartın İptal / Sil / durum butonlarını görüp göremeyeceği (sahiplik)
-          const canManage = isOrderOwner(order);
+          // Durum butonları tüm onaylı kullanıcılara açık; İptal / Sil sahiplik kontrolünde.
+          const canManage = isOrderOwner(order) || isApprovedUser(currentUser);
 
           const cleanPhone = order.customerPhone.replace(/[^0-9+]/g, '');
           const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
