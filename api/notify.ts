@@ -217,4 +217,4 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 }
 
 /** Ortam bilgisi için isteğe bağlı tanıma (Vercel bunu rota olarak yayınlamaz). */
-export const config = { runtime: 'nodejs22.x' };
+export const config = { runtime: 'nodejs' };
