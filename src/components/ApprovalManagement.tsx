@@ -7,7 +7,7 @@ import {
   deleteUserSupabase,
   updateUserRoleSupabase,
 } from '../authSupabase';
-import { normalizeRole, ROLE_OPTIONS, roleLabel } from '../lib/roles';
+import { isPermanentAdminEmail, normalizeRole, ROLE_OPTIONS, roleLabel } from '../lib/roles';
 import { notifyApp } from '../lib/appNotifications';
 import { formatTimeTR } from '../utils/dateFormat';
 import { UserAvatar } from './UserAvatar';
@@ -134,6 +134,10 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
 
   const handleDelete = async (user: AppUser) => {
     if (!isManager) return;
+    if (isPermanentAdminEmail(user.email)) {
+      onShowToast('Kalıcı yönetici hesabı silinemez.', 'error');
+      return;
+    }
     if (!window.confirm('Emin misin? Bu işlem geri alınamaz')) {
       return;
     }
@@ -155,6 +159,10 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
   const handleRoleChange = async (target: AppUser, role: UserRole) => {
     if (!isManager) {
       onShowToast('Sadece Müdür veya Yönetici görev değiştirebilir.', 'error');
+      return;
+    }
+    if (isPermanentAdminEmail(target.email)) {
+      onShowToast('Kalıcı yönetici hesabının görevi değiştirilemez.', 'error');
       return;
     }
     if (target.role === role) return;
@@ -384,7 +392,7 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
                     <h5 className="font-bold text-sm text-white truncate max-w-[200px] sm:max-w-none">
                       {user.fullName}
                     </h5>
-                    {user.isFounder && (
+                    {(user.isFounder || isPermanentAdminEmail(user.email)) && (
                       <span className="px-2 py-0.5 rounded text-[10px] font-black bg-[#2D9CDB] text-[#0B132B] shrink-0">
                         Kalıcı Yönetici
                       </span>
@@ -393,7 +401,7 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
                   <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs text-gray-400 mt-0.5">
                     <span className="text-[#2ED9A0] font-mono break-all sm:truncate max-w-full">{user.email}</span>
                     <span className="hidden sm:inline">•</span>
-                    {isManager ? (
+                    {isManager && !isPermanentAdminEmail(user.email) ? (
                       <select
                         aria-label={`${user.fullName} görevini değiştir`}
                         value={roleValueForSelect(user.role)}
@@ -415,7 +423,7 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
               {/* Butonlar (Mobilde alt satırda, masaüstünde sağda) */}
               <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto shrink-0 pt-2 sm:pt-0 border-t border-gray-800/40 sm:border-t-0 w-full sm:w-auto">
                 {/* SİL BUTONU (Kırmızı - Bütün onaylı kişilerde) */}
-                {isManager && (
+                {isManager && !isPermanentAdminEmail(user.email) && (
                   <button
                     onClick={() => handleDelete(user)}
                     className="px-3 py-1.5 rounded-lg border border-red-500 bg-red-600 hover:bg-red-700 active:bg-red-800 text-xs font-black text-white flex items-center gap-1.5 transition-all cursor-pointer"

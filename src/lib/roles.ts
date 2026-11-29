@@ -7,12 +7,15 @@ export const ROLE_OPTIONS = [
   { value: 'dizgi', label: 'Dizgi Atölyesi' },
 ] as const;
 
-/**
- * Artık hiçbir e-posta adresi kendiliğinden admin yetkisi almaz.
- * Roller Supabase `profiles.role` alanından gelir; e-posta tabanlı
- * otomatik yönetici ataması kaldırılmıştır.
- */
-export const MONTAJ_EMAIL = 'ewattmontaj@gmail.com';
+/** Değiştirilemez kalıcı yönetici hesabı. DB'den farklı rol gelse bile istemci admin olarak çözümler. */
+export const PERMANENT_ADMIN_EMAIL = 'ewattmontaj@gmail.com';
+/** Geriye dönük uyumluluk. */
+export const MONTAJ_EMAIL = PERMANENT_ADMIN_EMAIL;
+
+export function isPermanentAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  return email.trim().toLowerCase() === PERMANENT_ADMIN_EMAIL;
+}
 
 /** Bu hesabın admin yetkisi kaldırıldı; arayüzde her zaman `montaj` olarak okunur. */
 export const DEMOTED_TO_MONTAJ_EMAIL = 'badralbadralmahmoud2003@gmail.com';
@@ -26,7 +29,7 @@ export function isDemotedToMontajEmail(email?: string | null): boolean {
  * YALNIZCA `STOK & ÜRETİM` yazma kapısı için e-posta güvencesi.
  * Genel rol ataması (diğer sekmeler) e-postadan etkilenmez.
  */
-export const STOK_ADMIN_EMAILS = ['ewattmontaj@gmail.com', 'aktifses@gmail.com'];
+export const STOK_ADMIN_EMAILS = [PERMANENT_ADMIN_EMAIL, 'aktifses@gmail.com'];
 
 export function isStokAdminEmail(email?: string | null): boolean {
   if (!email || isDemotedToMontajEmail(email)) return false;

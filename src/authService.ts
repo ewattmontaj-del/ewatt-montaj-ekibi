@@ -1,18 +1,12 @@
 import { AppUser, UserRole, UserTheme } from './types';
-import { isDemotedToMontajEmail, isStokAdminEmail } from './lib/roles';
+import { isDemotedToMontajEmail, isPermanentAdminEmail, isStokAdminEmail } from './lib/roles';
 import { getSupabaseAuthHeaders } from './lib/apiAuth';
 
-/**
- * E-posta tabanlı kalıcı yönetici listesi.
- * badralbadralmahmoud2003@gmail.com bu listeden çıkarıldı; hesabı artık `montaj`.
- */
-export const PERMANENT_MANAGERS = [
-  'ewattmontaj@gmail.com'
-];
+/** Geriye dönük uyumluluk: kalıcı yönetici kontrolü roles.ts'ten gelir. */
+export const PERMANENT_MANAGERS = ['ewattmontaj@gmail.com'];
 
 export function isPermanentManager(email?: string | null): boolean {
-  if (!email) return false;
-  return PERMANENT_MANAGERS.includes(email.trim().toLowerCase());
+  return isPermanentAdminEmail(email);
 }
 
 /**
@@ -30,15 +24,13 @@ export function getCurrentUser(): AppUser | null {
     const raw = localStorage.getItem(USER_SESSION_KEY);
     if (!raw) return null;
     const user: AppUser = JSON.parse(raw);
-    // Bu hesap artık yönetici değil: oturum aynaını her okunuşta `montaj` olarak normalize et.
-    if (isDemotedToMontajEmail(user.email)) {
+    if (isPermanentManager(user.email)) {
+      user.approvalStatus = 'approved';
+      user.role = 'admin';
+      user.isFounder = true;
+    } else if (isDemotedToMontajEmail(user.email)) {
       user.role = 'montaj';
       user.isFounder = false;
-    } else if (isPermanentManager(user.email)) {
-      // Güvence: Eğer kalıcı yönetici ise asla pending/rejected kalmasın
-      user.approvalStatus = 'approved';
-      user.role = 'Yönetici';
-      user.isFounder = true;
     }
     return user;
   } catch {

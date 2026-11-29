@@ -5,6 +5,7 @@ import { requestPushPermission, getPushPermissionState } from '../notifications'
 import { isUploadedAvatar, validateAvatarFile } from '../lib/avatar';
 import { UserAvatar } from './UserAvatar';
 import { X, Camera, User, Mail, Briefcase, Lock, LogOut, Check, Save, Bell } from 'lucide-react';
+import { isPermanentAdminEmail, roleLabel } from '../lib/roles';
 
 interface ProfileModalProps {
   isOpen: boolean;
@@ -218,8 +219,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               Görevi
             </label>
             <div className="px-4 py-2.5 rounded-xl border border-gray-700 bg-[#0e1b33] flex items-center justify-between">
-              <span className="font-bold text-white text-sm">{user.role}</span>
-              {user.isFounder && (
+              <span className="font-bold text-white text-sm">{roleLabel(user.role)}</span>
+              {(user.isFounder || isPermanentAdminEmail(user.email)) && (
                 <span className="px-2 py-0.5 rounded text-[11px] font-black bg-[#2D9CDB] text-[#0B132B]">
                   Kalıcı Yönetici
                 </span>
