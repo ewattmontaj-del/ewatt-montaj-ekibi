@@ -19,13 +19,16 @@ export const DIZGI_FASON_VARSAYILAN = 'DIP Dizgi';
 export const DIZGI_ALICI_BIRIM = 'EWatt Şarj Montaj Ekibi';
 
 /**
- * Dizgi iş paketine giren ürünler: PCB / elektronik kart, LED, ekran ve modül.
+ * Dizgi iş paketine giren ürünler: PCB / elektronik kart, RFID, LED, ekran ve modül.
  * Kablo, kasa, kutu, vida, etiket, ambalaj, soket ve koli gibi mekanik/aksesuar
  * kalemleri ad, kod veya kategori (tür) üzerinden dışarıda bırakırız.
  */
 const DIZGI_URUN_ANAHTARLARI = [
   'pcb',
   'kart',
+  'rfid',
+  'nfc',
+  'okuyucu',
   'led',
   'ekran',
   'display',

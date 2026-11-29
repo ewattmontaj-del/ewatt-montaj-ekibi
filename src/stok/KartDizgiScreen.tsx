@@ -8,6 +8,7 @@ import {
   History,
   Layers3,
   PackageCheck,
+  Plus,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -30,6 +31,7 @@ import {
 import {
   aboneDizgiPortal,
   cekDizgiAraStok,
+  createPart,
   fetchDizgiAraStokHareketleri,
   fetchDizgiKkDetaylari,
   olusturDizgiUretimTalebi,
@@ -106,6 +108,9 @@ export const KartDizgiScreen: React.FC<Props> = ({
     not: '',
   });
   const [talepSaving, setTalepSaving] = useState(false);
+  const [yeniKartOpen, setYeniKartOpen] = useState(false);
+  const [yeniKart, setYeniKart] = useState({ kod: '', ad: '' });
+  const [yeniKartSaving, setYeniKartSaving] = useState(false);
 
   const [qcTarget, setQcTarget] = useState<StokDizgi | null>(null);
   const [qcForm, setQcForm] = useState({ kabul: '', red: '0', redNot: '' });
@@ -464,7 +469,33 @@ export const KartDizgiScreen: React.FC<Props> = ({
 
   const openTalep = () => {
     setTalep({ partId: '', adet: '1', firmaSorumlu: DIZGI_FASON_VARSAYILAN, not: '' });
+    setYeniKartOpen(false);
+    setYeniKart({ kod: '', ad: '' });
     setTalepOpen(true);
+  };
+
+  const handleYeniKartEkle = async () => {
+    if (!yeniKart.ad.trim()) { onShowToast('Kart / model adı zorunludur.', 'error'); return; }
+    setYeniKartSaving(true);
+    try {
+      const created = await createPart({
+        ad: yeniKart.ad.trim(),
+        kod: yeniKart.kod.trim() || null,
+        tur: 'rfid',
+        birim: 'adet',
+        kritik_esik: 0,
+        renge_bagli: false,
+      });
+      await onReload();
+      setTalep((prev) => ({ ...prev, partId: created.id }));
+      setYeniKartOpen(false);
+      setYeniKart({ kod: '', ad: '' });
+      onShowToast(`${created.ad} eklendi ve seçildi.`, 'success');
+    } catch (err: any) {
+      onShowToast(err?.message || 'Kart eklenemedi.', 'error');
+    } finally {
+      setYeniKartSaving(false);
+    }
   };
 
   /** Talep; ara stok varsa DIP'e, eksik kalan adet SMD'ye yönlendirilir. */
@@ -1399,8 +1430,29 @@ export const KartDizgiScreen: React.FC<Props> = ({
           <Field
             label="Ürün / Kart"
             required
-            hint="Yalnızca PCB, elektronik kart, LED, ekran ve modül ürünleri listelenir. Kod ve ad birlikte gösterilir."
+            hint="Yalnızca PCB, elektronik kart, RFID, LED, ekran ve modül ürünleri listelenir. Kod ve ad birlikte gösterilir."
           >
+            <div className="mb-2 flex justify-end">
+              <button
+                type="button"
+                onClick={() => { setYeniKartOpen((v) => !v); setYeniKart({ kod: '', ad: '' }); }}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#2ED9A0] hover:text-white transition-colors cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> {yeniKartOpen ? 'Kapat' : '+ Yeni Kart / RFID Ekle'}
+              </button>
+            </div>
+            {yeniKartOpen && (
+              <div className="mb-2 rounded-xl border border-[#2D9CDB]/30 bg-[#0e1b33]/70 p-2.5 space-y-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input value={yeniKart.kod} onChange={(e) => setYeniKart((p) => ({ ...p, kod: e.target.value }))} placeholder="Kart Kodu (örn. RFID-01)" className={inputCls} />
+                  <input value={yeniKart.ad} onChange={(e) => setYeniKart((p) => ({ ...p, ad: e.target.value }))} placeholder="Kart / Model Adı (örn. RFID Okuyucu Kartı)" className={inputCls} />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button type="button" onClick={() => { setYeniKartOpen(false); setYeniKart({ kod: '', ad: '' }); }} className={btnSecondary} disabled={yeniKartSaving}>Vazgeç</button>
+                  <button type="button" onClick={() => void handleYeniKartEkle()} className={btnPrimary} disabled={yeniKartSaving}>{yeniKartSaving ? 'Ekleniyor...' : 'Kaydet ve Seç'}</button>
+                </div>
+              </div>
+            )}
             <select
               value={talep.partId}
               onChange={(e) => setTalep((prev) => ({ ...prev, partId: e.target.value }))}
