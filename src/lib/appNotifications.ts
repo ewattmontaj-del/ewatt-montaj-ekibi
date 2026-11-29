@@ -12,6 +12,7 @@
  * anlaşılan) bildirimler görünür, sesli uyarı ve push üretmez.
  */
 import { supabase } from '../supabaseClient';
+import { playNotificationSound } from '../notifications';
 import { sendPush, showBrowserNotification } from './pushNotifications';
 import { sendTelegramNotification } from './telegramNotify';
 import { bildirimGonder } from '../../utils/bildirim';
@@ -190,11 +191,14 @@ export function notifyApp(input: NotifyInput): void {
 
   if (!goster) return;
 
+  // Ses, Realtime geri çağrısıyla da tetiklenebilir; notifications.ts içindeki
+  // kısa dedupe penceresi aynı olayın iki kez çalmasını engeller.
+  playNotificationSound();
   showBrowserNotification(entry.title, entry.body);
   void sendPush({ title: entry.title, body: entry.body, category: entry.category });
 
   // Dizgi iş paketi / DIP ara stok bildirimleri OneSignal'da yalnızca
-  // `role = 'dizgi'` etiketli cihazlara gider (netlify/functions/notify.mjs).
+  // `role = 'dizgi'` etiketli cihazlara gider (api/notify.ts).
   if (entry.category === 'dizgi') {
     void bildirimGonder('dizgi', entry.body);
   }
@@ -236,6 +240,12 @@ export function startNotificationSync(): () => void {
           // hiç düşmez; sesli uyarı da tetiklenmez.
           if (!visible(aday)) return;
           insertIfMissing(aday);
+
+          // Uygulama açıkken başka bir oturumdan gelen olay: hem duyulur hem
+          // görünür uyarı verilir. OneSignal foreground bildirimi de ayrıca
+          // sistem bildirimi olarak gösterilir (çift ses dedupe edilir).
+          playNotificationSound();
+          showBrowserNotification(aday.title, aday.body);
         }
       )
       .subscribe();

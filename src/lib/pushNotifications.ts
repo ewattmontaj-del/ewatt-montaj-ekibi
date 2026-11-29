@@ -23,7 +23,8 @@ export interface PushSubscriptionData {
 
 const SW_PATH = '/ewatt-push/sw.js';
 const SW_SCOPE = '/ewatt-push/';
-const ENDPOINTS = ['/.netlify/functions/push', '/api/push'];
+/** Netlify kaldırıldı: tüm istekler doğrudan Vercel Function'a gider. */
+const ENDPOINTS = ['/api/push'];
 const VITE_PUBLIC_KEY = String(import.meta.env.VITE_VAPID_PUBLIC_KEY || '').trim();
 
 let currentUserId = '';
@@ -63,9 +64,31 @@ export async function requestBrowserPermission(): Promise<NotificationPermission
   }
 }
 
+/**
+ * Eski dağıtımlardan kalmış, artık var olmayan `/sw.js` kayıtlarını temizler.
+ * OneSignal'ın kök kapsamdaki worker'larına ve `/ewatt-push/` worker'ına
+ * dokunulmaz; aksi halde kapalı uygulama / kilitli telefon bildirimleri bozulur.
+ */
+async function cleanupStaleServiceWorkers(): Promise<void> {
+  if (!('serviceWorker' in navigator)) return;
+  try {
+    const registrations = await navigator.serviceWorker.getRegistrations();
+    for (const registration of registrations) {
+      const script = new URL(registration.active?.scriptURL || registration.installing?.scriptURL || registration.waiting?.scriptURL || '').pathname;
+      const stale = script === '/sw.js' || script === '/sw.js.map';
+      if (stale) await registration.unregister();
+    }
+  } catch {
+    // Eski kayıt okunamadıysa yeni kayıt yine de denenir.
+  }
+}
+
 export async function registerServiceWorker(): Promise<ServiceWorkerRegistration | null> {
   if (!('serviceWorker' in navigator)) return null;
+  await cleanupStaleServiceWorkers();
   try {
+    // OneSignal kendi worker'ını kök kapsamda ayrıca kaydeder. Bu kayıt yalnızca
+    // kendi alt kapsamımız içindir; ikisi birbirinin üzerine yazmaz.
     return await navigator.serviceWorker.register(SW_PATH, { scope: SW_SCOPE });
   } catch {
     return null;

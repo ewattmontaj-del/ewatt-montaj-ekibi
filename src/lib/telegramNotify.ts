@@ -5,9 +5,10 @@
  * yoksa gönderim atlanır; ağ/ Telegram hataları akışı durdurmaz, yalnızca
  * konsola uyarı yazılır. Token ve diğer gizli değerler burada tutulmaz.
  */
-import { supabase, SUPABASE_URL } from '../supabaseClient';
+import { supabase } from '../supabaseClient';
 
-const ENDPOINT = `${SUPABASE_URL}/functions/v1/telegram-notify`;
+/** Telegram köprüsü artık Netlify/Supabase Function değil Vercel Function. */
+const ENDPOINT = '/api/telegram-notify';
 
 export async function sendTelegramNotification(input: {
   title: string;

@@ -16,7 +16,7 @@ function notifyTelegramRequest(data: {
 }): void {
   void getSupabaseAuthHeaders()
     .then((authHeaders) =>
-      fetch('/.netlify/functions/telegram-notify', {
+      fetch('/api/telegram-notify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify(data),

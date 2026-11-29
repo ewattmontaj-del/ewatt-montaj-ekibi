@@ -50,8 +50,11 @@ type OneSignalSdk = {
 /** Giriş yapan kullanıcının bildirim hedeflemesi için etiketleri. */
 export interface PushUserTags {
   role?: string;
+  email?: string;
   fullName?: string;
   isFounder?: boolean;
+  /** profiles.approval_status; sunucu `approved = true` filtresi kullanır. */
+  approvalStatus?: string;
 }
 
 declare global {
@@ -79,7 +82,14 @@ export function isPushConfigured(): boolean {
  * ZİL SESİ
  * Dosya gerektirmez (WebAudio ile üretilir). Bildirimi ALAN cihazda çalar.
  * ------------------------------------------------------------------------ */
+let lastSoundAt = 0;
+
 export function playNotificationSound(): void {
+  // Aynı olay hem Supabase Realtime hem OneSignal foreground olayıyla
+  // gelebilir; kısa bir pencerede tekrar çalmayı engeller.
+  const now = Date.now();
+  if (now - lastSoundAt < 1500) return;
+  lastSoundAt = now;
   try {
     const AudioContextClass =
       window.AudioContext ||
@@ -141,10 +151,20 @@ function loadSdk(): Promise<OneSignalSdk | null> {
         });
 
         // Uygulama AÇIKKEN bildirim gelirse zil sesi çal (alan cihazda).
-        // preventDefault çağrılmıyor; böylece bildirim de görünür.
+        // OneSignal v16'da varsayılan davranış bildirimi GÖSTERMEKTİR.
+        // preventDefault() çağırmıyoruz; çağırsaydık sistem bildirimi kaybolurdu.
         try {
-          oneSignal.Notifications.addEventListener('foregroundWillDisplay', () => {
+          oneSignal.Notifications.addEventListener('foregroundWillDisplay', (event) => {
             playNotificationSound();
+            // Bazı SDK sürümleri olayı iptal etmiş olarak iletebilir; böyle bir
+            // durumda bildirimi elle göstererek yine de görünür kılarız.
+            const e = event as {
+              defaultPrevented?: boolean;
+              notification?: { display?: () => Promise<void> | void };
+            };
+            if (e?.defaultPrevented && e?.notification?.display) {
+              void Promise.resolve(e.notification.display()).catch(() => undefined);
+            }
           });
         } catch (err) {
           console.warn('[OneSignal] foreground dinleyicisi eklenemedi:', err);
@@ -388,9 +408,16 @@ export async function initPushForUser(
     hamRol === 'admin';
   const role = isDizgi ? 'dizgi' : isAdmin ? 'admin' : 'technician';
   try {
+    // Sunucu filtreleriyle BİREBİR eşleşen etiketler. Bunlar olmadan
+    // `approved = true` / `user_id != actor` / `role != dizgi` filtreleri
+    // hiçbir cihazı eşleştirmez ve kapalı uygulamaya push gitmez.
     await oneSignal.User.addTags({
-      ewatt_role: role,
+      user_id: userId,
+      email: String(tags?.email || '').trim(),
       role,
+      approved: String(tags?.approvalStatus || '') === 'approved' ? 'true' : 'false',
+      // Geriye dönük uyumluluk: eski cihazlarda bu anahtarlar kullanılıyordu.
+      ewatt_role: role,
       ewatt_user_id: userId,
       ewatt_name: String(tags?.fullName || '').slice(0, 60),
     });
@@ -428,6 +455,8 @@ export async function sendTeamPush(
     category?: 'dizgi';
     /** notify.mjs bildirim tipi (ör. 'dizgi'); verilmezse sunucu 'onay' kullanır. */
     tip?: string;
+    /** Test isteğinde işlemi yapan cihaz da alıcıya dahil edilir. */
+    test?: boolean;
   }
 ): Promise<PushResult> {
   try {
@@ -441,6 +470,7 @@ export async function sendTeamPush(
         ...payload,
         tip: payload.tip || (payload.category === 'dizgi' ? 'dizgi' : undefined),
         detay: payload.message,
+        test: payload.test === true,
       }),
     });
 

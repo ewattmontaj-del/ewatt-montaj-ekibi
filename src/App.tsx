@@ -200,17 +200,26 @@ export default function App() {
 
   // OneSignal push: giriş yapan kullanıcıyı bu cihaza bağla; çıkışta bağı kaldır.
   // (OneSignal yapılandırılmamışsa yardımcılar sessizce hiçbir şey yapmaz.)
+  // OneSignal hedefleme etiketleri (user_id / email / role / approved) girişte
+  // ve bildirim izni değiştiğinde KESİN olarak yazılır. Etiketler cihaz
+  // başınadır; izin verilmeden önce yazılsa bile izin sonrası tekrar yazılır.
   useEffect(() => {
-    if (user) {
+    if (!user) {
+      void logoutPush();
+      return;
+    }
+    const writeTags = () =>
       void initPushForUser(user.id, {
         role: user.role,
+        email: user.email,
         fullName: user.fullName,
         isFounder: user.isFounder,
+        approvalStatus: user.approvalStatus,
       });
-    } else {
-      void logoutPush();
-    }
-  }, [user?.id, user?.role, user?.fullName, user?.isFounder]);
+    writeTags();
+    window.addEventListener('ewatt:push-permission', writeTags);
+    return () => window.removeEventListener('ewatt:push-permission', writeTags);
+  }, [user?.id, user?.role, user?.fullName, user?.email, user?.approvalStatus, user?.isFounder]);
 
   // Bildirim izni ve Web Push aboneliği girişten sonra istenir.
   // İzin verilmezse yalnızca uygulama içi bildirimler kullanılır.
