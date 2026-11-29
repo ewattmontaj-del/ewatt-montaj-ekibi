@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { AppUser, UserRole } from '../types';
+import { supabase } from '../supabaseClient';
 import {
   fetchAllUsersSupabase,
   approveUserSupabase,
@@ -37,6 +38,7 @@ interface ApprovalManagementProps {
 
 const LOCK_STORAGE_KEY = 'ewatt_approval_lock_sha256_v1';
 const SESSION_UNLOCK_KEY = 'ewatt_approval_lock_unlocked_v1';
+const PIN_SETTING_KEY = 'approval_management_pin';
 
 async function sha256Hex(value: string): Promise<string> {
   const bytes = new TextEncoder().encode(value);
@@ -56,7 +58,8 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
   const [lastCheckedTime, setLastCheckedTime] = useState<string>(() => formatTimeTR());
   const [actionInProgress, setActionInProgress] = useState<string | null>(null);
 
-  const [savedHash, setSavedHash] = useState<string | null>(() => localStorage.getItem(LOCK_STORAGE_KEY));
+  const [savedHash, setSavedHash] = useState<string | null>(null);
+  const [hashLoading, setHashLoading] = useState<boolean>(true);
   // Sayfa yenilenince kilit tekrar kapalı başlar.
   const [isUnlocked, setIsUnlocked] = useState<boolean>(false);
   const [lockPassword, setLockPassword] = useState('');
@@ -82,6 +85,50 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
     }
   }, [isActive]);
 
+  useEffect(() => {
+    let cancelled = false;
+    const loadHash = async () => {
+      setHashLoading(true);
+      try {
+        const { data, error } = await supabase
+          .from('app_security_settings')
+          .select('password_hash')
+          .eq('setting_key', PIN_SETTING_KEY)
+          .maybeSingle();
+        if (cancelled) return;
+        if (error) throw error;
+        let hash = (data?.password_hash as string | undefined) || null;
+
+        // Legacy local hash'i DB'ye taşı (DB boşsa).
+        if (!hash) {
+          const legacy = localStorage.getItem(LOCK_STORAGE_KEY);
+          if (legacy) {
+            const { error: upsertErr } = await supabase.from('app_security_settings').upsert({
+              setting_key: PIN_SETTING_KEY,
+              password_hash: legacy,
+              updated_by: currentUser.id,
+              updated_at: new Date().toISOString(),
+            }, { onConflict: 'setting_key' });
+            if (upsertErr) throw upsertErr;
+            hash = legacy;
+          }
+        }
+        if (hash) localStorage.removeItem(LOCK_STORAGE_KEY);
+        setSavedHash(hash);
+      } catch (err: any) {
+        if (!cancelled) {
+          console.error(err);
+          setSavedHash(localStorage.getItem(LOCK_STORAGE_KEY));
+          setLockError(err?.message || 'Erişim şifresi ayarı okunamadı.');
+        }
+      } finally {
+        if (!cancelled) setHashLoading(false);
+      }
+    };
+    void loadHash();
+    return () => { cancelled = true; };
+  }, [currentUser.id]);
+
   const lockNow = () => {
     setIsUnlocked(false);
     setChangingPassword(false);
@@ -100,13 +147,20 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
       setLockBusy(true);
       try {
         const hash = await sha256Hex(lockPassword);
-        localStorage.setItem(LOCK_STORAGE_KEY, hash);
+        const { error } = await supabase.from('app_security_settings').upsert({
+          setting_key: PIN_SETTING_KEY,
+          password_hash: hash,
+          updated_by: currentUser.id,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: 'setting_key' });
+        if (error) throw error;
+        localStorage.removeItem(LOCK_STORAGE_KEY);
         setSavedHash(hash);
         setIsUnlocked(true);
         sessionStorage.setItem(SESSION_UNLOCK_KEY, '1');
         setLockPassword(''); setLockPassword2('');
         onShowToast('Onay yönetimi erişim şifresi oluşturuldu.', 'success');
-      } catch { setLockError('Şifre oluşturulamadı.'); }
+      } catch (err: any) { setLockError(err?.message || 'Şifre oluşturulamadı.'); }
       finally { setLockBusy(false); }
       return;
     }
@@ -129,12 +183,19 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
     setLockBusy(true);
     try {
       const hash = await sha256Hex(lockPassword);
-      localStorage.setItem(LOCK_STORAGE_KEY, hash);
+      const { error } = await supabase.from('app_security_settings').upsert({
+        setting_key: PIN_SETTING_KEY,
+        password_hash: hash,
+        updated_by: currentUser.id,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'setting_key' });
+      if (error) throw error;
+      localStorage.removeItem(LOCK_STORAGE_KEY);
       setSavedHash(hash);
       setChangingPassword(false);
       setLockPassword(''); setLockPassword2('');
       onShowToast('Erişim şifresi güncellendi.', 'success');
-    } catch { setLockError('Şifre güncellenemedi.'); }
+    } catch (err: any) { setLockError(err?.message || 'Şifre güncellenemedi.'); }
     finally { setLockBusy(false); }
   };
 
@@ -280,6 +341,16 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
   const pendingUsers = users.filter((u) => u.approvalStatus === 'pending');
   const approvedUsers = users.filter((u) => u.approvalStatus === 'approved');
   const rejectedUsers = users.filter((u) => u.approvalStatus === 'rejected');
+
+  if (hashLoading) {
+    return (
+      <div className="max-w-md mx-auto py-10 px-2">
+        <div className="neon-glow-card rounded-2xl p-6 sm:p-8 border border-slate-700/60 shadow-xl text-center text-sm text-gray-300">
+          Güvenlik ayarı kontrol ediliyor...
+        </div>
+      </div>
+    );
+  }
 
   if (!isUnlocked || (changingPassword && isUnlocked)) {
     const creating = !savedHash;
