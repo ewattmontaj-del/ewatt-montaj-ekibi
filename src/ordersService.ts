@@ -114,10 +114,12 @@ export async function createOrderApi(
   // Yerel bildirim ("Yeni İş Geldi! 🔔" + Müşteri adı + Model)
   sendNewJobNotification(customerName, model);
 
+  const adet = Math.max(1, orderData.quantity || 1);
+
   notifyApp({
     type: 'order',
     title: 'Yeni sipariş',
-    body: `${customerName} • ${model}`,
+    body: `${customerName} • ${model} • ${adet} adet`,
     actor: creatorDisplayName,
   });
 

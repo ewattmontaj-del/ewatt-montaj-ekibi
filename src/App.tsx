@@ -492,8 +492,8 @@ export default function App() {
         showToast(`Yeni cihaz & müşteri Supabase'e kaydedildi: ${savedRecord.fullName}`, 'success');
         notifyApp({
           type: 'record',
-          title: 'Yeni kayıt',
-          body: `${savedRecord.fullName} • ${savedRecord.device}`,
+          title: 'Yeni servis kaydı',
+          body: `${savedRecord.fullName} • ${savedRecord.brandModel ?? savedRecord.device} • ${savedRecord.device}`,
           actor: user?.fullName || user?.email,
         });
       }
