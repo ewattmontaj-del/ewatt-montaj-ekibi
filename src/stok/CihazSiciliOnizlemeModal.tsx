@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { FileDown, Printer } from 'lucide-react';
 import {
+  CIHAZ_SICIL_STILLER,
   downloadCihazSiciliPdfRapor,
   printCihazSiciliRapor,
   type CihazSiciliRapor,
@@ -15,8 +16,8 @@ interface Props {
 
 /**
  * Cihaz Sicili raporunun A4 kurumsal önizlemesi. Önizleme, yazdırma ve PDF
- * aynı SVG sayfalarını kullandığı için ekranda görülen belge ile çıktı birebir
- * aynıdır.
+ * aynı HTML/CSS sayfalarını kullandığı için ekranda görülen belge ile çıktı
+ * birebir aynıdır.
  */
 export const CihazSiciliOnizlemeModal: React.FC<Props> = ({ open, rapor, onClose }) => {
   const [indiriliyor, setIndiriliyor] = useState(false);
@@ -85,7 +86,21 @@ export const CihazSiciliOnizlemeModal: React.FC<Props> = ({ open, rapor, onClose
         </div>
       }
     >
-      <style>{`.sicil-onizleme-sayfa svg { display: block; width: 100%; height: 100%; }`}</style>
+      <style>{`
+        ${CIHAZ_SICIL_STILLER}
+        /* Ekran önizlemesi: aynı HTML, A4 oranında ve yatay kaydırmalı. */
+        .sicil-onizleme-sayfa { overflow-x: auto; }
+        .sicil-onizleme-sayfa .sicil-page {
+          width: 100%;
+          min-width: 700px;
+          height: auto;
+          min-height: 0;
+          aspect-ratio: 194 / 281;
+          margin: 0 auto;
+          page-break-after: auto;
+          break-after: auto;
+        }
+      `}</style>
       <div className="-mx-5 -my-4 min-h-[60vh] bg-[#F1F5FA] px-3 py-5 sm:px-6">
         {hata && (
           <div className="mb-4 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs font-bold text-red-700">
@@ -102,10 +117,9 @@ export const CihazSiciliOnizlemeModal: React.FC<Props> = ({ open, rapor, onClose
                 </span>
               </div>
               <div
-                className="sicil-onizleme-sayfa overflow-hidden rounded-lg border border-slate-300 bg-white shadow-lg"
-                style={{ aspectRatio: '210 / 297' }}
+                className="sicil-onizleme-sayfa rounded-lg border border-slate-300 bg-white shadow-lg"
                 // İçerik buildCihazSiciliRapor() tarafından üretilir; tüm kullanıcı
-                // verileri escapeXml ile kaçışlanır, logo yalnızca yerel varlıktan okunur.
+                // verileri escapeHtml ile kaçışlanır, logo veri URL'si olarak gömülür.
                 dangerouslySetInnerHTML={{ __html: sayfa }}
               />
             </div>
