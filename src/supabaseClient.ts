@@ -287,24 +287,14 @@ export async function createDeviceSupabase(record: {
   if (record.email?.trim()) {
     custPayload.email = record.email.trim();
   }
-  if (creator) {
-    custPayload.created_by = creator;
-  }
+  // `created_by` yalnızca devices tablosunda mevcuttur; customers tablosuna
+  // yazılmaz. Ekleyen kişi bilgisi device kaydında saklanır.
 
   let { data: cust, error: cErr } = await supabase
     .from('customers')
     .insert([custPayload])
     .select()
     .single();
-
-  if (cErr && custPayload.created_by) {
-    delete custPayload.created_by;
-    const retryCust = await supabase.from('customers').insert([custPayload]).select().single();
-    if (!retryCust.error) {
-      cust = retryCust.data;
-      cErr = null;
-    }
-  }
 
   // customers.email kolonu henüz eklenmediyse kayıt yine de oluşsun.
   if (cErr && custPayload.email) {
