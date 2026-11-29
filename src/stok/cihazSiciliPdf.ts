@@ -23,6 +23,7 @@ import type { StokCihaz } from './types';
 import { formatDate } from './ui';
 import { formatDateTimeTR } from '../utils/dateFormat';
 import { EWATT_LOGO_SRC } from '../lib/brand';
+import { imzaGorselHtml, imzaZamaniHtml, type FisImzaVerisi } from './fisImza';
 import {
   FIS_IMZA_BIR,
   FIS_IMZA_IKI,
@@ -49,6 +50,8 @@ export interface CihazSiciliPdfData {
   device: StokCihaz;
   info: SerialLookupResult | null;
   history: ServiceHistorySummary | null;
+  /** PDF üretiminden önce alınan dijital imzalar (fis_imzalar tablosundan). */
+  imzalar?: FisImzaVerisi | null;
 }
 
 /** Önizleme, yazdırma ve PDF indirme için kullanılan ortak rapor verisi. */
@@ -57,6 +60,8 @@ export interface CihazSiciliRapor {
   olusturmaZamani: string;
   /** Her biri bir A4 sayfası olan kurumsal HTML parçaları. */
   pages: string[];
+  /** Rapor üretilirken kullanılan dijital imzalar (sheet için başlangıç değeri). */
+  imzalar?: FisImzaVerisi | null;
 }
 
 function escapeHtml(value: unknown): string {
@@ -274,6 +279,11 @@ export const CIHAZ_SICIL_STILLER = `
   line-height: 1.3; word-break: break-word;
 }
 .sicil-page .signature .sign-hint { color: var(--sicil-muted); font-size: 8.5pt; }
+.sicil-page .signature .sign-image {
+  display: block; margin: 0 auto; max-width: 100%; max-height: 11mm;
+  width: auto; height: auto; object-fit: contain;
+}
+.sicil-page .signature .sign-time { margin-top: 1mm; color: var(--sicil-muted); font-size: 7.5pt; }
 .sicil-page footer {
   margin-top: 8mm; padding-top: 2mm; border-top: 1.5px solid var(--sicil-kurumsal);
   color: #41546d; text-align: center;
@@ -403,22 +413,25 @@ function footerMarkup(
   musteri: string,
   seriNo: string,
   pageIndex: number,
-  totalPages: number
+  totalPages: number,
+  imzalar: FisImzaVerisi | null | undefined
 ): string {
   return `<div class="signatures">
       <div class="signature">
         <span class="role">${FIS_IMZA_BIR}</span>
         <div class="sign-box">
           <div class="sign-name">${escapeHtml(duzenleyen)}</div>
-          <div class="sign-hint">(İmza)</div>
+          ${imzaGorselHtml(imzalar?.editorSignatureBase64, 'Düzenleyen imzası')}
         </div>
+        ${imzaZamaniHtml(imzalar?.signedAt)}
       </div>
       <div class="signature">
         <span class="role">${FIS_IMZA_IKI}</span>
         <div class="sign-box">
           <div class="sign-name">${escapeHtml(musteri)}</div>
-          <div class="sign-hint">(İmza)</div>
+          ${imzaGorselHtml(imzalar?.receiverSignatureBase64, 'Teslim alan imzası')}
         </div>
+        ${imzaZamaniHtml(imzalar?.signedAt)}
       </div>
     </div>
     <footer>
@@ -473,7 +486,7 @@ function pageMarkup(
         </thead>
         <tbody>${bosDurum}${satirlar.join('')}</tbody>
       </table>
-      ${footerMarkup(duzenleyen, musteri, seriNo, pageIndex, totalPages)}
+      ${footerMarkup(duzenleyen, musteri, seriNo, pageIndex, totalPages, data.imzalar)}
     </div>
   </section>`;
 }
@@ -513,11 +526,15 @@ export async function buildCihazSiciliRapor(
     seriNo,
     olusturmaZamani,
     pages: buildPages(data, logo),
+    imzalar: data.imzalar || null,
   };
 }
 
 /** Hazırlanmış raporu A4 PDF olarak indirir; dosya adı seri numarasına göre oluşur. */
 export async function downloadCihazSiciliPdfRapor(rapor: CihazSiciliRapor): Promise<void> {
+  if (!rapor.imzalar?.editorSignatureBase64 || !rapor.imzalar?.receiverSignatureBase64) {
+    throw new Error('Dijital imza alınmadan Cihaz Sicili PDFi oluşturulamaz.');
+  }
   const SAYFA_GENISLIGI_MM = 210;
   const SAYFA_YUKSEKLIGI_MM = 297;
   const KENAR_BOSLUGU_MM = 8;
@@ -605,6 +622,10 @@ export function buildCihazSiciliPrintHtml(rapor: CihazSiciliRapor): string {
  * önizlemede görülen HTML sayfalarıyla birebir aynıdır.
  */
 export function printCihazSiciliRapor(rapor: CihazSiciliRapor): boolean {
+  if (!rapor.imzalar?.editorSignatureBase64 || !rapor.imzalar?.receiverSignatureBase64) {
+    console.warn('[cihazSiciliPdf] İmzasız Cihaz Sicili yazdırma engellendi.');
+    return false;
+  }
   const iframe = document.createElement('iframe');
   iframe.setAttribute('aria-hidden', 'true');
   iframe.setAttribute('title', 'Cihaz Sicil Fişi');

@@ -43,6 +43,7 @@ import {
 import { normalizeParcaKodu } from './parcaKodu';
 import { DIZGI_FASON_VARSAYILAN, dizgiFirmaAdi } from './dizgi';
 import { parseGeneratedFisNo } from './fisNo';
+import type { FisImzaBelgeTuru, FisImzaVerisi } from './fisImza';
 
 export { isEwattFisNo, isLegacyFisNo, normalizeFisNo } from './fisNo';
 
@@ -1522,4 +1523,83 @@ export async function fetchDizgiAraStokHareketleri(): Promise<DizgiAraStokHareke
   type Satir = Omit<DizgiAraStokHareketi, 'stok_parts'> & { stok_parts?: DizgiParcelaIliskisi };
   const satirlar = (data || []) as unknown as Satir[];
   return satirlar.map((satir) => ({ ...satir, stok_parts: tekParca(satir.stok_parts) }));
+}
+
+// ---------------------------------------------------------------------------
+// Fiş / Cihaz Sicili dijital imzaları (public.fis_imzalar)
+// ---------------------------------------------------------------------------
+
+/**
+ * İki imzayı belgeye kalıcı olarak kaydeder. Aynı belge yeniden imzalanırsa
+ * mevcut satır güncellenir (unique: document_type + document_key).
+ */
+export async function saveFisImzalar(
+  belgeTuru: FisImzaBelgeTuru,
+  belgeKey: string,
+  veri: FisImzaVerisi
+): Promise<void> {
+  const key = String(belgeKey || '').trim();
+  if (!key) throw new Error('İmza kaydedilemedi: belge anahtarı boş.');
+  if (!veri.editorSignatureBase64 || !veri.receiverSignatureBase64) {
+    throw new Error('İmza kaydedilemedi: düzenleyen ve teslim alan imzaları zorunludur.');
+  }
+
+  const { error } = await supabase.from('fis_imzalar').upsert(
+    {
+      document_type: belgeTuru,
+      document_key: key,
+      editor_signature_base64: veri.editorSignatureBase64,
+      receiver_signature_base64: veri.receiverSignatureBase64,
+      signed_at: veri.signedAt,
+      signed_by_name: veri.signedByName,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'document_type,document_key' }
+  );
+
+  if (error) {
+    console.error('[stokApi] saveFisImzalar error:', error);
+    throw new Error(
+      `İmzalar kaydedilemedi: ${error.message || 'Bilinmeyen hata'}. ` +
+        'supabase/migrations/stok_fis_imzalar.sql dosyasını çalıştırın.'
+    );
+  }
+}
+
+/** Belge anahtarı -> kayıtlı imza eşlemesi. Eski fişlerde kayıt yoksa boş Map. */
+export async function getFisImzalar(
+  belgeTuru: FisImzaBelgeTuru,
+  belgeKeys: string[]
+): Promise<Map<string, FisImzaVerisi>> {
+  const keys = [...new Set(belgeKeys.map((key) => String(key || '').trim()).filter(Boolean))];
+  const sonuc = new Map<string, FisImzaVerisi>();
+  if (!keys.length) return sonuc;
+
+  const { data, error } = await supabase
+    .from('fis_imzalar')
+    .select('document_key,editor_signature_base64,receiver_signature_base64,signed_at,signed_by_name')
+    .eq('document_type', belgeTuru)
+    .in('document_key', keys);
+
+  if (error) {
+    console.error('[stokApi] getFisImzalar error:', error);
+    return sonuc;
+  }
+
+  type Satir = {
+    document_key: string;
+    editor_signature_base64: string;
+    receiver_signature_base64: string;
+    signed_at: string;
+    signed_by_name: string;
+  };
+  for (const satir of ((data || []) as unknown as Satir[])) {
+    sonuc.set(satir.document_key, {
+      editorSignatureBase64: satir.editor_signature_base64,
+      receiverSignatureBase64: satir.receiver_signature_base64,
+      signedAt: satir.signed_at,
+      signedByName: satir.signed_by_name,
+    });
+  }
+  return sonuc;
 }

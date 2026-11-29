@@ -1,7 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, FileText, History } from 'lucide-react';
+import { getCurrentUser } from '../authService';
 import { StokCihaz } from './types';
-import { lookupServiceDeviceBySerial, type SerialLookupResult } from './stokApi';
+import {
+  getFisImzalar,
+  lookupServiceDeviceBySerial,
+  type SerialLookupResult,
+} from './stokApi';
 import { lookupServiceHistoryBySerial, type ServiceHistorySummary } from './serviceHistory';
 import {
   buildCihazSiciliRapor,
@@ -172,7 +177,13 @@ export const DeviceRegistryModal: React.FC<Props> = ({
     setRaporBusy(true);
     setRaporError('');
     try {
-      const hazirRapor = await buildCihazSiciliRapor({ device, info, history });
+      const kayitliImzalar = await getFisImzalar('cihaz_sicil', [device.seri_no]);
+      const hazirRapor = await buildCihazSiciliRapor({
+        device,
+        info,
+        history,
+        imzalar: kayitliImzalar.get(device.seri_no) || null,
+      });
       setRapor(hazirRapor);
       setOnizlemeAcik(true);
     } catch (error) {
@@ -303,6 +314,9 @@ export const DeviceRegistryModal: React.FC<Props> = ({
       <CihazSiciliOnizlemeModal
         open={onizlemeAcik}
         rapor={rapor}
+        data={{ device: device as StokCihaz, info, history }}
+        editorName={getCurrentUser()?.fullName?.trim() || 'EWATT Teknik Servis'}
+        receiverName={musteri}
         onClose={() => setOnizlemeAcik(false)}
       />
     </>

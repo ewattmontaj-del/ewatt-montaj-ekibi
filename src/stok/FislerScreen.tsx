@@ -1,7 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { FileDown, Printer, ReceiptText, Search } from 'lucide-react';
-import { formatFisDate, printFis } from './fisYazdir';
+import { FisData, formatFisDate, printFis } from './fisYazdir';
 import { islemToFisData } from './fisMapper';
+import type { FisImzaVerisi } from './fisImza';
+import { getFisImzalar, saveFisImzalar } from './stokApi';
+import { SignatureCaptureSheet } from './SignatureCaptureSheet';
 import { StokCihaz, StokHareket, StokIslem } from './types';
 import { btnGhost, cardCls, EmptyState, inputCls } from './ui';
 
@@ -10,6 +13,12 @@ interface Props {
   devices: StokCihaz[];
   movements: StokHareket[];
   onShowToast: (message: string, type?: 'success' | 'error' | 'info') => void;
+}
+
+interface ImzaHedefi {
+  islem: StokIslem;
+  fis: FisData;
+  pdf: boolean;
 }
 
 /** Yalnızca fişi olan müşteri çıkışları listelenir. */
@@ -28,6 +37,7 @@ export const FislerScreen: React.FC<Props> = ({
   onShowToast,
 }) => {
   const [arama, setArama] = useState('');
+  const [imzaHedefi, setImzaHedefi] = useState<ImzaHedefi | null>(null);
 
   const fisler = useMemo(() => {
     const liste = fisIleri(transactions);
@@ -41,12 +51,51 @@ export const FislerScreen: React.FC<Props> = ({
     );
   }, [transactions, arama]);
 
-  const ac = (islem: StokIslem, pdf: boolean) => {
+  /** Kayıtlı fiş yeniden yazdırılırken de imza zorunludur; önce sheet açılır. */
+  const ac = async (islem: StokIslem, pdf: boolean) => {
     const fis = islemToFisData(islem, devices, movements);
-    if (pdf) {
-      onShowToast("Açılan pencerede Hedef olarak 'PDF olarak kaydet' seçin.", 'info');
+    if (!fis.fisNo) {
+      onShowToast('Bu işlemde fiş numarası bulunamadı.', 'error');
+      return;
     }
-    const ok = printFis(fis);
+    if (pdf) onShowToast("Açılan pencerede Hedef olarak 'PDF olarak kaydet' seçin.", 'info');
+
+    const tur = islem.hedef === 'parca_satis' ? 'parca_cikis' : 'stok_cikis';
+    const kayitliImzalar = await getFisImzalar(tur, [islem.id]);
+    const imza = kayitliImzalar.get(islem.id) || null;
+    setImzaHedefi({
+      islem,
+      pdf,
+      fis: {
+        ...fis,
+        editorSignatureBase64: imza?.editorSignatureBase64 || null,
+        receiverSignatureBase64: imza?.receiverSignatureBase64 || null,
+        signedAt: imza?.signedAt || null,
+        signedByName: imza?.signedByName || null,
+      },
+    });
+  };
+
+  const handleImzaOnay = async (veri: FisImzaVerisi) => {
+    if (!imzaHedefi) return;
+    const { islem, fis } = imzaHedefi;
+    const tur = islem.hedef === 'parca_satis' ? 'parca_cikis' : 'stok_cikis';
+
+    try {
+      await saveFisImzalar(tur, islem.id, veri);
+    } catch (error) {
+      onShowToast(error instanceof Error ? error.message : 'İmzalar kaydedilemedi.', 'error');
+      throw error;
+    }
+
+    setImzaHedefi(null);
+    const ok = printFis({
+      ...fis,
+      editorSignatureBase64: veri.editorSignatureBase64,
+      receiverSignatureBase64: veri.receiverSignatureBase64,
+      signedAt: veri.signedAt,
+      signedByName: veri.signedByName,
+    });
     if (!ok) {
       onShowToast('Yazdırma penceresi engellendi. Popup iznini kontrol edin.', 'error');
     }
@@ -125,10 +174,10 @@ export const FislerScreen: React.FC<Props> = ({
                       <td className="px-4 py-3 text-center text-gray-300">{kalemSayisi}</td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap items-center justify-end gap-2">
-                          <button onClick={() => ac(islem, false)} className={`${btnGhost} whitespace-nowrap`}>
+                          <button onClick={() => void ac(islem, false)} className={`${btnGhost} whitespace-nowrap`}>
                             <Printer className="w-3.5 h-3.5" /> Yazdır
                           </button>
-                          <button onClick={() => ac(islem, true)} className={`${btnGhost} whitespace-nowrap`}>
+                          <button onClick={() => void ac(islem, true)} className={`${btnGhost} whitespace-nowrap`}>
                             <FileDown className="w-3.5 h-3.5" /> PDF Olarak Kaydet
                           </button>
                         </div>
@@ -141,6 +190,28 @@ export const FislerScreen: React.FC<Props> = ({
           </div>
         )}
       </div>
+
+      <SignatureCaptureSheet
+        open={Boolean(imzaHedefi)}
+        editorName={
+          imzaHedefi?.fis.olusturan?.trim() ||
+          imzaHedefi?.fis.teslimEden?.trim() ||
+          'EWATT Teknik Servis'
+        }
+        receiverName={imzaHedefi?.fis.musteriAdi || '—'}
+        initialSignatures={
+          imzaHedefi?.fis.editorSignatureBase64 || imzaHedefi?.fis.receiverSignatureBase64
+            ? {
+                editorSignatureBase64: imzaHedefi.fis.editorSignatureBase64 || '',
+                receiverSignatureBase64: imzaHedefi.fis.receiverSignatureBase64 || '',
+                signedAt: imzaHedefi.fis.signedAt || '',
+                signedByName: imzaHedefi.fis.signedByName || '',
+              }
+            : null
+        }
+        onClose={() => setImzaHedefi(null)}
+        onConfirm={handleImzaOnay}
+      />
     </div>
   );
 };

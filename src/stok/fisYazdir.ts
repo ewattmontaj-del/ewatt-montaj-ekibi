@@ -7,6 +7,7 @@
 import { getCurrentUser } from '../authService';
 import { formatDateTR } from '../utils/dateFormat';
 import { EWATT_LOGO_SRC } from '../lib/brand';
+import { imzaGorselHtml, imzaZamaniHtml, type FisImzaVerisi } from './fisImza';
 import {
   FIS_IMZA_BIR,
   FIS_IMZA_IKI,
@@ -49,6 +50,22 @@ export interface FisData {
    */
   showDeviceColumns?: boolean;
   items: FisItem[];
+  /** PDF üretiminden önce alınan dijital imzalar (fis_imzalar tablosundan). */
+  editorSignatureBase64?: string | null;
+  receiverSignatureBase64?: string | null;
+  signedAt?: string | null;
+  signedByName?: string | null;
+}
+
+/** FisData üzerindeki imza alanlarını tek tipe indirger. */
+function fisImzalari(fis: FisData): FisImzaVerisi | null {
+  if (!fis.editorSignatureBase64 && !fis.receiverSignatureBase64) return null;
+  return {
+    editorSignatureBase64: fis.editorSignatureBase64 || '',
+    receiverSignatureBase64: fis.receiverSignatureBase64 || '',
+    signedAt: fis.signedAt || '',
+    signedByName: fis.signedByName || '',
+  };
 }
 
 const LOGO_URL = EWATT_LOGO_SRC;
@@ -130,6 +147,16 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
   const tedarikci = temiz(fis.tedarikci) || temiz(fis.teslimEden);
   const teslimEden = cikisFisiMi ? duzenleyen : tedarikci || 'Tedarikçi';
   const teslimAlan = cikisFisiMi ? musteriAdi || '—' : duzenleyen;
+  const imzalar = fisImzalari(fis);
+  // Stok/Parça çıkış fişleri imzasız üretilemez (diğer fiş türleri etkilenmez).
+  if (
+    cikisFisiMi &&
+    (!imzalar?.editorSignatureBase64 || !imzalar?.receiverSignatureBase64)
+  ) {
+    console.warn('[fisYazdir] İmzasız çıkış fişi üretimi engellendi.');
+    win.close();
+    return false;
+  }
 
   const toplamAdet = fis.items.reduce(
     (toplam, item) => toplam + (Number(item.miktar) || 0),
@@ -336,6 +363,11 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
       word-break: break-word;
     }
     .signature .sign-hint { font-size: 8.5pt; color: var(--muted); }
+    .signature .sign-image {
+      display: block; margin: 0 auto; max-width: 100%; max-height: 11mm;
+      width: auto; height: auto; object-fit: contain;
+    }
+    .signature .sign-time { margin-top: 1mm; font-size: 7.5pt; color: var(--muted); }
     footer {
       margin-top: 8mm;
       padding-top: 2mm;
@@ -401,15 +433,17 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
         <span class="role">${FIS_IMZA_BIR}</span>
         <div class="sign-box">
           <div class="sign-name">${escapeHtml(teslimEden)}</div>
-          <div class="sign-hint">(İmza)</div>
+          ${imzaGorselHtml(imzalar?.editorSignatureBase64, 'Düzenleyen imzası')}
         </div>
+        ${imzaZamaniHtml(imzalar?.signedAt)}
       </div>
       <div class="signature">
         <span class="role">${FIS_IMZA_IKI}</span>
         <div class="sign-box">
           <div class="sign-name">${escapeHtml(teslimAlan)}</div>
-          <div class="sign-hint">(İmza)</div>
+          ${imzaGorselHtml(imzalar?.receiverSignatureBase64, 'Teslim alan imzası')}
         </div>
+        ${imzaZamaniHtml(imzalar?.signedAt)}
       </div>
     </div>
 

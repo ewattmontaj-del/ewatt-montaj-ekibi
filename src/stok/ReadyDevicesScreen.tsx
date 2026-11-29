@@ -33,10 +33,13 @@ import {
   generateReadyDeviceSerials,
   readyDeviceBulkOutput,
   sellParts,
+  saveFisImzalar,
   serialAssignAndExit,
 } from './stokApi';
 import { parcaSecimEtiketi } from './parcaKodu';
 import { FisData, printFis } from './fisYazdir';
+import type { FisImzaBelgeTuru, FisImzaVerisi } from './fisImza';
+import { SignatureCaptureSheet } from './SignatureCaptureSheet';
 import { printDeviceLabels, printSmallDeviceLabels } from './Barcode128';
 import { downloadEwattLabelPdf, downloadEwattLabelPng } from './ewattLabel';
 import { ProductionEntryPanel } from './ProductionScreen';
@@ -75,6 +78,25 @@ interface PartSaleRow {
   key: number;
   partId: string;
   miktar: string;
+}
+
+/** Yazdırma/PDF isteği; imza tamamlanana kadar printFis çağrılmaz. */
+interface ImzaHedefi {
+  tur: FisImzaBelgeTuru;
+  islemId: string;
+  fis: FisData;
+  pdf: boolean;
+}
+
+/** Fiş üzerindeki imza alanlarını sheet'in başlangıç değerine çevirir. */
+function fisToImzaVerisi(fis: FisData | null | undefined): FisImzaVerisi | null {
+  if (!fis?.editorSignatureBase64 && !fis?.receiverSignatureBase64) return null;
+  return {
+    editorSignatureBase64: fis.editorSignatureBase64 || '',
+    receiverSignatureBase64: fis.receiverSignatureBase64 || '',
+    signedAt: fis.signedAt || '',
+    signedByName: fis.signedByName || '',
+  };
 }
 
 /** Yerel saat diliminde bugünün YYYY-MM-DD değeri. */
@@ -145,6 +167,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
   const [saleSaving, setSaleSaving] = useState(false);
   const [saleResult, setSaleResult] = useState<PartSaleResult | null>(null);
   const [saleFis, setSaleFis] = useState<FisData | null>(null);
+  const [imzaHedefi, setImzaHedefi] = useState<ImzaHedefi | null>(null);
 
   const parsedAdet = Number(adet);
   const deviceCount = Number.isInteger(parsedAdet) && parsedAdet >= 1 ? parsedAdet : 1;
@@ -404,6 +427,53 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
 
   const removeSaleRow = (key: number) => {
     setSaleRows((prev) => prev.filter((row) => row.key !== key));
+  };
+
+  /** Yazdır / PDF butonları doğrudan printFis çağırmaz; önce imza alınır. */
+  const imzaIste = (
+    fis: FisData | null,
+    tur: FisImzaBelgeTuru,
+    islemId: string,
+    pdf: boolean,
+    eksikMigrationMesaji: string
+  ) => {
+    if (!fis) return;
+    if (!fis.fisNo) {
+      onShowToast(eksikMigrationMesaji, 'error');
+      return;
+    }
+    if (pdf) onShowToast("Açılan pencerede Hedef olarak 'PDF olarak kaydet' seçin.", 'info');
+    setImzaHedefi({ tur, islemId, fis, pdf });
+  };
+
+  const handleImzaOnay = async (veri: FisImzaVerisi) => {
+    const hedef = imzaHedefi;
+    if (!hedef) return;
+
+    try {
+      // Kayıt başarısız olursa PDF üretilmez; sheet açık kalır ve hata gösterilir.
+      await saveFisImzalar(hedef.tur, hedef.islemId, veri);
+    } catch (error) {
+      onShowToast(error instanceof Error ? error.message : 'İmzalar kaydedilemedi.', 'error');
+      throw error;
+    }
+
+    const imzaliFis: FisData = {
+      ...hedef.fis,
+      editorSignatureBase64: veri.editorSignatureBase64,
+      receiverSignatureBase64: veri.receiverSignatureBase64,
+      signedAt: veri.signedAt,
+      signedByName: veri.signedByName,
+    };
+
+    if (hedef.tur === 'parca_cikis') setSaleFis(imzaliFis);
+    else setLastFis(imzaliFis);
+    setImzaHedefi(null);
+
+    const ok = printFis(imzaliFis);
+    if (!ok) {
+      onShowToast('Yazdırma penceresi engellendi. Popup iznini kontrol edin.', 'error');
+    }
   };
 
   const handleSaleSubmit = () => {
@@ -1262,40 +1332,29 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
 
             <div className="flex flex-wrap gap-2">
               <button
-                onClick={() => {
-                  if (!saleFis) return;
-                  if (!saleFis.fisNo) {
-                    onShowToast(
-                      'Fiş numarası bulunamadı. supabase/stok_schema_v10_parca_satis.sql dosyasını çalıştırın.',
-                      'error'
-                    );
-                    return;
-                  }
-                  const ok = printFis(saleFis);
-                  if (!ok) {
-                    onShowToast('Yazdırma penceresi engellendi. Popup iznini kontrol edin.', 'error');
-                  }
-                }}
+                onClick={() =>
+                  imzaIste(
+                    saleFis,
+                    'parca_cikis',
+                    saleResult?.islem_id || saleFis?.fisNo || '',
+                    false,
+                    'Fiş numarası bulunamadı. supabase/stok_schema_v10_parca_satis.sql dosyasını çalıştırın.'
+                  )
+                }
                 className={btnSecondary}
               >
                 <Printer className="w-4 h-4" /> Fişi Yazdır
               </button>
               <button
-                onClick={() => {
-                  if (!saleFis) return;
-                  if (!saleFis.fisNo) {
-                    onShowToast(
-                      'Fiş numarası bulunamadı. supabase/stok_schema_v10_parca_satis.sql dosyasını çalıştırın.',
-                      'error'
-                    );
-                    return;
-                  }
-                  onShowToast("Açılan pencerede Hedef olarak 'PDF olarak kaydet' seçin.", 'info');
-                  const ok = printFis(saleFis);
-                  if (!ok) {
-                    onShowToast('Yazdırma penceresi engellendi. Popup iznini kontrol edin.', 'error');
-                  }
-                }}
+                onClick={() =>
+                  imzaIste(
+                    saleFis,
+                    'parca_cikis',
+                    saleResult?.islem_id || saleFis?.fisNo || '',
+                    true,
+                    'Fiş numarası bulunamadı. supabase/stok_schema_v10_parca_satis.sql dosyasını çalıştırın.'
+                  )
+                }
                 className={btnSecondary}
               >
                 <FileDown className="w-4 h-4" /> PDF Olarak Kaydet
@@ -1550,38 +1609,29 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
 
             <div className="flex flex-wrap gap-2">
               <button
-                onClick={() => {
-                  if (!lastFis.fisNo) {
-                    onShowToast(
-                      'Fiş numarası bulunamadı. supabase/stok_schema_v7_toplu_cikis.sql dosyasını çalıştırın.',
-                      'error'
-                    );
-                    return;
-                  }
-                  const ok = printFis(lastFis);
-                  if (!ok) {
-                    onShowToast('Yazdırma penceresi engellendi. Popup iznini kontrol edin.', 'error');
-                  }
-                }}
+                onClick={() =>
+                  imzaIste(
+                    lastFis,
+                    'stok_cikis',
+                    result?.islem_id || lastFis.fisNo || '',
+                    false,
+                    'Fiş numarası bulunamadı. supabase/stok_schema_v7_toplu_cikis.sql dosyasını çalıştırın.'
+                  )
+                }
                 className={btnSecondary}
               >
                 <Printer className="w-4 h-4" /> Fişi Yazdır
               </button>
               <button
-                onClick={() => {
-                  if (!lastFis.fisNo) {
-                    onShowToast(
-                      'Fiş numarası bulunamadı. supabase/stok_schema_v7_toplu_cikis.sql dosyasını çalıştırın.',
-                      'error'
-                    );
-                    return;
-                  }
-                  onShowToast("Açılan pencerede Hedef olarak 'PDF olarak kaydet' seçin.", 'info');
-                  const ok = printFis(lastFis);
-                  if (!ok) {
-                    onShowToast('Yazdırma penceresi engellendi. Popup iznini kontrol edin.', 'error');
-                  }
-                }}
+                onClick={() =>
+                  imzaIste(
+                    lastFis,
+                    'stok_cikis',
+                    result?.islem_id || lastFis.fisNo || '',
+                    true,
+                    'Fiş numarası bulunamadı. supabase/stok_schema_v7_toplu_cikis.sql dosyasını çalıştırın.'
+                  )
+                }
                 className={btnSecondary}
               >
                 <FileDown className="w-4 h-4" /> PDF Olarak Kaydet
@@ -1921,6 +1971,20 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
           </div>
         )}
       </Modal>
+
+      <SignatureCaptureSheet
+        open={Boolean(imzaHedefi)}
+        editorName={
+          imzaHedefi?.fis.olusturan?.trim() ||
+          imzaHedefi?.fis.teslimEden?.trim() ||
+          defaultTeslimEden() ||
+          'EWATT Teknik Servis'
+        }
+        receiverName={imzaHedefi?.fis.musteriAdi || '—'}
+        initialSignatures={fisToImzaVerisi(imzaHedefi?.fis)}
+        onClose={() => setImzaHedefi(null)}
+        onConfirm={handleImzaOnay}
+      />
     </div>
   );
 };
