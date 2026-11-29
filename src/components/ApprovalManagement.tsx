@@ -11,29 +11,44 @@ import { isPermanentAdminEmail, normalizeRole, ROLE_OPTIONS, roleLabel } from '.
 import { notifyApp } from '../lib/appNotifications';
 import { formatTimeTR } from '../utils/dateFormat';
 import { UserAvatar } from './UserAvatar';
-import { 
-  ShieldCheck, 
-  UserCheck, 
-  UserX, 
-  Clock, 
-  Trash2, 
-  Mail, 
-  Briefcase, 
-  RefreshCw, 
+import {
+  ShieldCheck,
+  UserCheck,
+  UserX,
+  Clock,
+  Trash2,
+  Mail,
+  Briefcase,
+  RefreshCw,
   CheckCircle2,
-  Users
+  Users,
+  Lock,
+  Unlock,
+  KeyRound,
 } from 'lucide-react';
 
 interface ApprovalManagementProps {
   currentUser: AppUser;
   onShowToast: (message: string, type?: 'success' | 'error' | 'info') => void;
   onPendingCountChange?: (count: number) => void;
+  /** Sekme aktifken true; başka sekmeye geçince kilit kapanır. */
+  isActive?: boolean;
+}
+
+const LOCK_STORAGE_KEY = 'ewatt_approval_lock_sha256_v1';
+const SESSION_UNLOCK_KEY = 'ewatt_approval_lock_unlocked_v1';
+
+async function sha256Hex(value: string): Promise<string> {
+  const bytes = new TextEncoder().encode(value);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
   currentUser,
   onShowToast,
   onPendingCountChange,
+  isActive = true,
 }) => {
   const [users, setUsers] = useState<AppUser[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -41,11 +56,86 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
   const [lastCheckedTime, setLastCheckedTime] = useState<string>(() => formatTimeTR());
   const [actionInProgress, setActionInProgress] = useState<string | null>(null);
 
+  const [savedHash, setSavedHash] = useState<string | null>(() => localStorage.getItem(LOCK_STORAGE_KEY));
+  const [isUnlocked, setIsUnlocked] = useState<boolean>(() => sessionStorage.getItem(SESSION_UNLOCK_KEY) === '1' && !!localStorage.getItem(LOCK_STORAGE_KEY));
+  const [lockPassword, setLockPassword] = useState('');
+  const [lockPassword2, setLockPassword2] = useState('');
+  const [lockError, setLockError] = useState<string | null>(null);
+  const [lockBusy, setLockBusy] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
+
   const isManager =
     currentUser.role === 'Müdür' ||
     currentUser.role === 'Yönetici' ||
     currentUser.role === 'admin' ||
     currentUser.isFounder;
+
+  useEffect(() => {
+    if (!isActive) {
+      setIsUnlocked(false);
+      setChangingPassword(false);
+      setLockPassword('');
+      setLockPassword2('');
+      setLockError(null);
+      sessionStorage.removeItem(SESSION_UNLOCK_KEY);
+    }
+  }, [isActive]);
+
+  const lockNow = () => {
+    setIsUnlocked(false);
+    setChangingPassword(false);
+    setLockPassword('');
+    setLockPassword2('');
+    setLockError(null);
+    sessionStorage.removeItem(SESSION_UNLOCK_KEY);
+  };
+
+  const handleUnlock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLockError(null);
+    if (!savedHash) {
+      if (lockPassword.length < 6) { setLockError('Şifre en az 6 karakter olmalıdır.'); return; }
+      if (lockPassword !== lockPassword2) { setLockError('Şifreler eşleşmiyor.'); return; }
+      setLockBusy(true);
+      try {
+        const hash = await sha256Hex(lockPassword);
+        localStorage.setItem(LOCK_STORAGE_KEY, hash);
+        setSavedHash(hash);
+        setIsUnlocked(true);
+        sessionStorage.setItem(SESSION_UNLOCK_KEY, '1');
+        setLockPassword(''); setLockPassword2('');
+        onShowToast('Onay yönetimi erişim şifresi oluşturuldu.', 'success');
+      } catch { setLockError('Şifre oluşturulamadı.'); }
+      finally { setLockBusy(false); }
+      return;
+    }
+    setLockBusy(true);
+    try {
+      const hash = await sha256Hex(lockPassword);
+      if (hash !== savedHash) { setLockError('Hatalı şifre.'); return; }
+      setIsUnlocked(true);
+      sessionStorage.setItem(SESSION_UNLOCK_KEY, '1');
+      setLockPassword(''); setLockError(null);
+    } catch { setLockError('Doğrulama yapılamadı.'); }
+    finally { setLockBusy(false); }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLockError(null);
+    if (lockPassword.length < 6) { setLockError('Yeni şifre en az 6 karakter olmalıdır.'); return; }
+    if (lockPassword !== lockPassword2) { setLockError('Şifreler eşleşmiyor.'); return; }
+    setLockBusy(true);
+    try {
+      const hash = await sha256Hex(lockPassword);
+      localStorage.setItem(LOCK_STORAGE_KEY, hash);
+      setSavedHash(hash);
+      setChangingPassword(false);
+      setLockPassword(''); setLockPassword2('');
+      onShowToast('Erişim şifresi güncellendi.', 'success');
+    } catch { setLockError('Şifre güncellenemedi.'); }
+    finally { setLockBusy(false); }
+  };
 
   const loadUsers = async (silent = false) => {
     if (!silent) setIsLoading(true);
@@ -65,10 +155,11 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
   };
 
   useEffect(() => {
+    if (!isUnlocked) return;
     loadUsers();
     const interval = setInterval(() => loadUsers(true), 3000);
     return () => clearInterval(interval);
-  }, []);
+  }, [isUnlocked]);
 
   const handleApprove = async (user: AppUser) => {
     if (!isManager) {
@@ -189,6 +280,57 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
   const approvedUsers = users.filter((u) => u.approvalStatus === 'approved');
   const rejectedUsers = users.filter((u) => u.approvalStatus === 'rejected');
 
+  if (!isUnlocked || (changingPassword && isUnlocked)) {
+    const creating = !savedHash;
+    return (
+      <div className="max-w-md mx-auto py-10 px-2">
+        <div className="neon-glow-card rounded-2xl p-6 sm:p-8 border border-slate-700/60 shadow-xl">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="w-11 h-11 rounded-xl bg-[#2D9CDB]/15 border border-[#2D9CDB]/40 flex items-center justify-center">
+              {creating ? <KeyRound className="w-5 h-5 text-[#2ED9A0]" /> : <Lock className="w-5 h-5 text-[#2ED9A0]" />}
+            </div>
+            <div>
+              <h3 className="text-lg font-black text-white">
+                {changingPassword ? 'Erişim Şifresini Değiştir' : creating ? 'Onay Yönetimi Erişim Şifresi Oluştur' : 'Güvenlik Doğrulaması'}
+              </h3>
+              <p className="text-xs text-gray-400">
+                {changingPassword ? 'Yeni şifrenizi belirleyin.' : creating ? 'Bu sekmeyi korumak için bir erişim şifresi belirleyin.' : 'Devam etmek için erişim şifresini girin.'}
+              </p>
+            </div>
+          </div>
+          <form onSubmit={changingPassword ? handleChangePassword : handleUnlock} className="space-y-3">
+            <input
+              type="password"
+              value={lockPassword}
+              onChange={(e) => setLockPassword(e.target.value)}
+              placeholder={changingPassword || creating ? 'Yeni şifre (en az 6 karakter)' : 'Erişim şifresi'}
+              className="w-full px-4 py-3 rounded-xl border border-gray-700 bg-[#0e1b33] text-white text-base sm:text-sm focus:outline-hidden focus:border-[#2ED9A0]"
+              autoFocus
+            />
+            {(creating || changingPassword) && (
+              <input
+                type="password"
+                value={lockPassword2}
+                onChange={(e) => setLockPassword2(e.target.value)}
+                placeholder="Şifre tekrar"
+                className="w-full px-4 py-3 rounded-xl border border-gray-700 bg-[#0e1b33] text-white text-base sm:text-sm focus:outline-hidden focus:border-[#2ED9A0]"
+              />
+            )}
+            {lockError && <p className="text-xs font-semibold text-red-300">{lockError}</p>}
+            <div className="flex gap-2">
+              {changingPassword && (
+                <button type="button" onClick={() => { setChangingPassword(false); setLockPassword(''); setLockPassword2(''); setLockError(null); }} className="flex-1 px-4 py-3 rounded-xl border border-gray-600 text-gray-200 text-sm font-bold cursor-pointer">Vazgeç</button>
+              )}
+              <button type="submit" disabled={lockBusy} className="flex-1 px-4 py-3 rounded-xl bg-gradient-to-r from-[#2D9CDB] to-[#2ED9A0] text-[#0B132B] text-sm font-black cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2">
+                <Unlock className="w-4 h-4" /> {lockBusy ? 'İşleniyor...' : changingPassword ? 'Şifreyi Güncelle' : creating ? 'Şifre Oluştur' : 'Giriş Yap'}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6 pb-12 text-slate-100">
       {/* Header with Neon Frame */}
@@ -212,13 +354,29 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
           </p>
         </div>
 
-        <button
-          onClick={() => loadUsers(false)}
-          className="self-start sm:self-auto px-4 py-2.5 rounded-xl border border-[#2D9CDB]/40 bg-[#0e1b33] hover:bg-[#1a3158] text-xs font-bold text-[#2ED9A0] flex items-center gap-2 cursor-pointer transition-colors"
-        >
-          <RefreshCw className={`w-4 h-4 text-[#2D9CDB] ${isLoading ? 'animate-spin' : ''}`} />
-          <span>Yenile</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            onClick={() => { setChangingPassword(true); setLockPassword(''); setLockPassword2(''); setLockError(null); }}
+            className="px-3 py-2.5 rounded-xl border border-amber-400/40 bg-[#0e1b33] hover:bg-[#1a3158] text-xs font-bold text-amber-300 flex items-center gap-2 cursor-pointer transition-colors"
+          >
+            <KeyRound className="w-4 h-4" />
+            <span>Şifreyi Değiştir</span>
+          </button>
+          <button
+            onClick={lockNow}
+            className="px-3 py-2.5 rounded-xl border border-red-400/40 bg-[#0e1b33] hover:bg-[#1a3158] text-xs font-bold text-red-300 flex items-center gap-2 cursor-pointer transition-colors"
+          >
+            <Lock className="w-4 h-4" />
+            <span>Şimdi Kilitle</span>
+          </button>
+          <button
+            onClick={() => loadUsers(false)}
+            className="px-4 py-2.5 rounded-xl border border-[#2D9CDB]/40 bg-[#0e1b33] hover:bg-[#1a3158] text-xs font-bold text-[#2ED9A0] flex items-center gap-2 cursor-pointer transition-colors"
+          >
+            <RefreshCw className={`w-4 h-4 text-[#2D9CDB] ${isLoading ? 'animate-spin' : ''}`} />
+            <span>Yenile</span>
+          </button>
+        </div>
       </div>
 
       {/* Hata Mesajı Banner'ı */}

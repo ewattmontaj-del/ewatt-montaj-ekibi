@@ -968,6 +968,7 @@ export default function App() {
             currentUser={user}
             onShowToast={showToast}
             onPendingCountChange={setPendingApprovalsCount}
+            isActive={visibleTab === 'onaylar'}
           />
         )}
 
