@@ -587,8 +587,8 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
     : null;
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="neon-glow-card rounded-2xl max-w-xl w-full shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 my-8 text-white">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/70 backdrop-blur-xs flex items-start sm:items-center justify-center p-4">
+      <div className="neon-glow-card rounded-2xl max-w-xl w-full shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 my-4 sm:my-8 max-h-[calc(100dvh-2rem)] flex flex-col text-white">
         {/* Header */}
         <div className="bg-[#0e1b33] text-white px-4 sm:px-6 py-4 flex items-center justify-between gap-2 border-b border-[#2D9CDB]/30">
           <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -627,7 +627,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[82vh] overflow-y-auto">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4 min-h-0 flex-1 overflow-y-auto">
           {error && (
             <div className="p-3 bg-red-950/60 border border-red-500/60 rounded-xl text-red-200 text-sm font-semibold flex items-center gap-2">
               <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
@@ -984,7 +984,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
                 value={complaint}
                 onChange={(e) => setComplaint(e.target.value)}
                 placeholder="Müşteri ne dedi? Örnek: Şarj etmiyor, ışık yanmıyor..."
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-700 focus:outline-none focus:ring-2 focus:ring-[#2ED9A0] text-sm font-medium text-white bg-[#0e1b33] focus:bg-[#10203d]"
+                className="w-full px-3.5 py-2.5 min-h-11 sm:min-h-0 rounded-xl border border-slate-700 focus:outline-none focus:ring-2 focus:ring-[#2ED9A0] text-base sm:text-sm font-medium text-white bg-[#0e1b33] focus:bg-[#10203d]"
                 required
               />
             </div>
@@ -1000,7 +1000,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
                 value={technician}
                 onChange={(e) => setTechnician(e.target.value)}
                 placeholder="Örn: Yasin"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-700 focus:outline-none focus:ring-2 focus:ring-[#2ED9A0] text-sm font-medium text-white bg-[#0e1b33] focus:bg-[#10203d]"
+                className="w-full px-3.5 py-2.5 min-h-11 sm:min-h-0 rounded-xl border border-slate-700 focus:outline-none focus:ring-2 focus:ring-[#2ED9A0] text-base sm:text-sm font-medium text-white bg-[#0e1b33] focus:bg-[#10203d]"
                 required
               />
             </div>
@@ -1019,7 +1019,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
                 value={replacedParts}
                 onChange={(e) => setReplacedParts(e.target.value)}
                 placeholder="Bizim değiştirdiğimiz parçalar. Örnek: Kontaktör değişti, kart tamir edildi..."
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-700 focus:outline-none focus:ring-2 focus:ring-[#2ED9A0] text-sm font-medium text-white bg-[#0e1b33] focus:bg-[#10203d]"
+                className="w-full px-3.5 py-2.5 min-h-11 sm:min-h-0 rounded-xl border border-slate-700 focus:outline-none focus:ring-2 focus:ring-[#2ED9A0] text-base sm:text-sm font-medium text-white bg-[#0e1b33] focus:bg-[#10203d]"
               />
             </div>
           </div>

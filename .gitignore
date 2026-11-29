@@ -31,3 +31,6 @@ data/
 # Yerel araç durumları (AI Studio / Netlify CLI)
 .aistudio/
 .netlify/
+
+.vercel
+.env*

@@ -274,11 +274,11 @@ export const Panel: React.FC<PanelProps> = ({
               key={item.status}
               className="neon-glow-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between"
             >
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-bold text-gray-300 uppercase tracking-wider">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <span className="text-xs font-bold text-gray-300 uppercase tracking-wider min-w-0 break-words">
                   {item.status}
                 </span>
-                <div className="w-8 h-8 rounded-lg bg-[#0e1b33] flex items-center justify-center border border-[#2D9CDB]/30">
+                <div className="w-8 h-8 rounded-lg bg-[#0e1b33] flex items-center justify-center border border-[#2D9CDB]/30 shrink-0">
                   {item.icon}
                 </div>
               </div>

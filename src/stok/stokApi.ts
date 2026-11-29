@@ -14,7 +14,9 @@ import {
   BulkProductionResult,
   DizgiAraStokBakiyesi,
   DizgiAraStokCekSonucu,
+  DizgiAraStokHareketi,
   DizgiDurumu,
+  DizgiKkDetay,
   DizgiPortalKayit,
   DizgiPublicKayit,
   isAksesuar,
@@ -1471,4 +1473,53 @@ export async function onaylaDizgiKk(input: DizgiKkOnayInput): Promise<DizgiKkOna
   });
   if (error) throw dizgiRpcError(error, 'Kalite kontrol kabul/red kaydedilemedi.');
   return data as DizgiKkOnaySonucu;
+}
+
+/* ------------------------------------------------------------------ */
+/* Kart Dizgi yönetim paneli için salt okunur ek veriler                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * KK kabul/red alanlarını admin tarafında okur. Erişim anahtarı (public_token)
+ * seçilmez; hata durumunda boş döner ve ekran mevcut paket listesine düşer.
+ */
+type DizgiParcelaIliskisi = Array<{ ad: string; kod?: string | null }> | {
+  ad: string;
+  kod?: string | null;
+} | null;
+
+function tekParca(response: DizgiParcelaIliskisi | undefined): { ad: string; kod?: string | null } | null {
+  return Array.isArray(response) ? response[0] ?? null : response ?? null;
+}
+
+export async function fetchDizgiKkDetaylari(): Promise<DizgiKkDetay[]> {
+  requireStokAdmin();
+  const { data, error } = await supabase
+    .from('stok_kart_dizgi')
+    .select(
+      'id,takip_kodu,part_id,adet,durum,saglam_adet,hatali_adet,qc_notu,qc_yapan,kk_kabul_adet,kk_red_adet,kk_red_notu,durum_gecmisi,created_at,updated_at,completed_at,stok_parts(ad,kod)'
+    )
+    .order('created_at', { ascending: false });
+  if (error) {
+    throw new Error(`KK detayları okunamadı: ${error.message || 'Bilinmeyen hata'}`);
+  }
+  type Satir = Omit<DizgiKkDetay, 'stok_parts'> & { stok_parts?: DizgiParcelaIliskisi };
+  const satirlar = (data || []) as unknown as Satir[];
+  return satirlar.map((satir) => ({ ...satir, stok_parts: tekParca(satir.stok_parts) }));
+}
+
+/** DIP ara stok hareket geçmişi (salt okunur). */
+export async function fetchDizgiAraStokHareketleri(): Promise<DizgiAraStokHareketi[]> {
+  requireStokAdmin();
+  const { data, error } = await supabase
+    .from('stok_dizgi_ara_stok_hareketler')
+    .select('id,part_id,miktar,neden,takip_kodu,olusturan,created_at,stok_parts(ad,kod)')
+    .order('created_at', { ascending: false })
+    .limit(500);
+  if (error) {
+    throw new Error(`Ara stok hareketleri okunamadı: ${error.message || 'Bilinmeyen hata'}`);
+  }
+  type Satir = Omit<DizgiAraStokHareketi, 'stok_parts'> & { stok_parts?: DizgiParcelaIliskisi };
+  const satirlar = (data || []) as unknown as Satir[];
+  return satirlar.map((satir) => ({ ...satir, stok_parts: tekParca(satir.stok_parts) }));
 }

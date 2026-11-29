@@ -93,8 +93,8 @@ export const ShippingModal: React.FC<ShippingModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[60] overflow-y-auto bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="rounded-2xl max-w-md w-full shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 my-8 bg-[#0f1a2e] text-white border border-[#1e2d47]">
+    <div className="fixed inset-0 z-[60] overflow-y-auto bg-black/70 backdrop-blur-xs flex items-start sm:items-center justify-center p-4">
+      <div className="rounded-2xl max-w-md w-full shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 my-4 sm:my-8 max-h-[calc(100dvh-2rem)] flex flex-col bg-[#0f1a2e] text-white border border-[#1e2d47]">
         {/* Header */}
         <div className="bg-[#0f1a2e] text-white px-5 py-4 flex items-center justify-between border-b border-[#1e2d47]">
           <div className="flex items-center gap-3">
@@ -119,7 +119,7 @@ export const ShippingModal: React.FC<ShippingModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-4 min-h-0 flex-1 overflow-y-auto">
           {error && (
             <div className="p-3 bg-red-950/60 border border-red-500/60 rounded-xl text-red-200 text-sm font-semibold flex items-center gap-2">
               <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
@@ -143,7 +143,7 @@ export const ShippingModal: React.FC<ShippingModalProps> = ({
               onChange={(e) => setCarrier(e.target.value)}
               disabled={isSaving}
               required
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#1e2d47] focus:outline-none focus:ring-2 focus:ring-emerald-400 text-base font-medium text-white bg-[#0b1526] focus:bg-[#0f1a2e] cursor-pointer disabled:opacity-50"
+              className="w-full px-3.5 py-2.5 min-h-11 sm:min-h-0 rounded-xl border border-[#1e2d47] focus:outline-none focus:ring-2 focus:ring-emerald-400 text-base sm:text-sm font-medium text-white bg-[#0b1526] focus:bg-[#0f1a2e] cursor-pointer disabled:opacity-50"
             >
               <option value="" className="bg-[#0f1a2e] text-white">
                 Seçiniz
@@ -173,7 +173,7 @@ export const ShippingModal: React.FC<ShippingModalProps> = ({
               disabled={isSaving}
               required
               placeholder="Örn: 1234567890"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#1e2d47] focus:outline-none focus:ring-2 focus:ring-emerald-400 text-base font-medium text-white bg-[#0b1526] focus:bg-[#0f1a2e] disabled:opacity-50"
+              className="w-full px-3.5 py-2.5 min-h-11 sm:min-h-0 rounded-xl border border-[#1e2d47] focus:outline-none focus:ring-2 focus:ring-emerald-400 text-base sm:text-sm font-medium text-white bg-[#0b1526] focus:bg-[#0f1a2e] disabled:opacity-50"
             />
           </div>
 
@@ -189,7 +189,7 @@ export const ShippingModal: React.FC<ShippingModalProps> = ({
             <button
               type="submit"
               disabled={isSaving}
-              className="w-full sm:w-auto px-6 py-2.5 bg-emerald-400 hover:bg-emerald-300 active:bg-emerald-500 text-[#0f1a2e] font-black rounded-xl text-sm transition-all shadow-lg cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
+              className="w-full sm:w-auto px-6 py-2.5 min-h-11 sm:min-h-0 bg-emerald-400 hover:bg-emerald-300 active:bg-emerald-500 text-[#0f1a2e] font-black rounded-xl text-sm transition-all shadow-lg cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
             >
               <Truck className="w-4 h-4" />
               <span>{isSaving ? 'Kaydediliyor…' : 'Kaydet'}</span>

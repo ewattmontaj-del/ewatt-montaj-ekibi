@@ -154,14 +154,14 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
             Parça, model, reçete ve seri numaralı üretim takibi. Stok yalnızca hareketlerle değişir.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {!isStokAdmin && (
             <span
-              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-bold text-amber-700 dark:text-amber-300 whitespace-nowrap"
+              className="inline-flex max-w-full items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-bold text-amber-700 dark:text-amber-300"
               title="Veri görüntülenebilir; değişiklik ve stok hareketi için admin yetkisi gereklidir."
             >
               <LockKeyhole className="w-3.5 h-3.5 shrink-0" />
-              Sadece Görüntüleme Modu (Düzenleme/Çıkış: Admin)
+              <span className="break-words sm:whitespace-nowrap">Sadece Görüntüleme Modu (Düzenleme/Çıkış: Admin)</span>
             </span>
           )}
           {lastUpdated && (

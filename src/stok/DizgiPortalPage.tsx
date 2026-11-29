@@ -351,7 +351,7 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
       </button>
 
       {bildirimPanel && (
-        <div className={`fixed inset-x-3 bottom-3 z-50 max-h-[70vh] overflow-hidden rounded-2xl border shadow-2xl sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[min(360px,calc(100vw-24px))] ${
+        <div className={`fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-[60] max-h-[70dvh] overflow-hidden rounded-2xl border shadow-2xl sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[min(360px,calc(100vw-24px))] ${
           koyu ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-white'
         }`}>
           <div className={`flex items-center justify-between gap-2 border-b px-3 py-2.5 ${

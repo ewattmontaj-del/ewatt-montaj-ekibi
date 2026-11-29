@@ -80,7 +80,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ dizgiOnly = 
   };
 
   return (
-    <div ref={containerRef} className="shrink-0 sm:relative">
+    <div ref={containerRef} className="shrink-0 relative">
       <button
         onClick={() => setOpen((v) => !v)}
         title="Bildirimler"
@@ -96,7 +96,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ dizgiOnly = 
       </button>
 
       {open && (
-        <div className="absolute left-auto right-1 top-full mt-2 w-[min(400px,calc(100vw-32px))] max-h-[70vh] overflow-y-auto neon-glow-card rounded-2xl z-50 shadow-2xl border border-slate-700 sm:right-0 sm:w-[min(22rem,calc(100vw-2rem))] sm:max-h-none sm:overflow-hidden">
+        <div className="absolute left-auto right-1 top-full mt-2 w-[min(400px,calc(100vw-32px))] max-h-[min(70vh,calc(100dvh-5rem))] overflow-y-auto neon-glow-card rounded-2xl z-50 shadow-2xl border border-slate-700 sm:right-0 sm:w-[min(22rem,calc(100vw-2rem))]">
           <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-slate-700 bg-[#0e1b33]">
             <div className="flex items-center gap-2">
               <Bell className="w-4 h-4 text-[#2D9CDB]" />

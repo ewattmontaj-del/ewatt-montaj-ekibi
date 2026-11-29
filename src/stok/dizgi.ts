@@ -4,7 +4,16 @@
 // ekranların doğru butonu göstermesi içindir.
 
 import { parcaGorunenAd, parcaKodu } from './parcaKodu';
-import { DizgiDurumu, partTypeLabel } from './types';
+import { formatDateTime } from './ui';
+import {
+  DizgiAraStokBakiyesi,
+  DizgiAraStokHareketi,
+  DizgiDurumu,
+  DizgiGecmisAdimi,
+  DizgiHareketKaydi,
+  DizgiRaporSatiri,
+  partTypeLabel,
+} from './types';
 
 export const DIZGI_FASON_VARSAYILAN = 'DIP Dizgi';
 export const DIZGI_ALICI_BIRIM = 'EWatt Şarj Montaj Ekibi';
@@ -243,4 +252,302 @@ export function dizgiSonrakiAdim(
   const index = dizgiAsamaSirasi(durum);
   if (index < 0 || dizgiSaltOkunurMu(durum)) return null;
   return DIZGI_ASAMALAR[index + 1] || null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Kart Dizgi yönetim paneli: filtre, geçmiş, rapor ve CSV yardımcıları   */
+/* ------------------------------------------------------------------ */
+
+export type DizgiBolum = 'genel' | 'smd' | 'dip' | 'ara' | 'kk' | 'hazir' | 'gecmis' | 'rapor';
+
+export const DIZGI_BOLUMLER: { id: DizgiBolum; label: string }[] = [
+  { id: 'genel', label: 'Genel Bakış' },
+  { id: 'smd', label: 'SMD' },
+  { id: 'dip', label: 'DIP' },
+  { id: 'ara', label: 'Ara Stok' },
+  { id: 'kk', label: 'Kalite Kontrol' },
+  { id: 'hazir', label: 'Hazır Kart Stoku' },
+  { id: 'gecmis', label: 'Üretim Geçmişi' },
+  { id: 'rapor', label: 'Raporlama' },
+];
+
+const DIZGI_SMD_DURUMLARI = ['gonderildi', 'smd_teslim_alindi', 'smd_diziliyor'];
+const DIZGI_DIP_DURUMLARI = ['dip_devredildi', 'dip_diziliyor'];
+
+/** UI filtresi için paketin hangi hatta olduğunu döner. Sıra/kilit değiştirmez. */
+export function dizgiBolumGrubu(durum: string | null | undefined): DizgiBolum {
+  if (!durum) return 'genel';
+  if (DIZGI_SMD_DURUMLARI.includes(durum)) return 'smd';
+  if (DIZGI_DIP_DURUMLARI.includes(durum)) return 'dip';
+  if (durum === 'smd_ara_stokta') return 'ara';
+  if (durum === 'ewatt_devredildi' || durum === 'stok_onaylandi') return 'kk';
+  return 'genel';
+}
+
+/** Rapor ve geçmiş için ortak kayıt şekli. */
+export interface DizgiKayitGirdisi {
+  id: string;
+  takip_kodu?: string | null;
+  part_id: string;
+  part_ad: string;
+  part_kod?: string | null;
+  adet: number;
+  durum?: string | null;
+  saglam_adet?: number | null;
+  hatali_adet?: number | null;
+  kk_kabul_adet?: number | null;
+  kk_red_adet?: number | null;
+  kk_red_notu?: string | null;
+  qc_yapan?: string | null;
+  durum_gecmisi?: DizgiGecmisAdimi[] | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  completed_at?: string | null;
+}
+
+const pozitifAdet = (deger: unknown): number =>
+  Math.max(0, Math.trunc(Number(deger) || 0));
+
+/** Tarih filtresi: bitiş günü dahil edilir. */
+export function dizgiTarihAraliginda(
+  tarih: string | null | undefined,
+  baslangic: string,
+  bitis: string
+): boolean {
+  if (!tarih) return !baslangic && !bitis;
+  const zaman = new Date(tarih).getTime();
+  if (!Number.isFinite(zaman)) return false;
+  if (baslangic) {
+    const bas = new Date(`${baslangic}T00:00:00`).getTime();
+    if (Number.isFinite(bas) && zaman < bas) return false;
+  }
+  if (bitis) {
+    const bit = new Date(`${bitis}T23:59:59.999`).getTime();
+    if (Number.isFinite(bit) && zaman > bit) return false;
+  }
+  return true;
+}
+
+/**
+ * Kart/model bazlı üretim raporu.
+ * `smd_ara_stokta` paketleri terminaldir; adedi ara stok satırında bulunduğu
+ * için talep/ham toplamlara tekrar eklenmez (çift sayım engellenir).
+ */
+export function dizgiRaporHesapla(
+  kayitlar: DizgiKayitGirdisi[],
+  araStok: DizgiAraStokBakiyesi[]
+): DizgiRaporSatiri[] {
+  const satirlar = new Map<string, DizgiRaporSatiri>();
+  const satirAl = (girdi: {
+    part_id: string;
+    part_ad?: string | null;
+    part_kod?: string | null;
+  }): DizgiRaporSatiri => {
+    let satir = satirlar.get(girdi.part_id);
+    if (!satir) {
+      satir = {
+        part_id: girdi.part_id,
+        part_ad: girdi.part_ad || 'Parça',
+        part_kod: girdi.part_kod || null,
+        talep: 0,
+        smd: 0,
+        dip: 0,
+        araStok: 0,
+        kkBekleyen: 0,
+        kabul: 0,
+        red: 0,
+        hazirStok: 0,
+        tamamlanan: 0,
+      };
+      satirlar.set(girdi.part_id, satir);
+    }
+    if (!satir.part_ad || satir.part_ad === 'Parça') {
+      satir.part_ad = girdi.part_ad || satir.part_ad;
+    }
+    if (!satir.part_kod && girdi.part_kod) satir.part_kod = girdi.part_kod;
+    return satir;
+  };
+
+  kayitlar.forEach((kayit) => {
+    if (!kayit.part_id || kayit.durum === 'smd_ara_stokta') return;
+    const satir = satirAl(kayit);
+    const adet = pozitifAdet(kayit.adet);
+    satir.talep += adet;
+
+    if (DIZGI_SMD_DURUMLARI.includes(kayit.durum || '')) satir.smd += adet;
+    if (DIZGI_DIP_DURUMLARI.includes(kayit.durum || '')) satir.dip += adet;
+    if (kayit.durum === 'ewatt_devredildi') satir.kkBekleyen += adet;
+
+    if (kayit.durum === 'stok_onaylandi') {
+      const kabul = pozitifAdet(kayit.kk_kabul_adet ?? kayit.saglam_adet ?? kayit.adet);
+      const red = pozitifAdet(kayit.kk_red_adet ?? kayit.hatali_adet);
+      satir.kabul += kabul;
+      satir.red += red;
+      satir.hazirStok += kabul;
+      satir.tamamlanan += kabul;
+    }
+  });
+
+  araStok.forEach((row) => {
+    if (!row.part_id) return;
+    satirAl(row).araStok += pozitifAdet(row.adet);
+  });
+
+  return [...satirlar.values()].sort(
+    (a, b) => a.part_ad.localeCompare(b.part_ad, 'tr') || (b.talep || 0) - (a.talep || 0)
+  );
+}
+
+const ARA_STOK_NEDEN_LABEL: Record<string, string> = {
+  smd_tamamlandi: 'SMD tamamlandı — ara stoğa alındı',
+  dipye_gonderildi: 'Ara stoktan DIP dizgiye gönderildi',
+  duzeltme: 'Ara stok düzeltmesi',
+};
+
+/** Paket adım geçmişi + ara stok hareketleri + KK sonucu tek listede. */
+export function dizgiGecmisKayitlari(
+  kayitlar: DizgiKayitGirdisi[],
+  hareketler: DizgiAraStokHareketi[]
+): DizgiHareketKaydi[] {
+  const kayitlarList: DizgiHareketKaydi[] = [];
+
+  kayitlar.forEach((kayit) => {
+    const adimlar = Array.isArray(kayit.durum_gecmisi) ? kayit.durum_gecmisi : [];
+    const sonAsama = adimlar.length > 0 ? adimlar[adimlar.length - 1]?.asama : null;
+    adimlar.forEach((adim, index) => {
+      kayitlarList.push({
+        id: `${kayit.id}-${index}`,
+        zaman: adim.zaman,
+        takip_kodu: kayit.takip_kodu,
+        part_ad: kayit.part_ad,
+        part_kod: kayit.part_kod,
+        asama: dizgiDurumLabel(adim.asama),
+        not: adim.not,
+        yapan: adim.yapan,
+        adet: kayit.adet,
+        kaynak: 'paket',
+      });
+    });
+
+    // B2: durum_gecmisi son adımı zaten stok_onaylandi ise KK satırını tekrar ekleme.
+    if (kayit.durum === 'stok_onaylandi' && sonAsama !== 'stok_onaylandi') {
+      const kabul = pozitifAdet(kayit.kk_kabul_adet ?? kayit.saglam_adet ?? kayit.adet);
+      const red = pozitifAdet(kayit.kk_red_adet ?? kayit.hatali_adet);
+      kayitlarList.push({
+        id: `${kayit.id}-kk`,
+        zaman: kayit.completed_at || kayit.updated_at || kayit.created_at || new Date().toISOString(),
+        takip_kodu: kayit.takip_kodu,
+        part_ad: kayit.part_ad,
+        part_kod: kayit.part_kod,
+        asama: `Kalite Kontrol — ${kabul} kabul / ${red} red`,
+        not: kayit.kk_red_notu || null,
+        yapan: kayit.qc_yapan,
+        adet: kabul,
+        kaynak: 'kk',
+      });
+    }
+  });
+
+  hareketler.forEach((hareket) => {
+    kayitlarList.push({
+      id: hareket.id,
+      zaman: hareket.created_at,
+      takip_kodu: hareket.takip_kodu,
+      part_ad: hareket.stok_parts?.ad || 'Parça',
+      part_kod: hareket.stok_parts?.kod || null,
+      asama: ARA_STOK_NEDEN_LABEL[hareket.neden] || hareket.neden,
+      not: null,
+      yapan: hareket.olusturan,
+      adet: hareket.miktar,
+      kaynak: 'ara_stok',
+    });
+  });
+
+  const zamanMs = (deger: string | null | undefined): number => {
+    const ms = new Date(deger || '').getTime();
+    return Number.isFinite(ms) ? ms : Number.NEGATIVE_INFINITY;
+  };
+  return kayitlarList.sort((a, b) => {
+    const fark = zamanMs(b.zaman) - zamanMs(a.zaman);
+    if (fark !== 0) return fark;
+    // B9: eş/bozuk zamanlarda deterministik sıralama.
+    return a.id.localeCompare(b.id, 'tr');
+  });
+}
+
+/** CSV hücresi: formül enjeksiyonu ve çift tırnak kaçışı uygular. */
+function csvHucre(deger: unknown): string {
+  let metin = String(deger ?? '').replace(/"/g, '""');
+  if (/^[=+\-@\t\r]/.test(metin)) metin = `'${metin}`;
+  return `"${metin}"`;
+}
+
+function csvSatir(degerler: unknown[]): string {
+  return degerler.map(csvHucre).join(';');
+}
+
+/** Excel (TR) için UTF-8 BOM ve noktalı virgül ayracı. */
+export function dizgiRaporCsv(satirlar: DizgiRaporSatiri[]): string {
+  const baslik = csvSatir([
+    'Kart / Model',
+    'Kod',
+    'Talep',
+    'SMD',
+    'DIP',
+    'Ara Stok',
+    'KK Bekleyen',
+    'Kabul',
+    'Red',
+    'Hazır Kart Stoğu',
+    'Stoğa Alınan Net',
+  ]);
+  return `\uFEFF${[
+    baslik,
+    ...satirlar.map((s) =>
+      csvSatir([
+        s.part_ad,
+        s.part_kod,
+        s.talep,
+        s.smd,
+        s.dip,
+        s.araStok,
+        s.kkBekleyen,
+        s.kabul,
+        s.red,
+        s.hazirStok,
+        s.tamamlanan,
+      ])
+    ),
+  ].join('\r\n')}`;
+}
+
+/** Üretim geçmişi CSV'si; token veya hassas alan içermez. */
+export function dizgiGecmisCsv(kayitlar: DizgiHareketKaydi[]): string {
+  const baslik = csvSatir([
+    'Tarih / Saat',
+    'Takip Kodu',
+    'Kart / Model',
+    'Kod',
+    'İşlem',
+    'Adet',
+    'Yapan',
+    'Not',
+    'Kaynak',
+  ]);
+  return `\uFEFF${[
+    baslik,
+    ...kayitlar.map((k) =>
+      csvSatir([
+        formatDateTime(k.zaman),
+        k.takip_kodu,
+        k.part_ad,
+        k.part_kod,
+        k.asama,
+        k.adet,
+        k.yapan ? dizgiFirmaAdi(k.yapan) : '',
+        k.not,
+        k.kaynak,
+      ])
+    ),
+  ].join('\r\n')}`;
 }

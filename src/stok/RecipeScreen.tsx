@@ -569,7 +569,7 @@ export const RecipeScreen: React.FC<Props> = ({
               className={`${inputCls} font-mono uppercase`}
             />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Tür" required>
               <select
                 value={newPart.tur}
@@ -602,7 +602,7 @@ export const RecipeScreen: React.FC<Props> = ({
           </div>
           {newPart.tur === 'kablo' && (
             <div className="rounded-xl border border-[#2D9CDB]/30 bg-[#0e1b33] p-3 space-y-3">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <Field label="Ön ek (opsiyonel)">
                   <input
                     value={newPart.kabloOnEk}

@@ -5,19 +5,19 @@ import { formatDateTR, formatDateTimeTR } from '../utils/dateFormat';
 export const cardCls = 'neon-glow-card rounded-2xl border border-[#1E3A5F]';
 
 export const inputCls =
-  'w-full rounded-xl bg-[#0e1b33] border border-[#2D9CDB]/30 px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#2ED9A0] transition-colors';
+  'w-full min-h-11 sm:min-h-0 rounded-xl bg-[#0e1b33] border border-[#2D9CDB]/30 px-3 py-2 text-base sm:text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#2ED9A0] transition-colors';
 
 export const btnPrimary =
-  'inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#5EBE2F] hover:bg-[#4fa327] active:bg-[#438e21] text-white font-bold text-sm transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
+  'inline-flex min-h-11 sm:min-h-0 items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#5EBE2F] hover:bg-[#4fa327] active:bg-[#438e21] text-white font-bold text-sm transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
 
 export const btnSecondary =
-  'inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#0e1b33] hover:bg-[#152a4e] border border-[#2D9CDB]/40 text-gray-200 font-bold text-sm transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
+  'inline-flex min-h-11 sm:min-h-0 items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#0e1b33] hover:bg-[#152a4e] border border-[#2D9CDB]/40 text-gray-200 font-bold text-sm transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
 
 export const btnGhost =
-  'inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0e1b33] hover:bg-[#152a4e] border border-[#2D9CDB]/30 text-gray-300 font-bold text-xs transition-colors cursor-pointer disabled:opacity-50';
+  'inline-flex min-h-10 sm:min-h-0 items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0e1b33] hover:bg-[#152a4e] border border-[#2D9CDB]/30 text-gray-300 font-bold text-xs transition-colors cursor-pointer disabled:opacity-50';
 
 export const btnDanger =
-  'inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-red-950/50 hover:bg-red-900/60 border border-red-500/40 text-red-300 font-bold text-xs transition-colors cursor-pointer';
+  'inline-flex min-h-10 sm:min-h-0 items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-red-950/50 hover:bg-red-900/60 border border-red-500/40 text-red-300 font-bold text-xs transition-colors cursor-pointer';
 
 export const Field: React.FC<{
   label: string;
@@ -49,9 +49,10 @@ export const Badge: React.FC<{
   };
   return (
     <span
-      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-bold whitespace-nowrap ${tones[tone]}`}
+      className={`inline-flex max-w-full items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-bold whitespace-nowrap ${tones[tone]}`}
+      title={typeof children === 'string' ? children : undefined}
     >
-      {children}
+      <span className="truncate">{children}</span>
     </span>
   );
 };
@@ -68,7 +69,7 @@ export const PartCodeBadge: React.FC<{ code: string; className?: string }> = ({
 }) => (
   <span
     title={`Ürün / Kart Kodu: ${code}`}
-    className={`part-code-badge inline-flex items-center rounded-md border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wide text-slate-800 ${className}`}
+    className={`part-code-badge inline-flex max-w-full items-center rounded-md border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wide text-slate-800 truncate ${className}`}
   >
     {code}
   </span>
@@ -124,27 +125,27 @@ export const Modal: React.FC<{
         aria-label={title}
         className={`w-full ${
           panelClassName ?? (wide ? 'max-w-3xl' : 'max-w-xl')
-        } my-4 rounded-2xl bg-[#13233F] border border-[#2D9CDB]/40 shadow-2xl overflow-hidden`}
+        } my-auto flex max-h-[calc(100dvh-24px)] flex-col rounded-2xl bg-[#13233F] border border-[#2D9CDB]/40 shadow-2xl overflow-hidden`}
       >
-        <div className="flex flex-wrap items-start justify-between gap-3 px-5 py-4 border-b border-[#2D9CDB]/20">
+        <div className="flex shrink-0 flex-wrap items-start justify-between gap-3 px-4 sm:px-5 py-4 border-b border-[#2D9CDB]/20">
           <div className="min-w-0 flex-1">
             <h3 className="text-base font-black text-white">{title}</h3>
-            {subtitle && <p className="text-xs text-gray-400 mt-0.5 truncate">{subtitle}</p>}
+            {subtitle && <p className="text-xs text-gray-400 mt-0.5 break-words sm:truncate">{subtitle}</p>}
           </div>
           {headerActions && (
             <div className="flex flex-wrap items-center justify-end gap-2">{headerActions}</div>
           )}
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-[#0e1b33] transition-colors cursor-pointer"
+            className="p-2 sm:p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-[#0e1b33] transition-colors cursor-pointer"
             aria-label="Kapat"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
-        <div className="px-5 py-4 max-h-[70vh] overflow-y-auto">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 sm:px-5 py-4">{children}</div>
         {footer && (
-          <div className="px-5 py-3 border-t border-[#2D9CDB]/20 bg-[#0e1b33]/50 flex items-center justify-end gap-2 flex-wrap">
+          <div className="shrink-0 px-4 sm:px-5 py-3 border-t border-[#2D9CDB]/20 bg-[#0e1b33]/50 flex items-center justify-end gap-2 flex-wrap">
             {footer}
           </div>
         )}
@@ -188,13 +189,13 @@ export const StatCard: React.FC<{
     blue: 'text-[#2D9CDB]',
   };
   return (
-    <div className={`${cardCls} p-4`}>
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-bold uppercase tracking-wide text-gray-400">{label}</span>
-        {icon && <span className={tones[tone]}>{icon}</span>}
+    <div className={`${cardCls} p-4 min-w-0`}>
+      <div className="flex items-center justify-between gap-2 min-w-0">
+        <span className="text-[11px] font-bold uppercase tracking-wide text-gray-400 break-words min-w-0">{label}</span>
+        {icon && <span className={`${tones[tone]} shrink-0`}>{icon}</span>}
       </div>
-      <div className={`mt-2 text-2xl font-black ${tones[tone]}`}>{value}</div>
-      {hint && <div className="text-[11px] text-gray-500 mt-0.5">{hint}</div>}
+      <div className={`mt-2 text-xl sm:text-2xl font-black break-words ${tones[tone]}`}>{value}</div>
+      {hint && <div className="text-[11px] text-gray-500 mt-0.5 break-words">{hint}</div>}
     </div>
   );
 };

@@ -118,9 +118,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-4 bg-black/70 backdrop-blur-xs overflow-y-auto">
       <div 
-        className="neon-glow-card rounded-3xl max-w-md w-full shadow-2xl overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200"
+        className="neon-glow-card rounded-3xl max-w-md w-full shadow-2xl overflow-hidden my-4 sm:my-auto max-h-[calc(100dvh-2rem)] flex flex-col animate-in fade-in zoom-in-95 duration-200"
         role="dialog"
         aria-modal="true"
       >
@@ -145,7 +145,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSave} className="p-6 space-y-4 bg-[#13233F]">
+        <form onSubmit={handleSave} className="p-4 sm:p-6 space-y-4 bg-[#13233F] min-h-0 flex-1 overflow-y-auto">
           {/* Avatar Section */}
           <div className="flex flex-col items-center gap-3 pb-3 border-b border-gray-700/50">
             {/* Ana avatara tıklamak dosya seçiciyi açar. Hazır avatar seçeneği yoktur. */}
@@ -186,7 +186,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               required
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              className="w-full px-4 py-2.5 rounded-xl border border-gray-700 text-white bg-[#0e1b33] focus:bg-[#13233F] focus:outline-hidden focus:border-[#2ED9A0] text-sm font-semibold"
+              className="w-full px-4 py-2.5 min-h-11 sm:min-h-0 rounded-xl border border-gray-700 text-white bg-[#0e1b33] focus:bg-[#13233F] focus:outline-hidden focus:border-[#2ED9A0] text-base sm:text-sm font-semibold"
             />
           </div>
 
@@ -204,7 +204,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               readOnly
               value={user.email}
               placeholder="ornek@ewatt.com"
-              className="w-full px-4 py-2.5 rounded-xl border border-gray-700 text-gray-400 bg-[#0e1b33] cursor-not-allowed text-sm font-semibold opacity-70"
+              className="w-full px-4 py-2.5 min-h-11 sm:min-h-0 rounded-xl border border-gray-700 text-gray-400 bg-[#0e1b33] cursor-not-allowed text-base sm:text-sm font-semibold opacity-70"
             />
             <p className="text-[11px] text-gray-400 mt-1">
               E-posta adresiniz giriş hesabınıza bağlıdır. Değişiklik için yöneticinizle iletişime geçin.
@@ -238,7 +238,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               placeholder="Yeni şifrenizi girin..."
-              className="w-full px-4 py-2.5 rounded-xl border border-gray-700 text-white bg-[#0e1b33] focus:bg-[#13233F] focus:outline-hidden focus:border-[#2ED9A0] text-sm font-medium"
+              className="w-full px-4 py-2.5 min-h-11 sm:min-h-0 rounded-xl border border-gray-700 text-white bg-[#0e1b33] focus:bg-[#13233F] focus:outline-hidden focus:border-[#2ED9A0] text-base sm:text-sm font-medium"
             />
           </div>
 
@@ -288,7 +288,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             <button
               type="submit"
               disabled={isSaving}
-              className="w-full py-3 bg-gradient-to-r from-[#2D9CDB] to-[#2ED9A0] hover:opacity-95 text-[#0B132B] font-black text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              className="w-full py-3 min-h-11 sm:min-h-0 bg-gradient-to-r from-[#2D9CDB] to-[#2ED9A0] hover:opacity-95 text-[#0B132B] font-black text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <Save className="w-4 h-4 stroke-[2.5]" />
               <span>{isSaving ? 'Kaydediliyor...' : 'Değişiklikleri Kaydet'}</span>

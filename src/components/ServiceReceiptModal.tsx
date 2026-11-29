@@ -233,7 +233,7 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
       `}</style>
       <div
         ref={receiptRef}
-        className="receipt-card bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-[#CFDCEB] overflow-hidden my-6 print:m-0 print:border-none print:shadow-none print:w-full print:max-w-none"
+        className="receipt-card bg-white rounded-2xl max-w-xl w-full max-h-[calc(100dvh-24px)] sm:max-h-none overflow-y-auto sm:overflow-hidden shadow-2xl border border-[#CFDCEB] my-6 print:m-0 print:border-none print:shadow-none print:w-full print:max-w-none print:max-h-none print:overflow-visible"
         style={{ fontFamily: FIS_YAZI_TIPI, WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}
       >
         {/* Modal Controls (Hidden in Print) */}
@@ -321,7 +321,7 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
             </div>
 
             {/* Müşteri Ad Soyad ve Telefon */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="p-3 bg-[#FAFCFF] rounded-xl border border-[#CFDCEB]">
                 <span className="text-xs font-bold uppercase text-[#5B6B80] block mb-0.5">
                   Müşteri Ad Soyad
@@ -342,7 +342,7 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
             </div>
 
             {/* Cihaz / Marka-Model / Seri No */}
-            <div className="grid grid-cols-3 gap-2 sm:gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3">
               <div className="min-w-0 p-3 bg-[#FAFCFF] rounded-xl border border-[#CFDCEB]">
                 <span className="text-xs font-bold uppercase text-[#5B6B80] block mb-0.5">
                   Cihaz
@@ -419,7 +419,7 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
             </div>
 
             {/* 2 Tarih: Teslim Alınma & Teslim Edildi */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="p-3 bg-[#FAFCFF] rounded-xl border border-[#CFDCEB]">
                 <span className="text-xs font-bold uppercase text-[#5B6B80] block mb-0.5">
                   Teslim Alınma Tarihi
@@ -442,7 +442,7 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
 
           {/* İMZA YERLERİ: Cihaz Sicili ve Stok Çıkış Fişi ile aynı düzen */}
           <div className="receipt-signatures pt-6 pb-2 border-t border-dashed border-[#CFDCEB]">
-            <div className="grid grid-cols-2 gap-8 text-center text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-8 text-center text-xs">
               <div className="space-y-10">
                 <span className="font-bold text-[#0B1F3A] uppercase tracking-wider block">
                   {FIS_IMZA_BIR}

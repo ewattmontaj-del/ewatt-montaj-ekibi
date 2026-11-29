@@ -90,7 +90,7 @@ export const DashboardScreen: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <StatCard
           label="Aktif parça"
           value={activeParts.length}

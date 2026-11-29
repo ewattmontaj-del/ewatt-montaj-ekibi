@@ -95,7 +95,7 @@ export const CorporateTitle: React.FC<CorporateTitleProps> = ({
     <div className={`flex flex-col min-w-0 select-none ${className}`}>
       <div
         className={`leading-normal py-0.5 min-w-0 ${
-          wrapOnMobile ? 'whitespace-normal sm:whitespace-nowrap' : 'whitespace-nowrap'
+          wrapOnMobile ? 'whitespace-normal sm:whitespace-nowrap' : 'break-words sm:whitespace-nowrap sm:truncate'
         } ${headerTone} tracking-tight sm:tracking-normal ${
           isAuth ? 'text-base sm:text-xl' : 'text-xs sm:text-base'
         }`}

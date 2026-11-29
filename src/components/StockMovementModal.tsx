@@ -134,8 +134,8 @@ export const StockMovementModal: React.FC<StockMovementModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 overflow-y-auto">
-      <div className="relative w-full max-w-lg bg-[#13233F] rounded-2xl border border-[#2D9CDB]/50 shadow-2xl p-5 sm:p-6 my-8 text-left text-slate-100">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-3 sm:p-4 bg-black/80 overflow-y-auto">
+      <div className="relative w-full max-w-lg bg-[#13233F] rounded-2xl border border-[#2D9CDB]/50 shadow-2xl p-5 sm:p-6 my-4 sm:my-8 max-h-[calc(100dvh-2rem)] overflow-y-auto text-left text-slate-100">
         {/* Başlık */}
         <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-700">
           <div className="min-w-0">
@@ -182,7 +182,7 @@ export const StockMovementModal: React.FC<StockMovementModalProps> = ({
               <button
                 type="button"
                 onClick={() => setMovementType('consumption')}
-                className={`px-3 py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 border transition-colors cursor-pointer ${
+                className={`px-3 py-2.5 min-h-11 sm:min-h-0 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 border transition-colors cursor-pointer ${
                   movementType === 'consumption'
                     ? 'bg-red-950/60 border-red-500/50 text-red-300'
                     : 'bg-[#0e1b33] border-slate-700 text-gray-300 hover:bg-[#1a3158]'
@@ -196,7 +196,7 @@ export const StockMovementModal: React.FC<StockMovementModalProps> = ({
                 onClick={() => setMovementType('restock')}
                 disabled={!canRestock}
                 title={canRestock ? 'Stok girişi' : 'Stok girişi sadece Yönetici/Müdür yapabilir'}
-                className={`px-3 py-2.5 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 border transition-colors ${
+                className={`px-3 py-2.5 min-h-11 sm:min-h-0 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 border transition-colors ${
                   movementType === 'restock'
                     ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-300'
                     : 'bg-[#0e1b33] border-slate-700 text-gray-300 hover:bg-[#1a3158]'
@@ -229,7 +229,7 @@ export const StockMovementModal: React.FC<StockMovementModalProps> = ({
                 step={1}
                 value={quantity}
                 onChange={(e) => setQuantity(e.target.value)}
-                className="flex-1 px-3.5 py-2.5 bg-[#0e1b33] rounded-xl border border-slate-700 text-sm font-black text-white text-center tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2ED9A0]"
+                className="flex-1 px-3.5 py-2.5 min-h-11 sm:min-h-0 bg-[#0e1b33] rounded-xl border border-slate-700 text-base sm:text-sm font-black text-white text-center tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2ED9A0]"
               />
               <button
                 type="button"
@@ -257,7 +257,7 @@ export const StockMovementModal: React.FC<StockMovementModalProps> = ({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Örn: Müşteri montajı – İstanbul / Kadıköy"
-              className="w-full px-3.5 py-2.5 bg-[#0e1b33] rounded-xl border border-slate-700 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#2ED9A0]"
+              className="w-full px-3.5 py-2.5 min-h-11 sm:min-h-0 bg-[#0e1b33] rounded-xl border border-slate-700 text-base sm:text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#2ED9A0]"
             />
           </div>
 

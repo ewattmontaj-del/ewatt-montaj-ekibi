@@ -88,7 +88,7 @@ export const FislerScreen: React.FC<Props> = ({
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[720px] text-left text-xs">
               <thead className="bg-[#0e1b33] text-gray-400 border-b border-[#2D9CDB]/20">
                 <tr>
                   <th className="px-4 py-3 font-bold whitespace-nowrap">Fiş No</th>
@@ -116,17 +116,19 @@ export const FislerScreen: React.FC<Props> = ({
                       <td className="px-4 py-3 text-gray-300 whitespace-nowrap">
                         {formatFisDate(islem.fatura_tarihi || islem.created_at)}
                       </td>
-                      <td className="px-4 py-3 text-white font-semibold">
+                      <td className="px-4 py-3 text-white font-semibold max-w-[14rem] truncate" title={islem.musteri_adi || '—'}>
                         {islem.musteri_adi || '—'}
                       </td>
-                      <td className="px-4 py-3 text-gray-300">{islem.teslim_eden || '—'}</td>
+                      <td className="px-4 py-3 text-gray-300 max-w-[12rem] truncate" title={islem.teslim_eden || '—'}>
+                        {islem.teslim_eden || '—'}
+                      </td>
                       <td className="px-4 py-3 text-center text-gray-300">{kalemSayisi}</td>
                       <td className="px-4 py-3">
-                        <div className="flex items-center justify-end gap-2">
-                          <button onClick={() => ac(islem, false)} className={btnGhost}>
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                          <button onClick={() => ac(islem, false)} className={`${btnGhost} whitespace-nowrap`}>
                             <Printer className="w-3.5 h-3.5" /> Yazdır
                           </button>
-                          <button onClick={() => ac(islem, true)} className={btnGhost}>
+                          <button onClick={() => ac(islem, true)} className={`${btnGhost} whitespace-nowrap`}>
                             <FileDown className="w-3.5 h-3.5" /> PDF Olarak Kaydet
                           </button>
                         </div>

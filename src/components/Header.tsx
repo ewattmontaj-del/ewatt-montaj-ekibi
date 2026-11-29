@@ -101,7 +101,7 @@ export const Header: React.FC<HeaderProps> = ({
     <header className="theme-header-bg sticky top-0 z-40 pb-1">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         {/* En üstteki EWatt logolu kart */}
-        <div className="neon-glow-card relative rounded-2xl px-3 sm:px-6 py-2.5 sm:py-3 my-2 sm:my-2.5 flex items-center justify-between gap-2 sm:gap-3 flex-wrap sm:flex-nowrap">
+        <div className="neon-glow-card relative rounded-2xl px-3 sm:px-6 py-2.5 sm:py-3 my-2 sm:my-2.5 flex items-center justify-between gap-2 sm:gap-3 flex-wrap md:flex-nowrap">
           <div className="shrink min-w-0">
             <BrandLogo size="md" showSubtitle={true} />
           </div>
@@ -111,11 +111,11 @@ export const Header: React.FC<HeaderProps> = ({
             {isTeknikServis && (
               <button
                 onClick={onOpenNewRecordModal}
-                className="flex items-center gap-1 sm:gap-2 px-2.5 sm:px-4 py-1.5 sm:py-2.5 bg-[#5EBE2F] hover:bg-[#4fa327] active:bg-[#438e21] text-white font-black text-xs sm:text-sm rounded-xl transition-all cursor-pointer whitespace-nowrap"
+                className="flex items-center gap-1 sm:gap-2 px-2.5 sm:px-4 py-1.5 sm:py-2.5 min-h-11 sm:min-h-0 bg-[#5EBE2F] hover:bg-[#4fa327] active:bg-[#438e21] text-white font-black text-xs sm:text-sm rounded-xl transition-all cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5 sm:w-5 sm:h-5 stroke-[2.5]" />
-                <span className="hidden sm:inline">Yeni Cihaz Kaydı</span>
-                <span className="sm:hidden text-xs">Yeni</span>
+                <span className="hidden md:inline">Yeni Cihaz Kaydı</span>
+                <span className="md:hidden text-xs">Yeni</span>
               </button>
             )}
 

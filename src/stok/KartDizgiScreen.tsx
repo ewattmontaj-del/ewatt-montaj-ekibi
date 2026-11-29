@@ -1,30 +1,57 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BarChart3,
+  CalendarDays,
   CheckCircle2,
   ClipboardList,
+  Download,
+  History,
   Layers3,
+  PackageCheck,
+  RefreshCw,
+  Search,
   ShieldCheck,
   Truck,
+  Wrench,
 } from 'lucide-react';
 import { AppUser } from '../types';
 import { isDizgiExecutionUser, isStokAdminUser } from './permissions';
 import { notifyApp } from '../lib/appNotifications';
 import { playNotificationSound } from '../notifications';
-import { DizgiAraStokBakiyesi, DizgiAraStokCekSonucu, StokDizgi, StokPart } from './types';
+import {
+  DizgiAraStokBakiyesi,
+  DizgiAraStokCekSonucu,
+  DizgiAraStokHareketi,
+  DizgiHareketKaydi,
+  DizgiKkDetay,
+  StokDizgi,
+  StokPart,
+} from './types';
 import {
   aboneDizgiPortal,
   cekDizgiAraStok,
+  fetchDizgiAraStokHareketleri,
+  fetchDizgiKkDetaylari,
   olusturDizgiUretimTalebi,
   onaylaDizgiKk,
   tamamlaDizgiSmd,
 } from './stokApi';
 import {
   DIZGI_ALICI_BIRIM,
+  DIZGI_BOLUMLER,
   DIZGI_FASON_VARSAYILAN,
+  DizgiBolum,
+  DizgiKayitGirdisi,
   dizgiAsamaSirasi,
+  dizgiBolumGrubu,
   dizgiDurumLabel,
   dizgiFirmaAdi,
+  dizgiGecmisCsv,
+  dizgiGecmisKayitlari,
   dizgiOzetHesapla,
+  dizgiRaporCsv,
+  dizgiRaporHesapla,
+  dizgiTarihAraliginda,
   dizgiUrunEtiketi,
   dizgiUrunuMu,
 } from './dizgi';
@@ -90,6 +117,17 @@ export const KartDizgiScreen: React.FC<Props> = ({
   const [smdBusyId, setSmdBusyId] = useState<string | null>(null);
   const [sonDipPaketi, setSonDipPaketi] = useState<DizgiAraStokCekSonucu | null>(null);
 
+  // Yönetim paneli: bölüm, filtreler ve salt okunur ek veriler.
+  const [bolum, setBolum] = useState<DizgiBolum>('genel');
+  const [modelFiltre, setModelFiltre] = useState('');
+  const [durumFiltre, setDurumFiltre] = useState('');
+  const [arama, setArama] = useState('');
+  const [baslangic, setBaslangic] = useState('');
+  const [bitis, setBitis] = useState('');
+  const [kkDetaylar, setKkDetaylar] = useState<DizgiKkDetay[]>([]);
+  const [araStokHareketleri, setAraStokHareketleri] = useState<DizgiAraStokHareketi[]>([]);
+  const [ekVeriHatasi, setEkVeriHatasi] = useState<string | null>(null);
+
   const reloadRef = useRef(onReload);
   useEffect(() => {
     reloadRef.current = onReload;
@@ -129,6 +167,44 @@ export const KartDizgiScreen: React.FC<Props> = ({
     });
   }, [isStokAdmin]);
 
+  // KK alanları ve ara stok hareketleri mevcut listelerden ayrı okunur;
+  // veri yoksa ekran mevcut akışla çalışmaya devam eder.
+  const ordersImza = useMemo(
+    () =>
+      orders
+        .map(
+          (o) =>
+            `${o.id}:${o.durum}:${o.updated_at ?? ''}:${o.completed_at ?? ''}:${o.kk_kabul_adet ?? ''}:${o.kk_red_adet ?? ''}:${o.kk_red_notu ?? ''}:${o.saglam_adet ?? ''}:${o.hatali_adet ?? ''}:${o.qc_yapan ?? ''}:${o.qc_notu ?? ''}:${o.durum_gecmisi?.length ?? 0}`
+        )
+        .join('|'),
+    [orders]
+  );
+
+  useEffect(() => {
+    if (!isStokAdmin) return;
+    let iptalEdildi = false;
+    // B5: okuma hatası boş sonuçla karıştırılmaz; kullanıcıya açık hata gösterilir.
+    Promise.allSettled([fetchDizgiKkDetaylari(), fetchDizgiAraStokHareketleri()]).then((results) => {
+      if (iptalEdildi) return;
+      const [kkSonuc, hareketSonuc] = results;
+      const hatalar: string[] = [];
+      if (kkSonuc.status === 'fulfilled') {
+        setKkDetaylar(kkSonuc.value);
+      } else {
+        hatalar.push(kkSonuc.reason instanceof Error ? kkSonuc.reason.message : 'KK detayları okunamadı.');
+      }
+      if (hareketSonuc.status === 'fulfilled') {
+        setAraStokHareketleri(hareketSonuc.value);
+      } else {
+        hatalar.push(hareketSonuc.reason instanceof Error ? hareketSonuc.reason.message : 'Ara stok hareketleri okunamadı.');
+      }
+      setEkVeriHatasi(hatalar.length ? hatalar.join(' ') : null);
+    });
+    return () => {
+      iptalEdildi = true;
+    };
+  }, [isStokAdmin, ordersImza]);
+
   const aktifKartlar = useMemo(
     () =>
       parts
@@ -158,6 +234,233 @@ export const KartDizgiScreen: React.FC<Props> = ({
       ]),
     [orders, araStok]
   );
+
+  const panelDetayHaritasi = useMemo(
+    () => new Map(kkDetaylar.map((detay) => [detay.id, detay])),
+    [kkDetaylar]
+  );
+
+  /** v23 KK alanlarını mevcut paket listesine birleştirir; ana veriyi değiştirmez. */
+  const panelOrders = useMemo(
+    () =>
+      orders.map((order) => {
+        const detay = panelDetayHaritasi.get(order.id);
+        if (!detay) return order;
+        return {
+          ...order,
+          // B6: eksik alanlar ana kayıttan güvenli şekilde tamamlanır.
+          saglam_adet: order.saglam_adet ?? detay.saglam_adet,
+          hatali_adet: order.hatali_adet ?? detay.hatali_adet ?? 0,
+          qc_notu: order.qc_notu ?? detay.qc_notu,
+          qc_yapan: order.qc_yapan ?? detay.qc_yapan,
+          kk_kabul_adet: detay.kk_kabul_adet ?? order.kk_kabul_adet,
+          kk_red_adet: detay.kk_red_adet ?? order.kk_red_adet,
+          kk_red_notu: detay.kk_red_notu ?? order.kk_red_notu,
+          updated_at: detay.updated_at ?? order.updated_at,
+          completed_at: detay.completed_at ?? order.completed_at,
+          durum_gecmisi: order.durum_gecmisi?.length
+            ? order.durum_gecmisi
+            : detay.durum_gecmisi,
+        };
+      }),
+    [orders, panelDetayHaritasi]
+  );
+
+  const filtreAktif = Boolean(modelFiltre || durumFiltre || arama || baslangic || bitis);
+
+  const filtreliOrders = useMemo(
+    () =>
+      panelOrders.filter((order) => {
+        if (modelFiltre && order.part_id !== modelFiltre) return false;
+        if (durumFiltre && order.durum !== durumFiltre) return false;
+        if (!dizgiTarihAraliginda(order.created_at, baslangic, bitis)) return false;
+        if (arama.trim()) {
+          const metin = `${order.takip_kodu} ${order.stok_parts?.ad || ''} ${order.stok_parts?.kod || ''}`
+            .toLocaleLowerCase('tr');
+          if (!metin.includes(arama.trim().toLocaleLowerCase('tr'))) return false;
+        }
+        return true;
+      }),
+    [panelOrders, modelFiltre, durumFiltre, baslangic, bitis, arama]
+  );
+
+  const filtreliAraStok = useMemo(
+    () =>
+      araStok.filter((row) => {
+        if (modelFiltre && row.part_id !== modelFiltre) return false;
+        if (arama.trim()) {
+          const metin = `${row.part_ad} ${row.part_kod || ''} ${row.son_takip_kodu || ''}`
+            .toLocaleLowerCase('tr');
+          if (!metin.includes(arama.trim().toLocaleLowerCase('tr'))) return false;
+        }
+        return true;
+      }),
+    [araStok, modelFiltre, arama]
+  );
+
+  const filtreliHareketler = useMemo(
+    () =>
+      araStokHareketleri.filter((hareket) => {
+        if (modelFiltre && hareket.part_id !== modelFiltre) return false;
+        if (arama.trim()) {
+          const metin = `${hareket.takip_kodu || ''} ${hareket.stok_parts?.ad || ''} ${hareket.stok_parts?.kod || ''} ${hareket.neden || ''}`
+            .toLocaleLowerCase('tr');
+          if (!metin.includes(arama.trim().toLocaleLowerCase('tr'))) return false;
+        }
+        // B4: Ara stok hareket paneli global tarih filtresine bağlanmaz; kapsam UI'da belirtilir.
+        return true;
+      }),
+    [araStokHareketleri, modelFiltre, arama]
+  );
+
+  const panelGirdiler = useMemo<DizgiKayitGirdisi[]>(
+    () =>
+      filtreliOrders.map((order) => ({
+        id: order.id,
+        takip_kodu: order.takip_kodu,
+        part_id: order.part_id,
+        part_ad: order.stok_parts?.ad || 'Parça',
+        part_kod: order.stok_parts?.kod,
+        adet: order.adet,
+        durum: order.durum,
+        saglam_adet: order.saglam_adet,
+        hatali_adet: order.hatali_adet,
+        kk_kabul_adet: order.kk_kabul_adet,
+        kk_red_adet: order.kk_red_adet,
+        kk_red_notu: order.kk_red_notu,
+        qc_yapan: order.qc_yapan,
+        durum_gecmisi: order.durum_gecmisi,
+        created_at: order.created_at,
+        updated_at: order.updated_at,
+        completed_at: order.completed_at,
+      })),
+    [filtreliOrders]
+  );
+
+  const gecmisKayitlar = useMemo(() => {
+    // B3: Geçmiş kayıtları kendi hareket zamanına göre filtrelenir.
+    return dizgiGecmisKayitlari(panelGirdiler, filtreliHareketler).filter((kayit) =>
+      dizgiTarihAraliginda(kayit.zaman, baslangic, bitis)
+    );
+  }, [panelGirdiler, filtreliHareketler, baslangic, bitis]);
+  const raporSatirlar = useMemo(
+    () => dizgiRaporHesapla(panelGirdiler, filtreliAraStok),
+    [panelGirdiler, filtreliAraStok]
+  );
+  const hazirStokSatirlar = useMemo(
+    () => raporSatirlar.filter((satir) => satir.hazirStok > 0),
+    [raporSatirlar]
+  );
+  const gecmisGosterilecek = useMemo<DizgiHareketKaydi[]>(
+    () => gecmisKayitlar.slice(0, 300),
+    [gecmisKayitlar]
+  );
+  const raporToplam = useMemo(
+    () =>
+      raporSatirlar.reduce(
+        (toplam, satir) => ({
+          talep: toplam.talep + satir.talep,
+          smd: toplam.smd + satir.smd,
+          dip: toplam.dip + satir.dip,
+          araStok: toplam.araStok + satir.araStok,
+          kabul: toplam.kabul + satir.kabul,
+          red: toplam.red + satir.red,
+          hazirStok: toplam.hazirStok + satir.hazirStok,
+        }),
+        { talep: 0, smd: 0, dip: 0, araStok: 0, kabul: 0, red: 0, hazirStok: 0 }
+      ),
+    [raporSatirlar]
+  );
+  const smdOrders = filtreliOrders.filter((order) => dizgiBolumGrubu(order.durum) === 'smd');
+  const dipOrders = filtreliOrders.filter((order) => dizgiBolumGrubu(order.durum) === 'dip');
+  const kkBekleyenOrders = filtreliOrders.filter((order) => order.durum === 'ewatt_devredildi');
+  const redOrders = filtreliOrders.filter(
+    (order) =>
+      Math.max(0, Math.trunc(Number(order.kk_red_adet ?? order.hatali_adet) || 0)) > 0 &&
+      (order.durum === 'stok_onaylandi' || order.durum === 'ewatt_devredildi')
+  );
+
+  const csvIndir = (dosyaAdi: string, icerik: string) => {
+    const blob = new Blob([icerik], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = dosyaAdi;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    // B10: indirme tetiklendikten sonra URL güvenli şekilde serbest bırakılır.
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
+
+  const filtreleriTemizle = () => {
+    setModelFiltre('');
+    setDurumFiltre('');
+    setArama('');
+    setBaslangic('');
+    setBitis('');
+  };
+
+  /** SMD / DIP / KK bölümlerinde paylaşılan kompakt iş paketi satırı. */
+  const kompaktListe = (liste: StokDizgi[], tur: 'smd' | 'dip' | 'kk') => {
+    if (liste.length === 0) {
+      return <p className="text-xs text-gray-500">Bu aşamada filtreye uygun iş paketi yok.</p>;
+    }
+    return (
+      <div className="space-y-2">
+        {liste.map((order) => {
+          const kod = parcaKodu(order.stok_parts);
+          return (
+            <div
+              key={order.id}
+              className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-gray-700/60 bg-gray-900/40 p-3"
+            >
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-xs font-black text-[#8FD3FF]">{order.takip_kodu}</span>
+                  <Badge tone={durumTonu(order.durum)}>{dizgiDurumLabel(order.durum)}</Badge>
+                  {kod && <PartCodeBadge code={kod} />}
+                </div>
+                <div className="truncate text-xs font-bold text-white" title={order.stok_parts?.ad}>
+                  {order.stok_parts?.ad || 'Parça'} · <span className="font-mono">{order.adet}</span> adet
+                </div>
+                <div className="text-[10px] text-gray-500">
+                  {formatDateTime(order.created_at)} · {dizgiFirmaAdi(order.firma_sorumlu)}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {tur === 'smd' && canExecuteSteps && order.durum === 'smd_diziliyor' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => void handleSmdTamamla(order, 'direkt')}
+                      disabled={smdBusyId === order.id}
+                      className={btnPrimary}
+                    >
+                      <Truck className="h-3.5 w-3.5" /> Direkt DIP
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleSmdTamamla(order, 'ara_stok')}
+                      disabled={smdBusyId === order.id}
+                      className={btnSecondary}
+                    >
+                      <Layers3 className="h-3.5 w-3.5" /> Ara Stoğa Al
+                    </button>
+                  </>
+                )}
+                {tur === 'kk' && isStokAdmin && order.durum === 'ewatt_devredildi' && (
+                  <button type="button" onClick={() => openQc(order)} className={btnPrimary}>
+                    <ShieldCheck className="h-3.5 w-3.5" /> Kalite Kontrol Yap
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
 
   const openTalep = () => {
     setTalep({ partId: '', adet: '1', firmaSorumlu: DIZGI_FASON_VARSAYILAN, not: '' });
@@ -397,6 +700,144 @@ export const KartDizgiScreen: React.FC<Props> = ({
         />
       </div>
 
+      <div className={`${cardCls} p-2 sm:p-3`}>
+        <div className="flex flex-wrap gap-1.5">
+          {DIZGI_BOLUMLER.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setBolum(item.id)}
+              className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-colors ${
+                bolum === item.id
+                  ? 'bg-[#2ED9A0]/15 text-[#2ED9A0] ring-1 ring-[#2ED9A0]/30'
+                  : 'text-gray-400 hover:bg-gray-800/60 hover:text-white'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className={`${cardCls} p-3 sm:p-4`}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+          <div>
+            <div className="mb-1 text-[10px] font-bold text-gray-500">Kart / Model</div>
+            <select value={modelFiltre} onChange={(e) => setModelFiltre(e.target.value)} className={inputCls}>
+              <option value="">Tüm kartlar</option>
+              {aktifKartlar.map((part) => (
+                <option key={part.id} value={part.id}>{dizgiUrunEtiketi(part)}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <div className="mb-1 text-[10px] font-bold text-gray-500">Durum</div>
+            <select value={durumFiltre} onChange={(e) => setDurumFiltre(e.target.value)} className={inputCls}>
+              <option value="">Tüm durumlar</option>
+              {Array.from(new Set(panelOrders.map((order) => order.durum))).map((durum) => (
+                <option key={durum} value={durum}>{dizgiDurumLabel(durum)}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <div className="mb-1 text-[10px] font-bold text-gray-500">Başlangıç</div>
+            <input type="date" value={baslangic} onChange={(e) => setBaslangic(e.target.value)} className={inputCls} />
+          </div>
+          <div>
+            <div className="mb-1 text-[10px] font-bold text-gray-500">Bitiş</div>
+            <input type="date" value={bitis} onChange={(e) => setBitis(e.target.value)} className={inputCls} />
+          </div>
+          <div>
+            <div className="mb-1 text-[10px] font-bold text-gray-500">Takip / Kart Ara</div>
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-500" />
+              <input
+                value={arama}
+                onChange={(e) => setArama(e.target.value)}
+                placeholder="Paket no, kart adı veya kodu"
+                className={`${inputCls} pl-8`}
+              />
+            </div>
+          </div>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10px] text-gray-500">
+          <span>
+            Filtre sonucu: <b className="text-gray-300">{filtreliOrders.length}</b> iş paketi ·{' '}
+            <b className="text-gray-300">{gecmisKayitlar.length}</b> hareket kaydı
+            <span className="ml-1 text-gray-600">(Ara stok hareket paneli tarih filtresinden bağımsızdır)</span>
+          </span>
+          {filtreAktif && (
+            <button type="button" onClick={filtreleriTemizle} className={btnSecondary}>
+              <RefreshCw className="h-3.5 w-3.5" /> Filtreleri Temizle
+            </button>
+          )}
+        </div>
+        {ekVeriHatasi && (
+          <div className="mt-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+            Ek veri okunamadı; mevcut paket verileri gösteriliyor. {ekVeriHatasi}
+          </div>
+        )}
+      </div>
+
+      {bolum === 'genel' && (
+        <div className={`${cardCls} p-3 sm:p-4`}>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="flex items-center gap-2 text-sm font-black text-white">
+                <ClipboardList className="h-4 w-4 text-[#2ED9A0]" /> Üretim Talepleri
+              </h3>
+              <p className="mt-0.5 text-[11px] text-gray-400">
+                Model ve adet bazlı talepler; DIP ara stoktan karşılanan kısım otomatik ayrılır.
+              </p>
+            </div>
+            <span className="text-[10px] text-gray-500">
+              Son {Math.min(8, filtreliOrders.length)} talep · toplam {filtreliOrders.length}
+            </span>
+          </div>
+          {filtreliOrders.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] text-[11px]">
+                <thead className="text-left text-gray-500">
+                  <tr className="border-b border-gray-800">
+                    <th className="py-2 pr-3 whitespace-nowrap">Talep Tarihi</th>
+                    <th className="py-2 pr-3 whitespace-nowrap">Takip No</th>
+                    <th className="py-2 pr-3">Kart / Model</th>
+                    <th className="py-2 pr-3 text-right">Adet</th>
+                    <th className="py-2 pr-3">Durum</th>
+                    <th className="py-2">Sorumlu</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-800/70 text-gray-300">
+                  {[...filtreliOrders]
+                    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+                    .slice(0, 8)
+                    .map((order) => {
+                      const kartAd = `${order.stok_parts?.ad || 'Parça'}${order.stok_parts?.kod ? ` · ${order.stok_parts.kod}` : ''}`;
+                      return (
+                        <tr key={order.id}>
+                          <td className="py-2 pr-3 font-mono text-gray-500 whitespace-nowrap">{formatDateTime(order.created_at)}</td>
+                          <td className="py-2 pr-3 font-mono text-[#8FD3FF] whitespace-nowrap">{order.takip_kodu}</td>
+                          <td className="py-2 pr-3 max-w-[14rem] truncate" title={kartAd}>
+                            {kartAd}
+                          </td>
+                          <td className="py-2 pr-3 text-right font-mono font-bold text-white">{order.adet}</td>
+                          <td className="py-2 pr-3"><Badge tone={durumTonu(order.durum)}>{dizgiDurumLabel(order.durum)}</Badge></td>
+                          <td className="py-2 max-w-[10rem] truncate" title={dizgiFirmaAdi(order.firma_sorumlu)}>
+                            {dizgiFirmaAdi(order.firma_sorumlu)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-xs text-gray-500">Filtreye uygun üretim talebi yok.</p>
+          )}
+        </div>
+      )}
+
+      {(bolum === 'genel' || bolum === 'ara') && (
       <div className={`${cardCls} p-3 sm:p-4`}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -412,9 +853,9 @@ export const KartDizgiScreen: React.FC<Props> = ({
             Dizgi Atölyesi ile canlı
           </span>
         </div>
-        {araStok.length > 0 && (
+        {filtreliAraStok.length > 0 ? (
           <div className="mt-3 space-y-2">
-            {araStok.map((row) => (
+            {filtreliAraStok.map((row) => (
               <div
                 key={row.id}
                 className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-700/60 bg-gray-900/40 p-3"
@@ -440,15 +881,78 @@ export const KartDizgiScreen: React.FC<Props> = ({
               </div>
             ))}
           </div>
+        ) : (
+          <p className="mt-3 text-xs text-gray-500">
+            {filtreAktif ? 'Seçili filtreye uygun ara stok bakiyesi yok.' : 'DIP ara stok bakiyesi bulunmuyor.'}
+          </p>
         )}
       </div>
+      )}
 
-      {orders.length === 0 ? (
+      {bolum === 'ara' && (
+        <div className={`${cardCls} p-3 sm:p-4`}>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="flex items-center gap-2 text-sm font-black text-white">
+                <History className="h-4 w-4 text-[#2ED9A0]" /> Ara Stok Hareket Geçmişi
+              </h3>
+              <p className="mt-0.5 text-[10px] text-gray-500">
+                Bu panel model/arama filtresini uygular; tarih aralığı yalnızca Üretim Geçmişi ve paket kayıtlarına uygulanır.
+              </p>
+            </div>
+            <span className="text-[10px] text-gray-500">{filtreliHareketler.length} kayıt</span>
+          </div>
+          {filtreliHareketler.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[820px] text-[11px]">
+                <thead className="text-left text-gray-500">
+                  <tr className="border-b border-gray-800">
+                    <th className="py-2 pr-3 whitespace-nowrap">Tarih / Saat</th>
+                    <th className="py-2 pr-3">Kart / Model</th>
+                    <th className="py-2 pr-3">İşlem</th>
+                    <th className="py-2 pr-3 text-right">Adet</th>
+                    <th className="py-2 pr-3 whitespace-nowrap">Takip No</th>
+                    <th className="py-2">Yapan</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-800/70 text-gray-300">
+                  {filtreliHareketler.map((hareket) => {
+                    const kartAd = `${hareket.stok_parts?.ad || 'Parça'}${hareket.stok_parts?.kod ? ` · ${hareket.stok_parts.kod}` : ''}`;
+                    const islem = hareket.neden === 'smd_tamamlandi'
+                      ? 'SMD tamamlandı — ara stoğa alındı'
+                      : hareket.neden === 'dipye_gonderildi'
+                        ? 'Ara stoktan DIP dizgiye gönderildi'
+                        : 'Ara stok düzeltmesi';
+                    return (
+                      <tr key={hareket.id}>
+                        <td className="py-2 pr-3 font-mono text-gray-500 whitespace-nowrap">{formatDateTime(hareket.created_at)}</td>
+                        <td className="py-2 pr-3 max-w-[13rem] truncate" title={kartAd}>{kartAd}</td>
+                        <td className="py-2 pr-3 max-w-[14rem] truncate" title={islem}>{islem}</td>
+                        <td className={`py-2 pr-3 text-right font-mono font-bold ${hareket.miktar > 0 ? 'text-emerald-300' : 'text-amber-300'}`}>
+                          {hareket.miktar > 0 ? '+' : ''}{hareket.miktar}
+                        </td>
+                        <td className="py-2 pr-3 font-mono text-[#8FD3FF] whitespace-nowrap">{hareket.takip_kodu || '—'}</td>
+                        <td className="py-2 max-w-[10rem] truncate" title={hareket.olusturan ? dizgiFirmaAdi(hareket.olusturan) : '—'}>
+                          {hareket.olusturan ? dizgiFirmaAdi(hareket.olusturan) : '—'}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-xs text-gray-500">Seçili filtreye uygun ara stok hareketi yok.</p>
+          )}
+        </div>
+      )}
+
+      {bolum !== 'genel' ? null : filtreliOrders.length === 0 ? (
         <div className={cardCls}>
           <EmptyState
             icon={<ClipboardList className="w-8 h-8" />}
-            title="Henüz dizgi iş paketi yok"
-            description="Yeni bir dizgi iş paketi oluşturun; Dizgi Atölyesi değişikliği uygulama içinden görsün."
+            title={filtreAktif ? 'Filtreye uygun iş paketi yok' : 'Henüz dizgi iş paketi yok'}
+            description={filtreAktif ? 'Filtreleri temizleyerek tüm iş paketlerini görebilirsiniz.' : 'Yeni bir dizgi iş paketi oluşturun; Dizgi Atölyesi değişikliği uygulama içinden görsün.'}
             action={
               isStokAdmin ? (
                 <button onClick={openTalep} className={btnPrimary}>+ Yeni Üretim Talebi</button>
@@ -459,7 +963,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
       ) : (
         <div className={`${cardCls} overflow-hidden`}>
           <div className="divide-y divide-gray-800/80">
-            {orders.map((order) => {
+            {filtreliOrders.map((order) => {
               const kod = parcaKodu(order.stok_parts);
               const partName = order.stok_parts?.ad || 'Parça';
               const partDisplayName = kod ? `${partName} (${kod})` : partName;
@@ -480,9 +984,18 @@ export const KartDizgiScreen: React.FC<Props> = ({
                         {dizgiDurumLabel(order.durum)}
                       </Badge>
                       {order.durum === 'stok_onaylandi' && (
-                        <Badge tone="green">
-                          {order.saglam_adet ?? 0} sağlam / {order.hatali_adet || 0} hatalı
-                        </Badge>
+                        <>
+                          <Badge tone="green">
+                            {order.kk_kabul_adet ?? order.saglam_adet ?? 0} kabul /{' '}
+                            {order.kk_red_adet ?? order.hatali_adet ?? 0} red
+                          </Badge>
+                          {order.qc_yapan && (
+                            <Badge tone="blue">KK: {dizgiFirmaAdi(order.qc_yapan)}</Badge>
+                          )}
+                        </>
+                      )}
+                      {Math.max(0, Math.trunc(Number(order.kk_red_adet ?? 0) || 0)) > 0 && (
+                        <Badge tone="red">Red / Tamir</Badge>
                       )}
                     </div>
                     <div className="flex w-full items-center justify-end gap-2 flex-wrap min-w-0">
@@ -586,6 +1099,278 @@ export const KartDizgiScreen: React.FC<Props> = ({
                 </div>
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {bolum === 'smd' && (
+        <div className={`${cardCls} p-3 sm:p-4`}>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="flex items-center gap-2 text-sm font-black text-white">
+              <Layers3 className="h-4 w-4 text-[#8FD3FF]" /> SMD Aşama Takibi
+            </h3>
+            <span className="text-[10px] text-gray-500">{smdOrders.length} iş paketi</span>
+          </div>
+          {kompaktListe(smdOrders, 'smd')}
+        </div>
+      )}
+
+      {bolum === 'dip' && (
+        <div className={`${cardCls} p-3 sm:p-4`}>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="flex items-center gap-2 text-sm font-black text-white">
+              <Truck className="h-4 w-4 text-amber-400" /> DIP Aşama Takibi
+            </h3>
+            <span className="text-[10px] text-gray-500">{dipOrders.length} iş paketi</span>
+          </div>
+          {kompaktListe(dipOrders, 'dip')}
+        </div>
+      )}
+
+      {bolum === 'kk' && (
+        <div className="space-y-3">
+          <div className={`${cardCls} p-3 sm:p-4`}>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="flex items-center gap-2 text-sm font-black text-white">
+                <ShieldCheck className="h-4 w-4 text-[#2ED9A0]" /> Kalite Kontrol — Onay Bekleyen
+              </h3>
+              <span className="text-[10px] text-gray-500">{kkBekleyenOrders.length} paket</span>
+            </div>
+            {kompaktListe(kkBekleyenOrders, 'kk')}
+          </div>
+          <div className={`${cardCls} p-3 sm:p-4`}>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="flex items-center gap-2 text-sm font-black text-white">
+                <Wrench className="h-4 w-4 text-red-400" /> Red / Tamir Takibi
+              </h3>
+              <span className="text-[10px] text-gray-500">{redOrders.length} kayıt</span>
+            </div>
+            {redOrders.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[860px] text-[11px]">
+                  <thead className="text-left text-gray-500">
+                    <tr className="border-b border-gray-800">
+                      <th className="py-2 pr-3 whitespace-nowrap">Takip No</th>
+                      <th className="py-2 pr-3">Kart / Model</th>
+                      <th className="py-2 pr-3 text-right">Kabul</th>
+                      <th className="py-2 pr-3 text-right">Red</th>
+                      <th className="py-2 pr-3">Red Notu</th>
+                      <th className="py-2 pr-3">KK Yapan</th>
+                      <th className="py-2 whitespace-nowrap">Tarih</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-800/70 text-gray-300">
+                    {redOrders.map((order) => (
+                      <tr key={order.id}>
+                        <td className="py-2 pr-3 font-mono text-[#8FD3FF] whitespace-nowrap">{order.takip_kodu}</td>
+                        <td className="py-2 pr-3 max-w-[12rem] truncate" title={order.stok_parts?.ad || 'Parça'}>{order.stok_parts?.ad || 'Parça'}</td>
+                        <td className="py-2 pr-3 text-right font-mono text-emerald-300">
+                          {order.kk_kabul_adet ?? order.saglam_adet ?? 0}
+                        </td>
+                        <td className="py-2 pr-3 text-right font-mono font-bold text-red-300">
+                          {order.kk_red_adet ?? order.hatali_adet ?? 0}
+                        </td>
+                        <td className="py-2 pr-3 max-w-[14rem] truncate italic text-red-200/80" title={order.kk_red_notu || '—'}>{order.kk_red_notu || '—'}</td>
+                        <td className="py-2 pr-3 max-w-[10rem] truncate" title={order.qc_yapan ? dizgiFirmaAdi(order.qc_yapan) : '—'}>{order.qc_yapan ? dizgiFirmaAdi(order.qc_yapan) : '—'}</td>
+                        <td className="py-2 font-mono text-gray-500 whitespace-nowrap">
+                          {formatDateTime(order.completed_at || order.updated_at || order.created_at)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="text-xs text-gray-500">Filtreye uygun red / tamir kaydı yok.</p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {bolum === 'hazir' && (
+        <div className={`${cardCls} p-3 sm:p-4`}>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="flex items-center gap-2 text-sm font-black text-white">
+                <PackageCheck className="h-4 w-4 text-[#2ED9A0]" /> Hazır Kart Stoku
+              </h3>
+              <p className="mt-0.5 text-[11px] text-gray-400">
+                KK onayından geçen paketlerden türetilir; stok yazımı mevcut RPC akışında kalır.
+              </p>
+            </div>
+            <span className="text-[10px] text-gray-500">{hazirStokSatirlar.length} kart / model</span>
+          </div>
+          {hazirStokSatirlar.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[720px] text-[11px]">
+                <thead className="text-left text-gray-500">
+                  <tr className="border-b border-gray-800">
+                    <th className="py-2 pr-3">Kart / Model</th>
+                    <th className="py-2 pr-3">Kod</th>
+                    <th className="py-2 pr-3 text-right whitespace-nowrap">Hazır Stok</th>
+                    <th className="py-2 pr-3 text-right whitespace-nowrap">Toplam Talep</th>
+                    <th className="py-2 pr-3 text-right">Red</th>
+                    <th className="py-2 text-right whitespace-nowrap">Stoğa Alınan Net</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-800/70 text-gray-300">
+                  {hazirStokSatirlar.map((satir) => (
+                    <tr key={satir.part_id}>
+                      <td className="py-2 pr-3 font-bold text-white max-w-[14rem] truncate" title={satir.part_ad}>{satir.part_ad}</td>
+                      <td className="py-2 pr-3 font-mono text-[#8FD3FF] whitespace-nowrap">{satir.part_kod || '—'}</td>
+                      <td className="py-2 pr-3 text-right font-mono font-black text-emerald-300">{satir.hazirStok}</td>
+                      <td className="py-2 pr-3 text-right font-mono">{satir.talep}</td>
+                      <td className="py-2 pr-3 text-right font-mono text-red-300">{satir.red}</td>
+                      <td className="py-2 text-right font-mono text-emerald-200">{satir.tamamlanan}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-xs text-gray-500">Filtreye uygun onaylı hazır kart stoğu yok.</p>
+          )}
+        </div>
+      )}
+
+      {bolum === 'gecmis' && (
+        <div className={`${cardCls} p-3 sm:p-4`}>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="flex items-center gap-2 text-sm font-black text-white">
+                <History className="h-4 w-4 text-[#8FD3FF]" /> Üretim Geçmişi
+              </h3>
+              <p className="mt-0.5 text-[11px] text-gray-400">
+                Paket adımları, ara stok hareketleri ve KK sonuçları tek listede.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => csvIndir('kart-dizgi-uretim-gecmisi.csv', dizgiGecmisCsv(gecmisKayitlar))}
+              className={btnSecondary}
+              disabled={gecmisKayitlar.length === 0}
+            >
+              <Download className="h-3.5 w-3.5" /> Geçmişi İndir
+            </button>
+          </div>
+          {gecmisGosterilecek.length > 0 ? (
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[960px] text-[11px]">
+                  <thead className="text-left text-gray-500">
+                    <tr className="border-b border-gray-800">
+                      <th className="py-2 pr-3 whitespace-nowrap">Tarih / Saat</th>
+                      <th className="py-2 pr-3 whitespace-nowrap">Takip No</th>
+                      <th className="py-2 pr-3">Kart / Model</th>
+                      <th className="py-2 pr-3">İşlem</th>
+                      <th className="py-2 pr-3 text-right">Adet</th>
+                      <th className="py-2 pr-3">Yapan</th>
+                      <th className="py-2 pr-3">Not</th>
+                      <th className="py-2">Kaynak</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-800/70 text-gray-300">
+                    {gecmisGosterilecek.map((kayit) => (
+                      <tr key={kayit.id}>
+                        <td className="py-2 pr-3 font-mono text-gray-500 whitespace-nowrap">{formatDateTime(kayit.zaman)}</td>
+                        <td className="py-2 pr-3 font-mono text-[#8FD3FF] whitespace-nowrap">{kayit.takip_kodu || '—'}</td>
+                        <td className="py-2 pr-3 max-w-[12rem] truncate" title={kayit.part_ad}>{kayit.part_ad}</td>
+                        <td className="py-2 pr-3 max-w-[14rem] truncate" title={kayit.asama}>{kayit.asama}</td>
+                        <td className="py-2 pr-3 text-right font-mono">{kayit.adet ?? '—'}</td>
+                        <td className="py-2 pr-3 max-w-[10rem] truncate" title={kayit.yapan ? dizgiFirmaAdi(kayit.yapan) : '—'}>{kayit.yapan ? dizgiFirmaAdi(kayit.yapan) : '—'}</td>
+                        <td className="py-2 pr-3 max-w-[14rem] truncate italic text-gray-400" title={kayit.not || '—'}>{kayit.not || '—'}</td>
+                        <td className="py-2 text-gray-500 whitespace-nowrap">{kayit.kaynak}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {gecmisKayitlar.length > gecmisGosterilecek.length && (
+                <p className="mt-2 text-[10px] text-gray-500">
+                  Son {gecmisGosterilecek.length} kayıt gösteriliyor; CSV tüm kayıtları içerir.
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="text-xs text-gray-500">Filtreye uygun hareket kaydı yok.</p>
+          )}
+        </div>
+      )}
+
+      {bolum === 'rapor' && (
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+            {[
+              { label: 'Toplam Talep', value: raporToplam.talep, icon: <ClipboardList className="h-4 w-4" /> },
+              { label: 'SMD Hattı', value: raporToplam.smd, icon: <Layers3 className="h-4 w-4" /> },
+              { label: 'DIP Hattı', value: raporToplam.dip, icon: <Truck className="h-4 w-4" /> },
+              { label: 'Ara Stok', value: raporToplam.araStok, icon: <PackageCheck className="h-4 w-4" /> },
+              { label: 'KK Kabul', value: raporToplam.kabul, icon: <ShieldCheck className="h-4 w-4" /> },
+              { label: 'Red / Hazır', value: `${raporToplam.red} / ${raporToplam.hazirStok}`, icon: <BarChart3 className="h-4 w-4" /> },
+            ].map((kart) => (
+              <div key={kart.label} className={`${cardCls} p-3`}>
+                <div className="flex items-center gap-1.5 text-[10px] text-gray-500">
+                  {kart.icon} {kart.label}
+                </div>
+                <div className="mt-1 text-lg font-black tabular-nums text-white">{kart.value}</div>
+              </div>
+            ))}
+          </div>
+          <div className={`${cardCls} p-3 sm:p-4`}>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="flex items-center gap-2 text-sm font-black text-white">
+                  <CalendarDays className="h-4 w-4 text-[#2ED9A0]" /> Kart / Model Bazlı Üretim Raporu
+                </h3>
+                <p className="mt-0.5 text-[11px] text-gray-400">
+                  Tarih ve model filtreleri rapora uygulanır; ara stok terminal paketleri çift sayılmaz.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => csvIndir('kart-dizgi-uretim-raporu.csv', dizgiRaporCsv(raporSatirlar))}
+                className={btnSecondary}
+                disabled={raporSatirlar.length === 0}
+              >
+                <Download className="h-3.5 w-3.5" /> CSV İndir
+              </button>
+            </div>
+            {raporSatirlar.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[860px] text-[11px]">
+                  <thead className="text-left text-gray-500">
+                    <tr className="border-b border-gray-800">
+                      <th className="py-2 pr-3">Kart / Model</th>
+                      <th className="py-2 pr-3">Kod</th>
+                      <th className="py-2 pr-3 text-right">Talep</th>
+                      <th className="py-2 pr-3 text-right">SMD</th>
+                      <th className="py-2 pr-3 text-right">DIP</th>
+                      <th className="py-2 pr-3 text-right">Ara Stok</th>
+                      <th className="py-2 pr-3 text-right">Kabul</th>
+                      <th className="py-2 pr-3 text-right">Red</th>
+                      <th className="py-2 text-right">Hazır Stok</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-800/70 text-gray-300">
+                    {raporSatirlar.map((satir) => (
+                      <tr key={satir.part_id}>
+                        <td className="py-2 pr-3 font-bold text-white max-w-[14rem] truncate" title={satir.part_ad}>{satir.part_ad}</td>
+                        <td className="py-2 pr-3 font-mono text-[#8FD3FF] whitespace-nowrap">{satir.part_kod || '—'}</td>
+                        <td className="py-2 pr-3 text-right font-mono">{satir.talep}</td>
+                        <td className="py-2 pr-3 text-right font-mono text-sky-300">{satir.smd}</td>
+                        <td className="py-2 pr-3 text-right font-mono text-amber-300">{satir.dip}</td>
+                        <td className="py-2 pr-3 text-right font-mono">{satir.araStok}</td>
+                        <td className="py-2 pr-3 text-right font-mono text-emerald-300">{satir.kabul}</td>
+                        <td className="py-2 pr-3 text-right font-mono text-red-300">{satir.red}</td>
+                        <td className="py-2 text-right font-mono font-bold text-emerald-200">{satir.hazirStok}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="text-xs text-gray-500">Filtreye uygun rapor verisi yok.</p>
+            )}
           </div>
         </div>
       )}

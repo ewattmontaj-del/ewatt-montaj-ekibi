@@ -322,7 +322,7 @@ export const Siparisler: React.FC<SiparislerProps> = ({
       </div>
 
       {/* KPI Stats Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <button
           onClick={() => setStatusFilter(statusFilter === 'Yeni Sipariş Geldi' ? 'all' : 'Yeni Sipariş Geldi')}
           className={`p-4 rounded-2xl text-left transition-all cursor-pointer neon-glow-card shadow-lg ${
@@ -613,7 +613,7 @@ export const Siparisler: React.FC<SiparislerProps> = ({
 
                 {/* Status Progression Bar */}
                 <div className="pt-2 border-t border-gray-800">
-                  <div className="grid grid-cols-4 gap-1.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                     {[
                       { s: 'Yeni Sipariş Geldi', label: '1. Yeni' },
                       { s: 'Hazırlanıyor', label: '2. Hazırlanıyor' },

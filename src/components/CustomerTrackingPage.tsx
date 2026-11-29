@@ -123,8 +123,8 @@ export const CustomerTrackingPage: React.FC<CustomerTrackingPageProps> = ({
     <div className="min-h-screen bg-[#F6F8F6] flex flex-col font-sans text-[#3A3A3A]">
       {/* Admin önizleme üst çubuğu (SADECE admin içeriden tıkladığında görünür, müşteride asla görünmez) */}
       {isAdminPreview && onClosePreview && (
-        <div className="bg-[#2B2B2B] text-white px-4 py-2 flex items-center justify-between text-xs sticky top-0 z-40">
-          <span className="font-bold flex items-center gap-1.5">
+        <div className="bg-[#2B2B2B] text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs sticky top-0 z-40">
+          <span className="font-bold flex items-center gap-1.5 min-w-0 break-words">
             <span className="w-2 h-2 rounded-full bg-[#5EBE2F] animate-pulse"></span>
             <span>Müşteri Takip Ekranı Önizlemesi (Müşteri bu barı görmez)</span>
           </span>
@@ -138,12 +138,14 @@ export const CustomerTrackingPage: React.FC<CustomerTrackingPageProps> = ({
       )}
 
       {/* ÜST BAR: Sadece EWatt Logosu (müşteri için sade) */}
-      <header className="bg-white px-6 py-4 border-b border-slate-200 sticky top-0 z-30 shadow-xs">
-        <div className="max-w-xl mx-auto flex items-center justify-between">
-          <BrandLogo size="sm" showSubtitle={true} />
+      <header className="bg-white px-4 sm:px-6 py-4 border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+        <div className="max-w-xl mx-auto flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <BrandLogo size="sm" showSubtitle={true} />
+          </div>
           <button
             onClick={handleRefresh}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-[#F6F8F6] hover:bg-slate-200 text-[#2B2B2B] text-xs font-bold rounded-lg transition-colors border border-slate-200 cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 min-h-10 sm:min-h-0 bg-[#F6F8F6] hover:bg-slate-200 text-[#2B2B2B] text-xs font-bold rounded-lg transition-colors border border-slate-200 cursor-pointer shrink-0"
             title="Durumu Yenile"
           >
             <RotateCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
@@ -229,7 +231,7 @@ export const CustomerTrackingPage: React.FC<CustomerTrackingPageProps> = ({
                 return (
                   <div
                     key={step}
-                    className={`flex items-center gap-3 p-3 rounded-xl border transition-all ${
+                    className={`flex min-w-0 items-center gap-3 p-3 rounded-xl border transition-all ${
                       isCurrent
                         ? 'bg-[#5EBE2F]/10 border-[#5EBE2F] text-[#2B2B2B] font-bold shadow-2xs'
                         : isPassed
@@ -249,8 +251,8 @@ export const CustomerTrackingPage: React.FC<CustomerTrackingPageProps> = ({
                       {isPassed ? <CheckCircle2 className="w-4 h-4" /> : idx + 1}
                     </div>
 
-                    <div className="flex-1 flex items-center justify-between">
-                      <span className={`text-sm ${isCurrent ? 'font-black text-[#2B2B2B]' : ''}`}>
+                    <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
+                      <span className={`text-sm break-words ${isCurrent ? 'font-black text-[#2B2B2B]' : ''}`}>
                         {step}
                       </span>
                       {isCurrent && (

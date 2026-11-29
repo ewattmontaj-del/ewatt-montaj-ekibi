@@ -368,7 +368,7 @@ export const TeknikServis: React.FC = () => {
   return (
     <div className="space-y-6 pb-12">
       {/* 5 DURUM KARTI */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
         {STATUS_CARDS.map((card) => (
           <div
             key={card.status}

@@ -1412,7 +1412,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
                               : 'Parça seçilmedi.')}
                         </div>
                       </div>
-                      <div className="w-24 shrink-0 space-y-1">
+                      <div className="w-20 sm:w-24 shrink-0 space-y-1">
                         <input
                           type="number"
                           min={1}

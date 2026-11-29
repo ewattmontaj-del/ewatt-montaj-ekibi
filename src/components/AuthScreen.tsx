@@ -325,7 +325,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
                   <Briefcase className="w-4 h-4 text-[#2D9CDB]" />
                   Görevi <span className="text-red-400">*</span>
                 </label>
-                <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-2">
                   <button
                     type="button"
                     onClick={() => setRole('Montaj Ekibi')}

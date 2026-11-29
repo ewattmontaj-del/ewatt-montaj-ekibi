@@ -225,6 +225,10 @@ export interface StokDizgi {
   firma_notu: string | null;
   qc_notu: string | null;
   qc_yapan: string | null;
+  /** v23 KK kabul/red alanları; eski kayıtlarda boş olabilir. */
+  kk_kabul_adet?: number | null;
+  kk_red_adet?: number | null;
+  kk_red_notu?: string | null;
   durum_gecmisi: DizgiGecmisAdimi[] | null;
   created_at: string;
   updated_at?: string;
@@ -247,6 +251,9 @@ export interface DizgiPublicKayit {
   firma_notu: string | null;
   qc_notu: string | null;
   qc_yapan: string | null;
+  kk_kabul_adet?: number | null;
+  kk_red_adet?: number | null;
+  kk_red_notu?: string | null;
   durum_gecmisi: DizgiGecmisAdimi[];
   created_at: string;
   updated_at?: string;
@@ -277,6 +284,9 @@ export interface DizgiPortalKayit {
   adet: number;
   /** KK sonrası gerçekten stoğa giren adet (besleme v23 ile taşınır). */
   saglam_adet?: number | null;
+  kk_kabul_adet?: number | null;
+  kk_red_adet?: number | null;
+  kk_red_notu?: string | null;
   durum?: string | null;
   firma_sorumlu?: string | null;
   created_at?: string | null;
@@ -294,6 +304,70 @@ export interface DizgiAraStokCekSonucu {
   adet: number;
   kalan_bakiye: number;
   durum: DizgiDurumu;
+}
+
+/** KK detay okuması için StokDizgi'nin erişim anahtarı içermeyen alt kümesi. */
+export type DizgiKkDetay = Pick<
+  StokDizgi,
+  | 'id'
+  | 'takip_kodu'
+  | 'part_id'
+  | 'adet'
+  | 'durum'
+  | 'saglam_adet'
+  | 'hatali_adet'
+  | 'qc_notu'
+  | 'qc_yapan'
+  | 'kk_kabul_adet'
+  | 'kk_red_adet'
+  | 'kk_red_notu'
+  | 'durum_gecmisi'
+  | 'created_at'
+  | 'updated_at'
+  | 'completed_at'
+  | 'stok_parts'
+>;
+
+/** DIP ara stok hareket kaydı (salt okunur görünüm). */
+export interface DizgiAraStokHareketi {
+  id: string;
+  part_id: string;
+  miktar: number;
+  neden: 'smd_tamamlandi' | 'dipye_gonderildi' | 'duzeltme' | string;
+  takip_kodu?: string | null;
+  olusturan?: string | null;
+  created_at: string;
+  stok_parts?: { ad: string; kod?: string | null } | null;
+}
+
+/** Kart Dizgi ekranındaki birleşik hareket satırı. */
+export interface DizgiHareketKaydi {
+  id: string;
+  zaman: string;
+  takip_kodu?: string | null;
+  part_ad: string;
+  part_kod?: string | null;
+  asama: string;
+  not?: string | null;
+  yapan?: string | null;
+  adet?: number | null;
+  kaynak: 'paket' | 'ara_stok' | 'kk';
+}
+
+/** Kart/model bazlı üretim raporu satırı. */
+export interface DizgiRaporSatiri {
+  part_id: string;
+  part_ad: string;
+  part_kod?: string | null;
+  talep: number;
+  smd: number;
+  dip: number;
+  araStok: number;
+  kkBekleyen: number;
+  kabul: number;
+  red: number;
+  hazirStok: number;
+  tamamlanan: number;
 }
 
 export type StokTab =

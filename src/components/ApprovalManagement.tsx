@@ -399,7 +399,7 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
                         value={roleValueForSelect(user.role)}
                         onChange={(event) => void handleRoleChange(user, event.target.value as UserRole)}
                         disabled={actionInProgress === user.id}
-                        className="max-w-full rounded-lg border border-[#2D9CDB]/40 bg-[#0e1b33] px-2 py-1 text-[11px] font-bold text-[#2ED9A0] outline-none cursor-pointer disabled:opacity-50"
+                        className="max-w-full min-h-10 sm:min-h-0 rounded-lg border border-[#2D9CDB]/40 bg-[#0e1b33] px-2 py-1 text-base sm:text-[11px] font-bold text-[#2ED9A0] outline-none cursor-pointer disabled:opacity-50"
                       >
                         {ROLE_OPTIONS.map((option) => (
                           <option key={option.value} value={option.value}>{option.label}</option>

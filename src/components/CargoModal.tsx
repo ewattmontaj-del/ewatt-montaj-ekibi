@@ -78,8 +78,8 @@ export const CargoModal: React.FC<CargoModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[60] overflow-y-auto bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="neon-glow-card rounded-2xl max-w-md w-full shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 my-8 text-white">
+    <div className="fixed inset-0 z-[60] overflow-y-auto bg-black/70 backdrop-blur-xs flex items-start sm:items-center justify-center p-4">
+      <div className="neon-glow-card rounded-2xl max-w-md w-full shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 my-4 sm:my-8 max-h-[calc(100dvh-2rem)] flex flex-col text-white">
         {/* Header */}
         <div className="bg-[#0e1b33] text-white px-5 py-4 flex items-center justify-between border-b border-[#2D9CDB]/30">
           <div className="flex items-center gap-3">
@@ -102,7 +102,7 @@ export const CargoModal: React.FC<CargoModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-4 min-h-0 flex-1 overflow-y-auto">
           {error && (
             <div className="p-3 bg-red-950/60 border border-red-500/60 rounded-xl text-red-200 text-sm font-semibold flex items-center gap-2">
               <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
@@ -125,7 +125,7 @@ export const CargoModal: React.FC<CargoModalProps> = ({
               onChange={(e) => setCargoCompany(e.target.value)}
               disabled={isSaving}
               required
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-700 focus:outline-none focus:ring-2 focus:ring-[#2D9CDB] text-base font-medium text-white bg-[#0e1b33] focus:bg-[#10203d] cursor-pointer disabled:opacity-50"
+              className="w-full px-3.5 py-2.5 min-h-11 sm:min-h-0 rounded-xl border border-slate-700 focus:outline-none focus:ring-2 focus:ring-[#2D9CDB] text-base sm:text-sm font-medium text-white bg-[#0e1b33] focus:bg-[#10203d] cursor-pointer disabled:opacity-50"
             >
               <option value="" className="bg-[#13233F] text-white">Seçiniz</option>
               {CARGO_COMPANIES.map((company) => (
@@ -148,7 +148,7 @@ export const CargoModal: React.FC<CargoModalProps> = ({
               disabled={isSaving}
               required
               placeholder="Örn: 1234567890"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-700 focus:outline-none focus:ring-2 focus:ring-[#2D9CDB] text-base font-medium text-white bg-[#0e1b33] focus:bg-[#10203d] disabled:opacity-50"
+              className="w-full px-3.5 py-2.5 min-h-11 sm:min-h-0 rounded-xl border border-slate-700 focus:outline-none focus:ring-2 focus:ring-[#2D9CDB] text-base sm:text-sm font-medium text-white bg-[#0e1b33] focus:bg-[#10203d] disabled:opacity-50"
             />
           </div>
 
@@ -164,7 +164,7 @@ export const CargoModal: React.FC<CargoModalProps> = ({
             <button
               type="submit"
               disabled={isSaving}
-              className="w-full sm:w-auto px-6 py-2.5 bg-[#2D9CDB] hover:bg-[#2487c0] active:bg-[#1f78ad] text-white font-black rounded-xl text-sm transition-all shadow-lg cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
+              className="w-full sm:w-auto px-6 py-2.5 min-h-11 sm:min-h-0 bg-[#2D9CDB] hover:bg-[#2487c0] active:bg-[#1f78ad] text-white font-black rounded-xl text-sm transition-all shadow-lg cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
             >
               <Truck className="w-4 h-4" />
               <span>{isSaving ? 'Kaydediliyor…' : 'Kaydet'}</span>

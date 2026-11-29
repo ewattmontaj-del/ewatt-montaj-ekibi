@@ -407,7 +407,7 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
                       value={not}
                       onChange={(e) => setNot(e.target.value)}
                       placeholder="Aşama notu (opsiyonel)"
-                      className="w-full rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs text-[#2B2B2B] placeholder-slate-400 focus:outline-none focus:border-[#0090D9]"
+                      className="w-full min-h-11 sm:min-h-0 rounded-xl bg-white border border-slate-200 px-3 py-2 text-base sm:text-xs text-[#2B2B2B] placeholder-slate-400 focus:outline-none focus:border-[#0090D9]"
                     />
                     {kayit.durum === 'smd_diziliyor' ? (
                       <div className="grid grid-cols-1 gap-2">

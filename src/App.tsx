@@ -847,7 +847,7 @@ export default function App() {
   return (
     <div 
       data-theme={userTheme}
-      className={`min-h-screen flex flex-col font-sans transition-colors duration-200 overflow-x-hidden ${
+      className={`min-h-screen flex flex-col font-sans transition-colors duration-200 overflow-x-clip ${
         userTheme === 'light' ? 'theme-light bg-[#F1F5F9] text-slate-900' : 'theme-dark bg-[#0B132B] text-slate-100'
       }`}
     >

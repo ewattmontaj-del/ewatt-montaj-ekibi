@@ -114,7 +114,7 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-4 bg-[#13233F]">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4 bg-[#13233F] max-h-[calc(100dvh-140px)] overflow-y-auto">
           {error && (
             <div className="p-3 bg-red-950/80 border border-red-500/50 text-red-200 text-sm rounded-xl">
               {error}
@@ -133,7 +133,7 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
               value={customerName}
               onChange={(e) => setCustomerName(e.target.value)}
               placeholder="Örn: Ahmet Yılmaz"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-gray-700 text-white bg-[#0e1b33] focus:bg-[#13233F] focus:outline-hidden focus:border-[#2ED9A0] focus:ring-1 focus:ring-[#2ED9A0] text-sm font-medium"
+              className="w-full px-3.5 py-2.5 min-h-11 sm:min-h-0 rounded-xl border border-gray-700 text-white bg-[#0e1b33] focus:bg-[#13233F] focus:outline-hidden focus:border-[#2ED9A0] focus:ring-1 focus:ring-[#2ED9A0] text-base sm:text-sm font-medium"
             />
           </div>
 
@@ -150,7 +150,7 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
                 value={customerPhone}
                 onChange={(e) => setCustomerPhone(e.target.value)}
                 placeholder="Örn: 0532 123 45 67"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-700 text-white bg-[#0e1b33] focus:bg-[#13233F] focus:outline-hidden focus:border-[#2ED9A0] focus:ring-1 focus:ring-[#2ED9A0] text-sm font-medium"
+                className="w-full px-3.5 py-2.5 min-h-11 sm:min-h-0 rounded-xl border border-gray-700 text-white bg-[#0e1b33] focus:bg-[#13233F] focus:outline-hidden focus:border-[#2ED9A0] focus:ring-1 focus:ring-[#2ED9A0] text-base sm:text-sm font-medium"
               />
             </div>
 
@@ -164,7 +164,7 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="musteri@mail.com"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-700 text-white bg-[#0e1b33] focus:bg-[#13233F] focus:outline-hidden focus:border-[#2ED9A0] focus:ring-1 focus:ring-[#2ED9A0] text-sm font-medium"
+                className="w-full px-3.5 py-2.5 min-h-11 sm:min-h-0 rounded-xl border border-gray-700 text-white bg-[#0e1b33] focus:bg-[#13233F] focus:outline-hidden focus:border-[#2ED9A0] focus:ring-1 focus:ring-[#2ED9A0] text-base sm:text-sm font-medium"
               />
             </div>
           </div>
@@ -184,7 +184,7 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
                 placeholder="Örn: WB-22E veya PT-22E"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-700 text-[#2ED9A0] bg-[#0e1b33] focus:bg-[#13233F] focus:outline-hidden focus:border-[#2ED9A0] focus:ring-1 focus:ring-[#2ED9A0] text-sm font-bold"
+                className="w-full px-3.5 py-2.5 min-h-11 sm:min-h-0 rounded-xl border border-gray-700 text-[#2ED9A0] bg-[#0e1b33] focus:bg-[#13233F] focus:outline-hidden focus:border-[#2ED9A0] focus:ring-1 focus:ring-[#2ED9A0] text-base sm:text-sm font-bold"
               />
             </div>
 
@@ -220,7 +220,7 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
                     }
                   }}
                   placeholder="1"
-                  className="w-full text-center px-3 py-2 rounded-xl border border-gray-700 text-white bg-[#0e1b33] focus:bg-[#13233F] focus:outline-hidden focus:border-[#2ED9A0] text-sm font-black"
+                  className="w-full text-center px-3 py-2 min-h-11 sm:min-h-0 rounded-xl border border-gray-700 text-white bg-[#0e1b33] focus:bg-[#13233F] focus:outline-hidden focus:border-[#2ED9A0] text-base sm:text-sm font-black"
                 />
                 <button
                   type="button"
@@ -270,7 +270,7 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
               value={customerAddress}
               onChange={(e) => setCustomerAddress(e.target.value)}
               placeholder="Örn: Kadıköy, İstanbul (Haritada tek tıkla açılır)"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-gray-700 text-white bg-[#0e1b33] focus:bg-[#13233F] focus:outline-hidden focus:border-[#2ED9A0] text-sm font-medium resize-none"
+              className="w-full px-3.5 py-2.5 min-h-11 sm:min-h-0 rounded-xl border border-gray-700 text-white bg-[#0e1b33] focus:bg-[#13233F] focus:outline-hidden focus:border-[#2ED9A0] text-base sm:text-sm font-medium resize-none"
             />
           </div>
 
@@ -285,7 +285,7 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
                 type="date"
                 value={deliveryDate}
                 onChange={(e) => setDeliveryDate(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-700 text-white bg-[#0e1b33] focus:bg-[#13233F] focus:outline-hidden focus:border-[#2ED9A0] text-sm font-semibold"
+                className="w-full px-3.5 py-2.5 min-h-11 sm:min-h-0 rounded-xl border border-gray-700 text-white bg-[#0e1b33] focus:bg-[#13233F] focus:outline-hidden focus:border-[#2ED9A0] text-base sm:text-sm font-semibold"
               />
             </div>
 
@@ -297,7 +297,7 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
               <select
                 value={deliveryMethod}
                 onChange={(e) => setDeliveryMethod(e.target.value as OrderDeliveryMethod)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-700 text-white bg-[#0e1b33] focus:bg-[#13233F] focus:outline-hidden focus:border-[#2ED9A0] text-sm font-semibold cursor-pointer"
+                className="w-full px-3.5 py-2.5 min-h-11 sm:min-h-0 rounded-xl border border-gray-700 text-white bg-[#0e1b33] focus:bg-[#13233F] focus:outline-hidden focus:border-[#2ED9A0] text-base sm:text-sm font-semibold cursor-pointer"
               >
                 <option value="Kargo ile Gönderilecek">Kargo ile Gönderilecek</option>
                 <option value="Müşteri Gelip Alacak">Müşteri Gelip Alacak</option>
@@ -317,7 +317,7 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Örn: Acil montaj ekibi hazırlasın, test edilsin"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-gray-700 text-white bg-[#0e1b33] focus:bg-[#13233F] focus:outline-hidden focus:border-[#2ED9A0] text-sm font-medium resize-none"
+              className="w-full px-3.5 py-2.5 min-h-11 sm:min-h-0 rounded-xl border border-gray-700 text-white bg-[#0e1b33] focus:bg-[#13233F] focus:outline-hidden focus:border-[#2ED9A0] text-base sm:text-sm font-medium resize-none"
             />
           </div>
 
@@ -327,14 +327,14 @@ export const NewOrderModal: React.FC<NewOrderModalProps> = ({
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="px-5 py-3 rounded-xl border border-gray-600 text-gray-300 font-bold text-sm hover:bg-white/5 transition-colors cursor-pointer"
+              className="px-5 py-3 min-h-11 sm:min-h-0 rounded-xl border border-gray-600 text-gray-300 font-bold text-sm hover:bg-white/5 transition-colors cursor-pointer"
             >
               İptal
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-6 py-3 rounded-xl bg-gradient-to-r from-[#2D9CDB] to-[#2ED9A0] hover:opacity-95 text-[#0B132B] font-black text-sm shadow-md transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              className="px-6 py-3 min-h-11 sm:min-h-0 rounded-xl bg-gradient-to-r from-[#2D9CDB] to-[#2ED9A0] hover:opacity-95 text-[#0B132B] font-black text-sm shadow-md transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <Send className="w-4 h-4 stroke-[2.5]" />
               <span>{isSubmitting ? 'Gönderiliyor...' : "Müdür Gönder'e Bas"}</span>
