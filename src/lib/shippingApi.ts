@@ -46,11 +46,6 @@ class ApiUnavailableError extends Error {
   }
 }
 
-const NETLIFY_DIRECT_SUPABASE =
-  import.meta.env.PROD &&
-  typeof window !== 'undefined' &&
-  window.location.hostname.includes('netlify.app');
-
 async function postJson<T>(path: string, body: unknown): Promise<T> {
   let response: Response;
 
@@ -281,9 +276,6 @@ export async function markShipped(payload: MarkShippedPayload): Promise<MarkShip
   try {
     return await postJson<MarkShippedResult>('/api/shipping/mark-shipped', payload);
   } catch (error) {
-    if (NETLIFY_DIRECT_SUPABASE && error instanceof ApiUnavailableError) {
-      return markShippedViaSupabase(payload);
-    }
     return rethrowApiError(error);
   }
 }
@@ -293,9 +285,6 @@ export async function markReceived(deviceId: string): Promise<MarkReceivedResult
   try {
     return await postJson<MarkReceivedResult>('/api/shipping/mark-received', { deviceId });
   } catch (error) {
-    if (NETLIFY_DIRECT_SUPABASE && error instanceof ApiUnavailableError) {
-      return markReceivedViaSupabase(deviceId);
-    }
     return rethrowApiError(error);
   }
 }
