@@ -1,16 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowRight,
   BarChart3,
   CalendarDays,
   CheckCircle2,
+  ChevronRight,
   ClipboardList,
   Download,
   History,
   Layers3,
   PackageCheck,
+  Printer,
+  Search,
   ShieldCheck,
   Truck,
   Wrench,
+  X,
 } from 'lucide-react';
 import { AppUser } from '../types';
 import { isDizgiExecutionUser, isStokAdminUser } from './permissions';
@@ -66,7 +71,6 @@ import {
   inputCls,
   Modal,
   PartCodeBadge,
-  StatCard,
 } from './ui';
 
 interface Props {
@@ -81,6 +85,7 @@ interface Props {
 }
 
 type DurumTonu = 'green' | 'red' | 'amber' | 'blue' | 'gray';
+type HizliFiltre = 'hepsi' | 'araStok' | 'smd' | 'kk' | 'tamamlandi';
 
 const durumTonu = (durum: string): DurumTonu => {
   if (durum === 'stok_onaylandi') return 'green';
@@ -88,6 +93,103 @@ const durumTonu = (durum: string): DurumTonu => {
   if (dizgiAsamaSirasi(durum) >= dizgiAsamaSirasi('dip_devredildi')) return 'amber';
   return 'gray';
 };
+
+const HIZLI_FILTRE_ETIKET: Record<HizliFiltre, string> = {
+  hepsi: 'Tümü',
+  araStok: 'DIP Ara Stokta Bekleyen',
+  smd: "SMD'de Aktif",
+  kk: 'KK Bekleyen',
+  tamamlandi: 'Tamamlanan',
+};
+
+/** Uzun aşama metinleri yerine tabloda kısa, yüksek kontrastlı rozet. */
+const kisaDurum = (durum: string): { kisa: string; ton: DurumTonu } => {
+  if (durum === 'smd_ara_stokta') return { kisa: 'DIP Ara Stokta', ton: 'amber' };
+  if (['gonderildi', 'smd_teslim_alindi', 'smd_diziliyor'].includes(durum))
+    return { kisa: 'SMD İşlemde', ton: 'blue' };
+  if (['dip_devredildi', 'dip_diziliyor'].includes(durum))
+    return { kisa: 'DIP İşlemde', ton: 'amber' };
+  if (durum === 'ewatt_devredildi') return { kisa: 'KK Bekliyor', ton: 'blue' };
+  if (durum === 'stok_onaylandi') return { kisa: 'Tamamlandı', ton: 'green' };
+  return { kisa: dizgiDurumLabel(durum), ton: 'gray' };
+};
+
+const KisaDurumRozeti: React.FC<{ durum: string }> = ({ durum }) => {
+  const { kisa, ton } = kisaDurum(durum);
+  return (
+    <span title={dizgiDurumLabel(durum)} className="inline-flex">
+      <Badge tone={ton}>{kisa}</Badge>
+    </span>
+  );
+};
+
+/** Tıklanabilir KPI kartı: seçili filtre çerçeveyle vurgulanır. */
+const KpiKart: React.FC<{
+  label: string;
+  value: number;
+  hint: string;
+  icon: React.ReactNode;
+  tone: 'amber' | 'blue' | 'green';
+  active: boolean;
+  onClick: () => void;
+}> = ({ label, value, hint, icon, tone, active, onClick }) => {
+  const renk = tone === 'amber' ? 'text-amber-400' : tone === 'blue' ? 'text-[#2D9CDB]' : 'text-[#2ED9A0]';
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      title={`${label} kayıtlarını göster`}
+      className={`${cardCls} min-w-0 p-3 text-left transition-all cursor-pointer sm:p-4 ${
+        active
+          ? 'ring-2 ring-[#2ED9A0]/70 bg-[#2ED9A0]/10'
+          : 'hover:border-[#2ED9A0]/50 hover:bg-[#0e1b33]/40'
+      }`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <span className="break-words text-[10px] font-bold uppercase tracking-wide text-gray-400 sm:text-[11px]">
+          {label}
+        </span>
+        <span className={`shrink-0 ${renk}`}>{icon}</span>
+      </div>
+      <div className={`mt-2 text-xl font-black tabular-nums sm:text-2xl ${renk}`}>{value}</div>
+      <div className="mt-0.5 break-words text-[10px] text-gray-500 sm:text-[11px]">{hint}</div>
+      {active && (
+        <span className="mt-1.5 inline-flex rounded-full bg-[#2ED9A0]/15 px-2 py-0.5 text-[10px] font-black text-[#2ED9A0]">
+          Seçili filtre
+        </span>
+      )}
+    </button>
+  );
+};
+
+/** Liste başlığında tek kompakt arama kutusu; X ile anında temizlenir. */
+const KompaktArama: React.FC<{ value: string; onChange: (value: string) => void }> = ({
+  value,
+  onChange,
+}) => (
+  <div className="relative w-full sm:w-64">
+    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-500" />
+    <input
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      placeholder="Barkod / Paket / Kart Ara"
+      aria-label="Barkod, paket veya kart ara"
+      className={`${inputCls} min-h-9 py-1.5 pl-8 pr-8 text-xs`}
+    />
+    {value && (
+      <button
+        type="button"
+        onClick={() => onChange('')}
+        title="Aramayı temizle"
+        aria-label="Aramayı temizle"
+        className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-gray-500 hover:text-[#2ED9A0]"
+      >
+        <X className="h-3.5 w-3.5" />
+      </button>
+    )}
+  </div>
+);
 
 export const KartDizgiScreen: React.FC<Props> = ({
   orders,
@@ -124,6 +226,17 @@ export const KartDizgiScreen: React.FC<Props> = ({
   const [kkDetaylar, setKkDetaylar] = useState<DizgiKkDetay[]>([]);
   const [araStokHareketleri, setAraStokHareketleri] = useState<DizgiAraStokHareketi[]>([]);
   const [ekVeriHatasi, setEkVeriHatasi] = useState<string | null>(null);
+
+  // Hızlı filtre / detay çekmecesi: sayfa düzenini değiştirmeyen salt UI durumu.
+  const [hizliFiltre, setHizliFiltre] = useState<HizliFiltre>('hepsi');
+  const [arama, setArama] = useState('');
+  const [detayTarget, setDetayTarget] = useState<{ tur: 'order' | 'araStok'; id: string } | null>(null);
+  const [etiketTarget, setEtiketTarget] = useState<{ tur: 'order' | 'araStok'; id: string } | null>(null);
+  const [onayTarget, setOnayTarget] = useState<{
+    baslik: string;
+    aciklama: string;
+    onayla: () => void;
+  } | null>(null);
 
   const reloadRef = useRef(onReload);
   useEffect(() => {
@@ -340,6 +453,64 @@ export const KartDizgiScreen: React.FC<Props> = ({
       (order.durum === 'stok_onaylandi' || order.durum === 'ewatt_devredildi')
   );
 
+  const aramaMetni = arama.trim().toLocaleLowerCase('tr');
+
+  /** KPI kartı seçiliyken alttaki liste yalnızca o duruma ait kayıtları gösterir. */
+  const hizliOrders = useMemo(
+    () =>
+      panelOrders.filter((order) => {
+        if (hizliFiltre === 'araStok') return false;
+        if (hizliFiltre === 'smd' && dizgiBolumGrubu(order.durum) !== 'smd') return false;
+        if (hizliFiltre === 'kk' && order.durum !== 'ewatt_devredildi') return false;
+        if (hizliFiltre === 'tamamlandi' && order.durum !== 'stok_onaylandi') return false;
+        if (!aramaMetni) return true;
+        const metin = `${order.takip_kodu} ${order.stok_parts?.ad || ''} ${order.stok_parts?.kod || ''}`
+          .toLocaleLowerCase('tr');
+        return metin.includes(aramaMetni);
+      }),
+    [panelOrders, hizliFiltre, aramaMetni]
+  );
+
+  const hizliAraStok = useMemo(
+    () =>
+      araStok.filter((row) => {
+        if (hizliFiltre !== 'hepsi' && hizliFiltre !== 'araStok') return false;
+        if (!aramaMetni) return true;
+        const metin = `${row.part_ad} ${row.part_kod || ''} ${row.son_takip_kodu || ''}`
+          .toLocaleLowerCase('tr');
+        return metin.includes(aramaMetni);
+      }),
+    [araStok, hizliFiltre, aramaMetni]
+  );
+
+  const hizliFiltreDegistir = (filtre: HizliFiltre) => {
+    setHizliFiltre((onceki) => (onceki === filtre ? 'hepsi' : filtre));
+    setBolum('genel');
+    setArama('');
+  };
+
+  const detayOrder =
+    detayTarget?.tur === 'order' ? panelOrders.find((o) => o.id === detayTarget.id) || null : null;
+  const detayAraStok =
+    detayTarget?.tur === 'araStok' ? araStok.find((r) => r.id === detayTarget.id) || null : null;
+  const detayPartId = detayOrder?.part_id || detayAraStok?.part_id;
+  const detayHareketler = useMemo(
+    () =>
+      detayPartId
+        ? araStokHareketleri.filter((hareket) => hareket.part_id === detayPartId)
+        : [],
+    [araStokHareketleri, detayPartId]
+  );
+  const etiketOrder =
+    etiketTarget?.tur === 'order' ? panelOrders.find((o) => o.id === etiketTarget.id) || null : null;
+  const etiketAraStok =
+    etiketTarget?.tur === 'araStok' ? araStok.find((r) => r.id === etiketTarget.id) || null : null;
+
+  const etiketYazdir = (tur: 'order' | 'araStok', id: string) => {
+    setEtiketTarget({ tur, id });
+    window.setTimeout(() => window.print(), 60);
+  };
+
   const csvIndir = (dosyaAdi: string, icerik: string) => {
     const blob = new Blob([icerik], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -365,27 +536,42 @@ export const KartDizgiScreen: React.FC<Props> = ({
           return (
             <div
               key={order.id}
-              className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-gray-700/60 bg-gray-900/40 p-3"
+              role="button"
+              tabIndex={0}
+              onClick={() => setDetayTarget({ tur: 'order', id: order.id })}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  setDetayTarget({ tur: 'order', id: order.id });
+                }
+              }}
+              className="flex cursor-pointer flex-col justify-between gap-2 rounded-xl border border-gray-700/60 bg-gray-900/40 p-3 transition-colors hover:border-[#2ED9A0]/50 hover:bg-[#0e1b33]/60 sm:flex-row sm:items-center"
             >
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-xs font-black text-[#8FD3FF]">{order.takip_kodu}</span>
-                  <Badge tone={durumTonu(order.durum)}>{dizgiDurumLabel(order.durum)}</Badge>
+                  <span className="font-mono text-xs font-black tabular-nums text-[#8FD3FF]">{order.takip_kodu}</span>
+                  <KisaDurumRozeti durum={order.durum} />
                   {kod && <PartCodeBadge code={kod} />}
                 </div>
                 <div className="truncate text-xs font-bold text-white" title={order.stok_parts?.ad}>
-                  {order.stok_parts?.ad || 'Parça'} · <span className="font-mono">{order.adet}</span> adet
+                  {order.stok_parts?.ad || 'Parça'} · <span className="font-mono tabular-nums">{order.adet}</span> adet
                 </div>
                 <div className="text-[10px] text-gray-500">
                   {formatDateTime(order.created_at)} · {dizgiFirmaAdi(order.firma_sorumlu)}
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}>
                 {tur === 'smd' && canExecuteSteps && order.durum === 'smd_diziliyor' && (
                   <>
                     <button
                       type="button"
-                      onClick={() => void handleSmdTamamla(order, 'direkt')}
+                      onClick={() =>
+                        setOnayTarget({
+                          baslik: 'Emin misiniz?',
+                          aciklama: `${order.takip_kodu} doğrudan DIP dizgiye devredilecek; DIP ara stok bakiyesine eklenmeyecek.`,
+                          onayla: () => void handleSmdTamamla(order, 'direkt'),
+                        })
+                      }
                       disabled={smdBusyId === order.id}
                       className={btnPrimary}
                     >
@@ -406,6 +592,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
                     <ShieldCheck className="h-3.5 w-3.5" /> Kalite Kontrol Yap
                   </button>
                 )}
+                <ChevronRight className="h-4 w-4 shrink-0 text-gray-500" aria-hidden="true" />
               </div>
             </div>
           );
@@ -610,36 +797,62 @@ export const KartDizgiScreen: React.FC<Props> = ({
         )}
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatCard
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <KpiKart
           label="DIP Ara Stokta Bekleyen"
           value={ozet.araStoktaBekleyen}
           hint="SMD tamamlanmış, DIP bekleyen"
           tone="amber"
           icon={<Layers3 className="w-5 h-5" />}
+          active={hizliFiltre === 'araStok'}
+          onClick={() => hizliFiltreDegistir('araStok')}
         />
-        <StatCard
+        <KpiKart
           label="SMD'de Aktif"
           value={ozet.smdAktif}
           hint="Şu an SMD hattında dizilen"
           tone="blue"
           icon={<ClipboardList className="w-5 h-5" />}
+          active={hizliFiltre === 'smd'}
+          onClick={() => hizliFiltreDegistir('smd')}
         />
-        <StatCard
-          label="KK (Kalite Kontrol) Bekleyen"
+        <KpiKart
+          label="KK Bekleyen"
           value={ozet.kkBekleyen}
           hint={`Aktif DIP'te olan: ${ozet.aktifDip} adet`}
           tone={ozet.kkBekleyen > 0 ? 'amber' : 'green'}
           icon={<ShieldCheck className="w-5 h-5" />}
+          active={hizliFiltre === 'kk'}
+          onClick={() => hizliFiltreDegistir('kk')}
         />
-        <StatCard
+        <KpiKart
           label="Tamamlanan / Ana Stoğa Alınan"
           value={ozet.tamamlanan}
           hint="KK geçip stoğa giren net adet"
           tone="green"
           icon={<CheckCircle2 className="w-5 h-5" />}
+          active={hizliFiltre === 'tamamlandi'}
+          onClick={() => hizliFiltreDegistir('tamamlandi')}
         />
       </div>
+
+      {hizliFiltre !== 'hepsi' && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#2ED9A0]/30 bg-[#2ED9A0]/10 px-3 py-2">
+          <span className="text-[11px] font-bold text-gray-300">
+            Hızlı filtre: <b className="text-[#2ED9A0]">{HIZLI_FILTRE_ETIKET[hizliFiltre]}</b>
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setHizliFiltre('hepsi');
+              setArama('');
+            }}
+            className={btnSecondary}
+          >
+            <X className="h-3.5 w-3.5" /> Tümünü Göster
+          </button>
+        </div>
+      )}
 
       <div className={`${cardCls} p-2 sm:p-3`}>
         <div className="flex flex-wrap gap-1.5">
@@ -647,7 +860,11 @@ export const KartDizgiScreen: React.FC<Props> = ({
             <button
               key={item.id}
               type="button"
-              onClick={() => setBolum(item.id)}
+              onClick={() => {
+                setHizliFiltre('hepsi');
+                setArama('');
+                setBolum(item.id);
+              }}
               className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-colors ${
                 bolum === item.id
                   ? 'bg-[#2ED9A0]/15 text-[#2ED9A0] ring-1 ring-[#2ED9A0]/30'
@@ -666,7 +883,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
         </div>
       )}
 
-      {bolum === 'genel' && (
+      {bolum === 'genel' && hizliFiltre === 'hepsi' && (
         <div className={`${cardCls} p-3 sm:p-4`}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -701,14 +918,18 @@ export const KartDizgiScreen: React.FC<Props> = ({
                     .map((order) => {
                       const kartAd = `${order.stok_parts?.ad || 'Parça'}${order.stok_parts?.kod ? ` · ${order.stok_parts.kod}` : ''}`;
                       return (
-                        <tr key={order.id}>
-                          <td className="py-2 pr-3 font-mono text-gray-500 whitespace-nowrap">{formatDateTime(order.created_at)}</td>
-                          <td className="py-2 pr-3 font-mono text-[#8FD3FF] whitespace-nowrap">{order.takip_kodu}</td>
+                        <tr
+                          key={order.id}
+                          onClick={() => setDetayTarget({ tur: 'order', id: order.id })}
+                          className="cursor-pointer transition-colors hover:bg-[#0e1b33]/50"
+                        >
+                          <td className="py-2 pr-3 font-mono text-gray-500 tabular-nums whitespace-nowrap">{formatDateTime(order.created_at)}</td>
+                          <td className="py-2 pr-3 font-mono text-[#8FD3FF] tabular-nums whitespace-nowrap">{order.takip_kodu}</td>
                           <td className="py-2 pr-3 max-w-[14rem] truncate" title={kartAd}>
                             {kartAd}
                           </td>
-                          <td className="py-2 pr-3 text-right font-mono font-bold text-white">{order.adet}</td>
-                          <td className="py-2 pr-3"><Badge tone={durumTonu(order.durum)}>{dizgiDurumLabel(order.durum)}</Badge></td>
+                          <td className="py-2 pr-3 text-right font-mono font-bold tabular-nums text-white">{order.adet}</td>
+                          <td className="py-2 pr-3"><KisaDurumRozeti durum={order.durum} /></td>
                           <td className="py-2 max-w-[10rem] truncate" title={dizgiFirmaAdi(order.firma_sorumlu)}>
                             {dizgiFirmaAdi(order.firma_sorumlu)}
                           </td>
@@ -724,7 +945,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
         </div>
       )}
 
-      {(bolum === 'genel' || bolum === 'ara') && (
+      {hizliFiltre === 'hepsi' && (bolum === 'genel' || bolum === 'ara') && (
       <div className={`${cardCls} p-3 sm:p-4`}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -745,17 +966,29 @@ export const KartDizgiScreen: React.FC<Props> = ({
             {araStok.map((row) => (
               <div
                 key={row.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-700/60 bg-gray-900/40 p-3"
+                role="button"
+                tabIndex={0}
+                onClick={() => setDetayTarget({ tur: 'araStok', id: row.id })}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    setDetayTarget({ tur: 'araStok', id: row.id });
+                  }
+                }}
+                className="flex cursor-pointer flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-700/60 bg-gray-900/40 p-3 transition-colors hover:border-[#2ED9A0]/50 hover:bg-[#0e1b33]/60"
               >
                 <div className="min-w-0">
-                  <div className="truncate text-xs font-bold text-white" title={row.part_ad}>
-                    {row.part_ad}{row.part_kod ? ` · ${row.part_kod}` : ''}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="truncate text-xs font-bold text-white" title={row.part_ad}>
+                      {row.part_ad}{row.part_kod ? ` · ${row.part_kod}` : ''}
+                    </div>
+                    <KisaDurumRozeti durum="smd_ara_stokta" />
                   </div>
-                  <div className="text-[10px] text-gray-500">
+                  <div className="mt-0.5 font-mono text-[10px] tabular-nums text-gray-500">
                     Son SMD paketi: {row.son_takip_kodu || '—'}
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}>
                   <span className="rounded-lg bg-amber-500/10 px-2 py-1 text-xs font-black tabular-nums text-amber-400">
                     {row.adet} adet bekliyor
                   </span>
@@ -764,6 +997,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
                       <Truck className="h-3.5 w-3.5" /> DIP Dizgiye Gönder
                     </button>
                   )}
+                  <ChevronRight className="h-4 w-4 shrink-0 text-gray-500" aria-hidden="true" />
                 </div>
               </div>
             ))}
@@ -812,13 +1046,13 @@ export const KartDizgiScreen: React.FC<Props> = ({
                         : 'Ara stok düzeltmesi';
                     return (
                       <tr key={hareket.id}>
-                        <td className="py-2 pr-3 font-mono text-gray-500 whitespace-nowrap">{formatDateTime(hareket.created_at)}</td>
+                        <td className="py-2 pr-3 font-mono tabular-nums text-gray-500 whitespace-nowrap">{formatDateTime(hareket.created_at)}</td>
                         <td className="py-2 pr-3 max-w-[13rem] truncate" title={kartAd}>{kartAd}</td>
                         <td className="py-2 pr-3 max-w-[14rem] truncate" title={islem}>{islem}</td>
-                        <td className={`py-2 pr-3 text-right font-mono font-bold ${hareket.miktar > 0 ? 'text-emerald-300' : 'text-amber-300'}`}>
+                        <td className={`py-2 pr-3 text-right font-mono tabular-nums font-bold ${hareket.miktar > 0 ? 'text-emerald-300' : 'text-amber-300'}`}>
                           {hareket.miktar > 0 ? '+' : ''}{hareket.miktar}
                         </td>
-                        <td className="py-2 pr-3 font-mono text-[#8FD3FF] whitespace-nowrap">{hareket.takip_kodu || '—'}</td>
+                        <td className="py-2 pr-3 font-mono tabular-nums text-[#8FD3FF] whitespace-nowrap">{hareket.takip_kodu || '—'}</td>
                         <td className="py-2 max-w-[10rem] truncate" title={hareket.olusturan ? dizgiFirmaAdi(hareket.olusturan) : '—'}>
                           {hareket.olusturan ? dizgiFirmaAdi(hareket.olusturan) : '—'}
                         </td>
@@ -834,48 +1068,119 @@ export const KartDizgiScreen: React.FC<Props> = ({
         </div>
       )}
 
-      {bolum !== 'genel' ? null : panelOrders.length === 0 ? (
-        <div className={cardCls}>
-          <EmptyState
-            icon={<ClipboardList className="w-8 h-8" />}
-            title="Henüz dizgi iş paketi yok"
-            description="Yeni bir dizgi iş paketi oluşturun; Dizgi Atölyesi değişikliği uygulama içinden görsün."
-            action={
-              isStokAdmin ? (
-                <button onClick={openTalep} className={btnPrimary}>+ Yeni Üretim Talebi</button>
-              ) : undefined
-            }
-          />
-        </div>
-      ) : (
+      {bolum === 'genel' && (
         <div className={`${cardCls} overflow-hidden`}>
-          <div className="divide-y divide-gray-800/80">
-            {panelOrders.map((order) => {
+          <div className="flex flex-col gap-2 border-b border-gray-800/80 p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <h3 className="flex items-center gap-2 text-sm font-black text-white">
+                <ClipboardList className="h-4 w-4 text-[#2ED9A0]" />
+                {hizliFiltre === 'hepsi' ? 'İş Paketleri' : HIZLI_FILTRE_ETIKET[hizliFiltre]}
+              </h3>
+              <p className="mt-0.5 text-[10px] tabular-nums text-gray-500">
+                {hizliFiltre === 'araStok'
+                  ? `${hizliAraStok.length} ara stok bakiyesi`
+                  : `${hizliOrders.length} iş paketi`}
+                {aramaMetni ? ` · “${arama.trim()}” araması` : ''}
+              </p>
+            </div>
+            <KompaktArama value={arama} onChange={setArama} />
+          </div>
+
+          {hizliFiltre === 'araStok' ? (
+            <div className="divide-y divide-gray-800/80">
+              {hizliAraStok.length === 0 ? (
+                <p className="p-4 text-xs text-gray-500">DIP ara stok bakiyesi bulunmuyor.</p>
+              ) : (
+                hizliAraStok.map((row) => (
+                  <div
+                    key={row.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setDetayTarget({ tur: 'araStok', id: row.id })}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        setDetayTarget({ tur: 'araStok', id: row.id });
+                      }
+                    }}
+                    className="flex cursor-pointer flex-wrap items-center justify-between gap-2 p-3 transition-colors hover:bg-[#0e1b33]/50 sm:p-4"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <b className="break-words text-xs text-white" title={row.part_ad}>{row.part_ad}</b>
+                        <KisaDurumRozeti durum="smd_ara_stokta" />
+                      </div>
+                      <div className="mt-0.5 font-mono text-[10px] tabular-nums text-gray-500">
+                        Son SMD paketi: {row.son_takip_kodu || '—'}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}>
+                      <span className="rounded-lg bg-amber-500/10 px-2 py-1 text-xs font-black tabular-nums text-amber-400">
+                        {row.adet} adet
+                      </span>
+                      {isStokAdmin && (
+                        <button type="button" onClick={() => openAraStok(row)} className={btnPrimary}>
+                          <Truck className="h-3.5 w-3.5" /> DIP Başlat
+                        </button>
+                      )}
+                      <ChevronRight className="h-4 w-4 shrink-0 text-gray-500" aria-hidden="true" />
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          ) : hizliOrders.length === 0 ? (
+            <EmptyState
+              icon={<ClipboardList className="w-8 h-8" />}
+              title={aramaMetni ? 'Aramayla eşleşen iş paketi yok' : 'Bu filtrede iş paketi yok'}
+              description="Filtreyi kaldırmak için “Tümünü Göster” rozetini kullanın."
+              action={
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHizliFiltre('hepsi');
+                    setArama('');
+                  }}
+                  className={btnSecondary}
+                >
+                  <X className="h-3.5 w-3.5" /> Tümünü Göster
+                </button>
+              }
+            />
+          ) : (
+            <div className="divide-y divide-gray-800/80">
+              {hizliOrders.map((order) => {
               const kod = parcaKodu(order.stok_parts);
               const partName = order.stok_parts?.ad || 'Parça';
-              const partDisplayName = kod ? `${partName} (${kod})` : partName;
-              const gecmis = Array.isArray(order.durum_gecmisi) ? order.durum_gecmisi : [];
               return (
-                <div key={order.id} className="p-3 sm:p-4 space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div className="flex w-full items-center gap-2 flex-wrap min-w-0">
-                      <span className="inline-flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[11px] font-bold text-gray-500">
-                          İş Paketi No:
-                        </span>
-                        <span className="font-mono text-sm font-black text-[#8FD3FF]">
+                <div
+                  key={order.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setDetayTarget({ tur: 'order', id: order.id })}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      setDetayTarget({ tur: 'order', id: order.id });
+                    }
+                  }}
+                  className="cursor-pointer space-y-2 p-3 transition-colors hover:bg-[#0e1b33]/50 sm:p-4"
+                >
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
+                      <span className="inline-flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] font-bold text-gray-500">İş Paketi No:</span>
+                        <span className="font-mono text-sm font-black tabular-nums text-[#8FD3FF]">
                           {order.takip_kodu}
                         </span>
                       </span>
-                      <Badge tone={durumTonu(order.durum)}>
-                        {dizgiDurumLabel(order.durum)}
-                      </Badge>
+                      <KisaDurumRozeti durum={order.durum} />
                       {order.durum === 'stok_onaylandi' && (
                         <>
-                          <Badge tone="green">
+                          <span className="inline-flex rounded-full border border-emerald-500/40 bg-emerald-950/50 px-2 py-0.5 text-[11px] font-bold tabular-nums text-emerald-300">
                             {order.kk_kabul_adet ?? order.saglam_adet ?? 0} kabul /{' '}
                             {order.kk_red_adet ?? order.hatali_adet ?? 0} red
-                          </Badge>
+                          </span>
                           {order.qc_yapan && (
                             <Badge tone="blue">KK: {dizgiFirmaAdi(order.qc_yapan)}</Badge>
                           )}
@@ -885,21 +1190,26 @@ export const KartDizgiScreen: React.FC<Props> = ({
                         <Badge tone="red">Red / Tamir</Badge>
                       )}
                     </div>
-                    <div className="flex w-full items-center justify-end gap-2 flex-wrap min-w-0">
+                    <div
+                      className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2"
+                      onClick={(event) => event.stopPropagation()}
+                    >
                       {isStokAdmin && order.durum === 'ewatt_devredildi' && (
-                        <button
-                          onClick={() => openQc(order)}
-                          className={btnPrimary}
-                        >
-                          <ShieldCheck className="w-3.5 h-3.5" />
-                          Kalite Kontrol Yap
+                        <button type="button" onClick={() => openQc(order)} className={btnPrimary}>
+                          <ShieldCheck className="w-3.5 h-3.5" /> Kalite Kontrol Yap
                         </button>
                       )}
                       {canExecuteSteps && order.durum === 'smd_diziliyor' && (
                         <>
                           <button
                             type="button"
-                            onClick={() => void handleSmdTamamla(order, 'direkt')}
+                            onClick={() =>
+                              setOnayTarget({
+                                baslik: 'Emin misiniz?',
+                                aciklama: `${order.takip_kodu} doğrudan DIP dizgiye devredilecek; DIP ara stok bakiyesine eklenmeyecek.`,
+                                onayla: () => void handleSmdTamamla(order, 'direkt'),
+                              })
+                            }
                             disabled={smdBusyId === order.id}
                             className={btnPrimary}
                             title="Tüm adedi beklemeden doğrudan DIP dizgiye devreder."
@@ -917,6 +1227,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
                           </button>
                         </>
                       )}
+                      <ChevronRight className="h-4 w-4 shrink-0 text-gray-500" aria-hidden="true" />
                     </div>
                   </div>
 
@@ -937,7 +1248,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
                     </div>
                     <div className="min-w-0">
                       <div className="text-[11px] text-gray-500">Adet</div>
-                      <b className="mt-0.5 block font-mono text-white">{order.adet}</b>
+                      <b className="mt-0.5 block font-mono tabular-nums text-white">{order.adet}</b>
                     </div>
                     <div className="min-w-0">
                       <div className="text-[11px] text-gray-500">Dizgi Süreci</div>
@@ -947,46 +1258,16 @@ export const KartDizgiScreen: React.FC<Props> = ({
                     </div>
                     <div className="min-w-0 sm:col-span-2 lg:col-span-2">
                       <div className="text-[11px] text-gray-500">Oluşturulma</div>
-                      <div className="mt-0.5 text-gray-400">
+                      <div className="mt-0.5 font-mono text-xs tabular-nums text-gray-400">
                         {formatDateTime(order.created_at)}
                       </div>
                     </div>
                   </div>
-
-                  {gecmis.length > 0 && (
-                    <div className="rounded-xl border border-[#2D9CDB]/20 bg-[#0e1b33]/60 p-3">
-                      <div className="text-[11px] font-bold text-gray-400 mb-2">
-                        Adım Geçmişi
-                      </div>
-                      <div className="space-y-1.5">
-                        {gecmis.map((adim, index) => (
-                          <div
-                            key={`${adim.zaman}-${index}`}
-                            className="flex flex-col sm:flex-row sm:items-center gap-x-3 text-[11px]"
-                          >
-                            <span className="font-mono text-gray-500 shrink-0">
-                              {formatDateTime(adim.zaman)}
-                            </span>
-                            <span className="font-bold text-gray-200">
-                              {dizgiDurumLabel(adim.asama)}
-                            </span>
-                            {adim.yapan && (
-                              <span className="text-gray-500">
-                                · {dizgiFirmaAdi(adim.yapan)}
-                              </span>
-                            )}
-                            {adim.not && (
-                              <span className="text-gray-400 italic">“{adim.not}”</span>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
                 </div>
               );
             })}
-          </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1049,17 +1330,17 @@ export const KartDizgiScreen: React.FC<Props> = ({
                   <tbody className="divide-y divide-gray-800/70 text-gray-300">
                     {redOrders.map((order) => (
                       <tr key={order.id}>
-                        <td className="py-2 pr-3 font-mono text-[#8FD3FF] whitespace-nowrap">{order.takip_kodu}</td>
+                        <td className="py-2 pr-3 font-mono tabular-nums text-[#8FD3FF] whitespace-nowrap">{order.takip_kodu}</td>
                         <td className="py-2 pr-3 max-w-[12rem] truncate" title={order.stok_parts?.ad || 'Parça'}>{order.stok_parts?.ad || 'Parça'}</td>
-                        <td className="py-2 pr-3 text-right font-mono text-emerald-300">
+                        <td className="py-2 pr-3 text-right font-mono tabular-nums text-emerald-300">
                           {order.kk_kabul_adet ?? order.saglam_adet ?? 0}
                         </td>
-                        <td className="py-2 pr-3 text-right font-mono font-bold text-red-300">
+                        <td className="py-2 pr-3 text-right font-mono tabular-nums font-bold text-red-300">
                           {order.kk_red_adet ?? order.hatali_adet ?? 0}
                         </td>
                         <td className="py-2 pr-3 max-w-[14rem] truncate italic text-red-200/80" title={order.kk_red_notu || '—'}>{order.kk_red_notu || '—'}</td>
                         <td className="py-2 pr-3 max-w-[10rem] truncate" title={order.qc_yapan ? dizgiFirmaAdi(order.qc_yapan) : '—'}>{order.qc_yapan ? dizgiFirmaAdi(order.qc_yapan) : '—'}</td>
-                        <td className="py-2 font-mono text-gray-500 whitespace-nowrap">
+                        <td className="py-2 font-mono tabular-nums text-gray-500 whitespace-nowrap">
                           {formatDateTime(order.completed_at || order.updated_at || order.created_at)}
                         </td>
                       </tr>
@@ -1104,11 +1385,11 @@ export const KartDizgiScreen: React.FC<Props> = ({
                   {hazirStokSatirlar.map((satir) => (
                     <tr key={satir.part_id}>
                       <td className="py-2 pr-3 font-bold text-white max-w-[14rem] truncate" title={satir.part_ad}>{satir.part_ad}</td>
-                      <td className="py-2 pr-3 font-mono text-[#8FD3FF] whitespace-nowrap">{satir.part_kod || '—'}</td>
-                      <td className="py-2 pr-3 text-right font-mono font-black text-emerald-300">{satir.hazirStok}</td>
-                      <td className="py-2 pr-3 text-right font-mono">{satir.talep}</td>
-                      <td className="py-2 pr-3 text-right font-mono text-red-300">{satir.red}</td>
-                      <td className="py-2 text-right font-mono text-emerald-200">{satir.tamamlanan}</td>
+                      <td className="py-2 pr-3 font-mono tabular-nums text-[#8FD3FF] whitespace-nowrap">{satir.part_kod || '—'}</td>
+                      <td className="py-2 pr-3 text-right font-mono tabular-nums font-black text-emerald-300">{satir.hazirStok}</td>
+                      <td className="py-2 pr-3 text-right font-mono tabular-nums">{satir.talep}</td>
+                      <td className="py-2 pr-3 text-right font-mono tabular-nums text-red-300">{satir.red}</td>
+                      <td className="py-2 text-right font-mono tabular-nums text-emerald-200">{satir.tamamlanan}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1159,11 +1440,11 @@ export const KartDizgiScreen: React.FC<Props> = ({
                   <tbody className="divide-y divide-gray-800/70 text-gray-300">
                     {gecmisGosterilecek.map((kayit) => (
                       <tr key={kayit.id}>
-                        <td className="py-2 pr-3 font-mono text-gray-500 whitespace-nowrap">{formatDateTime(kayit.zaman)}</td>
-                        <td className="py-2 pr-3 font-mono text-[#8FD3FF] whitespace-nowrap">{kayit.takip_kodu || '—'}</td>
+                        <td className="py-2 pr-3 font-mono tabular-nums text-gray-500 whitespace-nowrap">{formatDateTime(kayit.zaman)}</td>
+                        <td className="py-2 pr-3 font-mono tabular-nums text-[#8FD3FF] whitespace-nowrap">{kayit.takip_kodu || '—'}</td>
                         <td className="py-2 pr-3 max-w-[12rem] truncate" title={kayit.part_ad}>{kayit.part_ad}</td>
                         <td className="py-2 pr-3 max-w-[14rem] truncate" title={kayit.asama}>{kayit.asama}</td>
-                        <td className="py-2 pr-3 text-right font-mono">{kayit.adet ?? '—'}</td>
+                        <td className="py-2 pr-3 text-right font-mono tabular-nums">{kayit.adet ?? '—'}</td>
                         <td className="py-2 pr-3 max-w-[10rem] truncate" title={kayit.yapan ? dizgiFirmaAdi(kayit.yapan) : '—'}>{kayit.yapan ? dizgiFirmaAdi(kayit.yapan) : '—'}</td>
                         <td className="py-2 pr-3 max-w-[14rem] truncate italic text-gray-400" title={kayit.not || '—'}>{kayit.not || '—'}</td>
                         <td className="py-2 text-gray-500 whitespace-nowrap">{kayit.kaynak}</td>
@@ -1242,14 +1523,14 @@ export const KartDizgiScreen: React.FC<Props> = ({
                     {raporSatirlar.map((satir) => (
                       <tr key={satir.part_id}>
                         <td className="py-2 pr-3 font-bold text-white max-w-[14rem] truncate" title={satir.part_ad}>{satir.part_ad}</td>
-                        <td className="py-2 pr-3 font-mono text-[#8FD3FF] whitespace-nowrap">{satir.part_kod || '—'}</td>
-                        <td className="py-2 pr-3 text-right font-mono">{satir.talep}</td>
-                        <td className="py-2 pr-3 text-right font-mono text-sky-300">{satir.smd}</td>
-                        <td className="py-2 pr-3 text-right font-mono text-amber-300">{satir.dip}</td>
-                        <td className="py-2 pr-3 text-right font-mono">{satir.araStok}</td>
-                        <td className="py-2 pr-3 text-right font-mono text-emerald-300">{satir.kabul}</td>
-                        <td className="py-2 pr-3 text-right font-mono text-red-300">{satir.red}</td>
-                        <td className="py-2 text-right font-mono font-bold text-emerald-200">{satir.hazirStok}</td>
+                        <td className="py-2 pr-3 font-mono tabular-nums text-[#8FD3FF] whitespace-nowrap">{satir.part_kod || '—'}</td>
+                        <td className="py-2 pr-3 text-right font-mono tabular-nums">{satir.talep}</td>
+                        <td className="py-2 pr-3 text-right font-mono tabular-nums text-sky-300">{satir.smd}</td>
+                        <td className="py-2 pr-3 text-right font-mono tabular-nums text-amber-300">{satir.dip}</td>
+                        <td className="py-2 pr-3 text-right font-mono tabular-nums">{satir.araStok}</td>
+                        <td className="py-2 pr-3 text-right font-mono tabular-nums text-emerald-300">{satir.kabul}</td>
+                        <td className="py-2 pr-3 text-right font-mono tabular-nums text-red-300">{satir.red}</td>
+                        <td className="py-2 text-right font-mono tabular-nums font-bold text-emerald-200">{satir.hazirStok}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1261,6 +1542,265 @@ export const KartDizgiScreen: React.FC<Props> = ({
           </div>
         </div>
       )}
+
+      <style>{`
+        @keyframes dizgiCekmeceGiris {
+          from { transform: translateX(100%); opacity: 0.7; }
+          to { transform: translateX(0); opacity: 1; }
+        }
+        .dizgi-cekmece { animation: dizgiCekmeceGiris 0.22s ease-out; }
+        @media print {
+          body * { visibility: hidden !important; }
+          #dizgi-etiket, #dizgi-etiket * { visibility: visible !important; }
+          #dizgi-etiket { position: absolute; top: 0; left: 0; width: 100%; }
+        }
+      `}</style>
+
+      {detayTarget && (detayOrder || detayAraStok) && (
+        <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="İş paketi detayı">
+          <button
+            type="button"
+            aria-label="Detayı kapat"
+            onClick={() => setDetayTarget(null)}
+            className="absolute inset-0 h-full w-full cursor-default bg-black/60 backdrop-blur-sm"
+          />
+          <aside className={`dizgi-cekmece ${cardCls} absolute inset-y-0 right-0 flex w-full max-w-[520px] flex-col overflow-hidden rounded-l-2xl rounded-r-none shadow-2xl`}>
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-gray-800 px-4 py-3">
+              <div className="min-w-0">
+                <h3 className="text-sm font-black text-white">
+                  {detayOrder ? 'İş Paketi Detayı' : 'DIP Ara Stok Detayı'}
+                </h3>
+                <p className="mt-0.5 font-mono text-[11px] tabular-nums text-[#8FD3FF]">
+                  {detayOrder?.takip_kodu || detayAraStok?.son_takip_kodu || '—'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetayTarget(null)}
+                aria-label="Kapat"
+                className="rounded-lg border border-[#2D9CDB]/30 p-1.5 text-gray-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+              <section className="rounded-xl border border-[#2D9CDB]/25 bg-[#0e1b33]/60 p-3">
+                <div className="text-[11px] font-black text-[#8FD3FF]">Kart / Parti Özeti</div>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <b className="break-words text-sm text-white">
+                    {detayOrder?.stok_parts?.ad || detayAraStok?.part_ad || 'Parça'}
+                  </b>
+                  {detayOrder && <KisaDurumRozeti durum={detayOrder.durum} />}
+                  {!detayOrder && <KisaDurumRozeti durum="smd_ara_stokta" />}
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
+                  <div>
+                    <div className="text-gray-500">Kart Kodu</div>
+                    <div className="mt-0.5 font-mono tabular-nums font-bold text-gray-200">
+                      {parcaKodu(detayOrder?.stok_parts) || detayAraStok?.part_kod || '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-gray-500">Adet</div>
+                    <div className="mt-0.5 font-mono text-base font-black tabular-nums text-white">
+                      {detayOrder?.adet ?? detayAraStok?.adet ?? 0}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-gray-500">Sorumlu</div>
+                    <div className="mt-0.5 break-words font-bold text-gray-200">
+                      {detayOrder ? dizgiFirmaAdi(detayOrder.firma_sorumlu) : 'Dizgi Atölyesi'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-gray-500">Oluşturulma</div>
+                    <div className="mt-0.5 font-mono tabular-nums text-gray-200">
+                      {formatDateTime(detayOrder?.created_at || detayAraStok?.updated_at)}
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section>
+                <h4 className="mb-2 text-[11px] font-black text-gray-300">Adım Zaman Çizelgesi</h4>
+                {detayOrder && Array.isArray(detayOrder.durum_gecmisi) && detayOrder.durum_gecmisi.length > 0 ? (
+                  <ol className="space-y-2 border-l border-[#2D9CDB]/40 pl-3">
+                    {detayOrder.durum_gecmisi.map((adim, index) => (
+                      <li key={`${adim.zaman}-${index}`} className="relative">
+                        <span className="absolute -left-[17px] top-1.5 h-2 w-2 rounded-full bg-[#2ED9A0]" />
+                        <div className="text-[11px] font-bold text-gray-100">{dizgiDurumLabel(adim.asama)}</div>
+                        <div className="font-mono text-[10px] tabular-nums text-gray-500">
+                          {formatDateTime(adim.zaman)}
+                          {adim.yapan ? ` · ${dizgiFirmaAdi(adim.yapan)}` : ''}
+                        </div>
+                        {adim.not && <div className="text-[10px] italic text-gray-400">“{adim.not}”</div>}
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="text-[11px] text-gray-500">Henüz kaydedilmiş adım yok.</p>
+                )}
+              </section>
+
+              <section>
+                <h4 className="mb-2 text-[11px] font-black text-gray-300">Ara Stok Hareket Geçmişi</h4>
+                {detayHareketler.length > 0 ? (
+                  <div className="space-y-1.5">
+                    {detayHareketler.slice(-30).reverse().map((hareket) => (
+                      <div
+                        key={hareket.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-700/50 bg-gray-900/40 px-2 py-1.5 text-[10px]"
+                      >
+                        <span className="font-mono tabular-nums text-gray-500">{formatDateTime(hareket.created_at)}</span>
+                        <span className="font-bold text-gray-200">
+                          {hareket.neden === 'smd_tamamlandi'
+                            ? 'SMD → Ara stok'
+                            : hareket.neden === 'dipye_gonderildi'
+                              ? 'Ara stok → DIP'
+                              : 'Ara stok düzeltmesi'}
+                        </span>
+                        <span className={`font-mono font-black tabular-nums ${hareket.miktar > 0 ? 'text-emerald-300' : 'text-amber-300'}`}>
+                          {hareket.miktar > 0 ? '+' : ''}{hareket.miktar}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-gray-500">Bu kart için ara stok hareketi yok.</p>
+                )}
+              </section>
+            </div>
+
+            <div className="shrink-0 space-y-2 border-t border-gray-800 p-3">
+              {detayOrder &&
+                !(
+                  (canExecuteSteps && detayOrder.durum === 'smd_diziliyor') ||
+                  (isStokAdmin && detayOrder.durum === 'ewatt_devredildi')
+                ) && (
+                  <p className="text-[10px] text-gray-500">
+                    Bu aşama Dizgi Atölyesi portalından ilerletilir.
+                  </p>
+                )}
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    etiketYazdir(
+                      detayOrder ? 'order' : 'araStok',
+                      detayOrder?.id || detayAraStok?.id || ''
+                    )
+                  }
+                  className={btnSecondary}
+                >
+                  <Printer className="h-3.5 w-3.5" /> Etiket Yazdır
+                </button>
+                {detayOrder && canExecuteSteps && detayOrder.durum === 'smd_diziliyor' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOnayTarget({
+                          baslik: 'Emin misiniz?',
+                          aciklama: `${detayOrder.takip_kodu} doğrudan DIP dizgiye devredilecek; DIP ara stok bakiyesine eklenmeyecek.`,
+                          onayla: () => void handleSmdTamamla(detayOrder, 'direkt'),
+                        })
+                      }
+                      disabled={smdBusyId === detayOrder.id}
+                      className={btnPrimary}
+                    >
+                      <Truck className="h-3.5 w-3.5" /> Direkt DIP
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleSmdTamamla(detayOrder, 'ara_stok')}
+                      disabled={smdBusyId === detayOrder.id}
+                      className={btnSecondary}
+                    >
+                      <Layers3 className="h-3.5 w-3.5" /> Ara Stoğa Al
+                    </button>
+                  </>
+                )}
+                {detayOrder && isStokAdmin && detayOrder.durum === 'ewatt_devredildi' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      openQc(detayOrder);
+                      setDetayTarget(null);
+                    }}
+                    className={btnPrimary}
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" /> Aşamayı İlerlet — KK
+                  </button>
+                )}
+                {detayAraStok && isStokAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      openAraStok(detayAraStok);
+                      setDetayTarget(null);
+                    }}
+                    className={btnPrimary}
+                  >
+                    <ArrowRight className="h-3.5 w-3.5" /> Aşamayı İlerlet — DIP
+                  </button>
+                )}
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      <div id="dizgi-etiket" className="hidden print:block">
+        {(etiketOrder || etiketAraStok) && (
+          <div className="mx-auto w-[380px] border-2 border-black p-5 text-black">
+            <div className="text-[11px] font-black tracking-[0.2em]">EWATT • KART DİZGİ ETİKETİ</div>
+            <div className="mt-2 text-2xl font-black tabular-nums">
+              {etiketOrder?.takip_kodu || etiketAraStok?.son_takip_kodu || '—'}
+            </div>
+            <div className="mt-1 text-sm font-bold">
+              {etiketOrder?.stok_parts?.ad || etiketAraStok?.part_ad || 'Parça'}
+            </div>
+            <div className="mt-3 flex justify-between text-sm">
+              <span>Kod: {parcaKodu(etiketOrder?.stok_parts) || etiketAraStok?.part_kod || '—'}</span>
+              <span>Adet: {etiketOrder?.adet ?? etiketAraStok?.adet ?? 0}</span>
+            </div>
+            <div className="mt-2 text-xs">
+              Sorumlu: {etiketOrder ? dizgiFirmaAdi(etiketOrder.firma_sorumlu) : 'Dizgi Atölyesi'}
+            </div>
+            <div className="mt-4 border-t border-dashed border-black pt-2 text-center font-mono tabular-nums text-lg tracking-[0.25em]">
+              {etiketOrder?.takip_kodu || etiketAraStok?.son_takip_kodu || '—'}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <Modal
+        open={!!onayTarget}
+        onClose={() => setOnayTarget(null)}
+        title={onayTarget?.baslik || 'Emin misiniz?'}
+        subtitle="Bu işlem geri alınamaz."
+        footer={
+          <>
+            <button type="button" onClick={() => setOnayTarget(null)} className={btnSecondary}>
+              Vazgeç
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const onayla = onayTarget?.onayla;
+                setOnayTarget(null);
+                onayla?.();
+              }}
+              className={btnPrimary}
+            >
+              Evet, devam et
+            </button>
+          </>
+        }
+      >
+        <p className="text-xs text-gray-300">{onayTarget?.aciklama}</p>
+      </Modal>
 
       <Modal
         open={isStokAdmin && talepOpen}
