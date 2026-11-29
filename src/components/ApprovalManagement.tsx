@@ -57,7 +57,8 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
   const [actionInProgress, setActionInProgress] = useState<string | null>(null);
 
   const [savedHash, setSavedHash] = useState<string | null>(() => localStorage.getItem(LOCK_STORAGE_KEY));
-  const [isUnlocked, setIsUnlocked] = useState<boolean>(() => sessionStorage.getItem(SESSION_UNLOCK_KEY) === '1' && !!localStorage.getItem(LOCK_STORAGE_KEY));
+  // Sayfa yenilenince kilit tekrar kapalı başlar.
+  const [isUnlocked, setIsUnlocked] = useState<boolean>(false);
   const [lockPassword, setLockPassword] = useState('');
   const [lockPassword2, setLockPassword2] = useState('');
   const [lockError, setLockError] = useState<string | null>(null);
