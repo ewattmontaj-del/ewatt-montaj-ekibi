@@ -15,6 +15,7 @@
 import { supabase } from '../supabaseClient';
 import { logAction } from './access';
 import { getSupabaseAuthHeaders } from './apiAuth';
+import { notifyApp } from './appNotifications';
 
 export interface MarkShippedPayload {
   deviceId: string;
@@ -147,7 +148,7 @@ async function markShippedViaSupabase(payload: MarkShippedPayload): Promise<Mark
 
   const { data: device, error: readError } = await supabase
     .from('devices')
-    .select('id, durum')
+    .select('id, durum, customers(*)')
     .eq('id', deviceId)
     .maybeSingle();
 
@@ -194,6 +195,17 @@ async function markShippedViaSupabase(payload: MarkShippedPayload): Promise<Mark
     }
   );
 
+  const musteriAdi = String(
+    (device as any).customers?.ad_soyad ||
+      (device as any).customers?.full_name ||
+      'Müşteri'
+  );
+  notifyApp({
+    type: 'status',
+    title: 'Kargo güncellendi',
+    body: `${musteriAdi} • Kargoda`,
+  });
+
   return {
     ok: true,
     status: 'Kargoda',
@@ -209,7 +221,7 @@ async function markReceivedViaSupabase(deviceIdRaw: string): Promise<MarkReceive
 
   const { data: device, error: readError } = await supabase
     .from('devices')
-    .select('id, durum')
+    .select('id, durum, customers(*)')
     .eq('id', deviceId)
     .maybeSingle();
 

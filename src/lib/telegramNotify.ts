@@ -14,6 +14,7 @@ export async function sendTelegramNotification(input: {
   title: string;
   body: string;
   category?: 'dizgi';
+  actor?: string;
 }): Promise<void> {
   let token: string | undefined;
   try {
@@ -36,13 +37,14 @@ export async function sendTelegramNotification(input: {
         Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({
-        tip: input.category === 'dizgi' ? 'dizgi' : 'genel',
+        tip: 'genel',
         category: input.category || null,
         ad: input.title,
         telefon: '',
         adres: '',
         mesaj: input.body,
         baslik: input.title,
+        actor: input.actor || '',
       }),
     });
     if (!res.ok) {

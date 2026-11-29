@@ -24,9 +24,10 @@ export type NotificationAudience = 'all' | 'dizgi';
 /**
  * Telegram'a gidecek olaylar. Üretim ekranı mevcutta 'stock' tipiyle bildirim
  * gönderiyor; 'production' / 'üretim' değerleri olası gelecek çağrılar için
- * eşlemede tutulur. 'record' (yeni kayıt) ve diğer tipler Telegram'a gitmez.
+ * eşlemede tutulur. 'record' (yeni servis kaydı) dahil tüm iş olayları gider.
  */
 const TELEGRAM_TYPES = new Set<string>([
+  'record',
   'stock',
   'status',
   'correction',
@@ -210,6 +211,7 @@ export function notifyApp(input: NotifyInput): void {
       title: entry.title,
       body: entry.body,
       category: entry.category,
+      actor: entry.actor,
     });
   }
 }

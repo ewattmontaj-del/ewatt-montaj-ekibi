@@ -2,6 +2,7 @@ import { supabase } from './supabaseClient';
 import { logAction } from './lib/access';
 import { getSupabaseAuthHeaders } from './lib/apiAuth';
 import { bildirimGonder } from '../utils/bildirim';
+import { notifyApp } from './lib/appNotifications';
 import {
   DevicePriceRecord,
   StockMovementRecord,
@@ -282,6 +283,16 @@ export async function updateDevicePriceApi(
   const updated = Array.isArray(data) && data.length > 0
     ? mapSupabasePriceToRecord(data[0])
     : null;
+
+  if (updates.retailPrice !== undefined) {
+    const cihazAdi = updated?.modelName || String(updates.modelName || oldRow?.model_name || 'Cihaz');
+    const yeniFiyat = updated?.retailPrice ?? (Number(updates.retailPrice) || 0);
+    notifyApp({
+      type: 'status',
+      title: 'Fiyat güncellendi',
+      body: `${cihazAdi} • ${yeniFiyat} ₺`,
+    });
+  }
 
   await logAction(
     'update',

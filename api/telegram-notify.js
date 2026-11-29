@@ -1,8 +1,8 @@
 /**
  * Telegram Bot API köprüsü — Vercel Function.
  *
- * Varsayılan akış iletişim / montaj talebidir ve herkese açıktır. Gövdeye
- * `tip: "genel"` eklenirse uygulama içi bildirim metni gönderilir ve istek
+ * Tüm bildirimler tek formatta gönderilir: emoji + başlık + detay + işlem
+ * yapan kişi + tarih/saat. Uygulama içi olaylar `tip: "genel"` ile gelir ve
  * Supabase oturum token'ı ile doğrulanır. Bot token, sohbet kimliği ve
  * Supabase anahtarları yalnızca ortam değişkenlerinden okunur; kodda, logda
  * veya yanıtta görünmez. Honeypot doluysa sessizce 200 dönülür.
@@ -208,23 +208,29 @@ export default async function handler(req, res) {
     'mesaj', 'Mesaj', 'message', 'Message', 'notes', 'not', 'Not', 'aciklama',
   ]);
 
-  let text;
-  if (general) {
-    const baslik = pick(payload, ['baslik', 'ad', 'title']) || 'EWatt Bildirimi';
-    const metin = pick(payload, ['mesaj', 'body', 'metin']);
-    text = [baslik, metin].filter(Boolean).join('\n');
-  } else {
-    if (!ad || !telefon) {
-      return json(res, 400, { ok: false, error: 'ad ve telefon alanları zorunludur' });
-    }
-    text = [
-      '🔔 YENİ MONTAJ TALEBİ',
-      `👤 Ad: ${ad}`,
-      `📞 Telefon: ${telefon}`,
-      `📍 Adres / İlçe: ${adres || '-'}`,
-      `📝 Mesaj: ${mesaj || '-'}`,
-    ].join('\n');
+  if (!general && (!ad || !telefon)) {
+    return json(res, 400, { ok: false, error: 'ad ve telefon alanları zorunludur' });
   }
+
+  const baslik = general
+    ? pick(payload, ['baslik', 'ad', 'title']) || 'EWatt Bildirimi'
+    : 'Yeni Montaj Talebi';
+  const detay = general
+    ? pick(payload, ['mesaj', 'body', 'metin']) || '-'
+    : [
+        `Ad: ${ad}`,
+        `Telefon: ${telefon}`,
+        `Adres / İlçe: ${adres || '-'}`,
+        `Mesaj: ${mesaj || '-'}`,
+      ].join(' · ');
+  const actor = pick(payload, ['actor', 'full_name', 'adSoyad']) || (general ? '' : ad);
+  const tarih = new Date().toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' });
+  const text = [
+    `🔔 ${baslik}`,
+    `📋 ${detay}`,
+    `👤 ${actor || '-'}`,
+    `🕐 ${tarih}`,
+  ].join('\n');
 
   const secrets = [token, chatId];
   let tgResponse;

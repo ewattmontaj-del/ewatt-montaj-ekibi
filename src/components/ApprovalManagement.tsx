@@ -8,6 +8,7 @@ import {
   updateUserRoleSupabase,
 } from '../authSupabase';
 import { normalizeRole, ROLE_OPTIONS, roleLabel } from '../lib/roles';
+import { notifyApp } from '../lib/appNotifications';
 import { formatTimeTR } from '../utils/dateFormat';
 import { UserAvatar } from './UserAvatar';
 import { 
@@ -83,6 +84,12 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
         Math.max(0, users.filter((u) => u.approvalStatus === 'pending').length - 1)
       );
       onShowToast(`${user.fullName} (${roleLabel(user.role)}) onaylandı, artık giriş yapabilir.`, 'success');
+      notifyApp({
+        type: 'status',
+        title: 'Kullanıcı onaylandı',
+        body: user.fullName,
+        actor: currentUser.fullName || currentUser.email,
+      });
       loadUsers(true);
     } catch (err: any) {
       onShowToast(err?.message || 'Onaylama işlemi başarısız', 'error');
@@ -107,6 +114,12 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
         Math.max(0, users.filter((u) => u.approvalStatus === 'pending').length - 1)
       );
       onShowToast(`${user.fullName} başvurusu reddedildi.`, 'info');
+      notifyApp({
+        type: 'status',
+        title: 'Kullanıcı reddedildi',
+        body: user.fullName,
+        actor: currentUser.fullName || currentUser.email,
+      });
       loadUsers(true);
     } catch (err: any) {
       onShowToast(err?.message || 'Reddetme işlemi başarısız', 'error');

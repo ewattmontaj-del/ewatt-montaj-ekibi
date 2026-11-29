@@ -27,6 +27,27 @@ import {
   parcaSecimEtiketi,
 } from './parcaKodu';
 import { notifyApp } from '../lib/appNotifications';
+
+type KritikStokParcasi = Pick<StokPart, 'ad' | 'birim' | 'kritik_esik'>;
+
+/** Eşik yukarıdan aşağıya geçildiğinde bir kez kritik stok bildirimi üretir. */
+function notifyCriticalStock(
+  part: KritikStokParcasi,
+  yeniStok: number,
+  oncekiStok?: number,
+  actor?: string
+): void {
+  const esik = Number(part.kritik_esik) || 0;
+  if (esik <= 0 || !Number.isFinite(yeniStok) || yeniStok > esik) return;
+  if (oncekiStok !== undefined && Number.isFinite(oncekiStok) && oncekiStok <= esik) return;
+  notifyApp({
+    type: 'stock',
+    title: 'Kritik stok',
+    body: `${part.ad} • ${yeniStok} ${part.birim} kaldı`,
+    actor,
+  });
+}
+
 import {
   Badge,
   btnGhost,
@@ -223,6 +244,12 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
             body: `${etiket} • ${baslangic} ${payload.birim}`,
             actor: currentUser.fullName || currentUser.email,
           });
+          notifyCriticalStock(
+            { ad: etiket, birim: payload.birim, kritik_esik: payload.kritik_esik },
+            yeniStok,
+            undefined,
+            currentUser.fullName || currentUser.email
+          );
           onShowToast(
             `${etiket} eklendi. Başlangıç stoğu: ${yeniStok} ${payload.birim}.`,
             'success'
@@ -322,6 +349,12 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
         body: `${stockPart.ad} • ${qty} ${stockPart.birim}`,
         actor: currentUser.fullName || currentUser.email,
       });
+      notifyCriticalStock(
+        stockPart,
+        yeni,
+        stockPart.stok,
+        currentUser.fullName || currentUser.email
+      );
       onShowToast(`${stockPart.ad} stoğu güncellendi. Yeni stok: ${yeni} ${stockPart.birim}.`, 'success');
       setStockPart(null);
       await onReload();
