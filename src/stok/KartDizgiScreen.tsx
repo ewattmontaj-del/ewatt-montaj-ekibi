@@ -8,8 +8,6 @@ import {
   History,
   Layers3,
   PackageCheck,
-  RefreshCw,
-  Search,
   ShieldCheck,
   Truck,
   Wrench,
@@ -53,7 +51,6 @@ import {
   dizgiOzetHesapla,
   dizgiRaporCsv,
   dizgiRaporHesapla,
-  dizgiTarihAraliginda,
   dizgiUrunEtiketi,
   dizgiUrunuMu,
 } from './dizgi';
@@ -122,13 +119,8 @@ export const KartDizgiScreen: React.FC<Props> = ({
   const [smdBusyId, setSmdBusyId] = useState<string | null>(null);
   const [sonDipPaketi, setSonDipPaketi] = useState<DizgiAraStokCekSonucu | null>(null);
 
-  // Yönetim paneli: bölüm, filtreler ve salt okunur ek veriler.
+  // Yönetim paneli: bölüm ve salt okunur ek veriler.
   const [bolum, setBolum] = useState<DizgiBolum>('genel');
-  const [modelFiltre, setModelFiltre] = useState('');
-  const [durumFiltre, setDurumFiltre] = useState('');
-  const [arama, setArama] = useState('');
-  const [baslangic, setBaslangic] = useState('');
-  const [bitis, setBitis] = useState('');
   const [kkDetaylar, setKkDetaylar] = useState<DizgiKkDetay[]>([]);
   const [araStokHareketleri, setAraStokHareketleri] = useState<DizgiAraStokHareketi[]>([]);
   const [ekVeriHatasi, setEkVeriHatasi] = useState<string | null>(null);
@@ -283,56 +275,9 @@ export const KartDizgiScreen: React.FC<Props> = ({
     [orders, panelDetayHaritasi]
   );
 
-  const filtreAktif = Boolean(modelFiltre || durumFiltre || arama || baslangic || bitis);
-
-  const filtreliOrders = useMemo(
-    () =>
-      panelOrders.filter((order) => {
-        if (modelFiltre && order.part_id !== modelFiltre) return false;
-        if (durumFiltre && order.durum !== durumFiltre) return false;
-        if (!dizgiTarihAraliginda(order.created_at, baslangic, bitis)) return false;
-        if (arama.trim()) {
-          const metin = `${order.takip_kodu} ${order.stok_parts?.ad || ''} ${order.stok_parts?.kod || ''}`
-            .toLocaleLowerCase('tr');
-          if (!metin.includes(arama.trim().toLocaleLowerCase('tr'))) return false;
-        }
-        return true;
-      }),
-    [panelOrders, modelFiltre, durumFiltre, baslangic, bitis, arama]
-  );
-
-  const filtreliAraStok = useMemo(
-    () =>
-      araStok.filter((row) => {
-        if (modelFiltre && row.part_id !== modelFiltre) return false;
-        if (arama.trim()) {
-          const metin = `${row.part_ad} ${row.part_kod || ''} ${row.son_takip_kodu || ''}`
-            .toLocaleLowerCase('tr');
-          if (!metin.includes(arama.trim().toLocaleLowerCase('tr'))) return false;
-        }
-        return true;
-      }),
-    [araStok, modelFiltre, arama]
-  );
-
-  const filtreliHareketler = useMemo(
-    () =>
-      araStokHareketleri.filter((hareket) => {
-        if (modelFiltre && hareket.part_id !== modelFiltre) return false;
-        if (arama.trim()) {
-          const metin = `${hareket.takip_kodu || ''} ${hareket.stok_parts?.ad || ''} ${hareket.stok_parts?.kod || ''} ${hareket.neden || ''}`
-            .toLocaleLowerCase('tr');
-          if (!metin.includes(arama.trim().toLocaleLowerCase('tr'))) return false;
-        }
-        // B4: Ara stok hareket paneli global tarih filtresine bağlanmaz; kapsam UI'da belirtilir.
-        return true;
-      }),
-    [araStokHareketleri, modelFiltre, arama]
-  );
-
   const panelGirdiler = useMemo<DizgiKayitGirdisi[]>(
     () =>
-      filtreliOrders.map((order) => ({
+      panelOrders.map((order) => ({
         id: order.id,
         takip_kodu: order.takip_kodu,
         part_id: order.part_id,
@@ -351,18 +296,16 @@ export const KartDizgiScreen: React.FC<Props> = ({
         updated_at: order.updated_at,
         completed_at: order.completed_at,
       })),
-    [filtreliOrders]
+    [panelOrders]
   );
 
-  const gecmisKayitlar = useMemo(() => {
-    // B3: Geçmiş kayıtları kendi hareket zamanına göre filtrelenir.
-    return dizgiGecmisKayitlari(panelGirdiler, filtreliHareketler).filter((kayit) =>
-      dizgiTarihAraliginda(kayit.zaman, baslangic, bitis)
-    );
-  }, [panelGirdiler, filtreliHareketler, baslangic, bitis]);
+  const gecmisKayitlar = useMemo(
+    () => dizgiGecmisKayitlari(panelGirdiler, araStokHareketleri),
+    [panelGirdiler, araStokHareketleri]
+  );
   const raporSatirlar = useMemo(
-    () => dizgiRaporHesapla(panelGirdiler, filtreliAraStok),
-    [panelGirdiler, filtreliAraStok]
+    () => dizgiRaporHesapla(panelGirdiler, araStok),
+    [panelGirdiler, araStok]
   );
   const hazirStokSatirlar = useMemo(
     () => raporSatirlar.filter((satir) => satir.hazirStok > 0),
@@ -388,10 +331,10 @@ export const KartDizgiScreen: React.FC<Props> = ({
       ),
     [raporSatirlar]
   );
-  const smdOrders = filtreliOrders.filter((order) => dizgiBolumGrubu(order.durum) === 'smd');
-  const dipOrders = filtreliOrders.filter((order) => dizgiBolumGrubu(order.durum) === 'dip');
-  const kkBekleyenOrders = filtreliOrders.filter((order) => order.durum === 'ewatt_devredildi');
-  const redOrders = filtreliOrders.filter(
+  const smdOrders = panelOrders.filter((order) => dizgiBolumGrubu(order.durum) === 'smd');
+  const dipOrders = panelOrders.filter((order) => dizgiBolumGrubu(order.durum) === 'dip');
+  const kkBekleyenOrders = panelOrders.filter((order) => order.durum === 'ewatt_devredildi');
+  const redOrders = panelOrders.filter(
     (order) =>
       Math.max(0, Math.trunc(Number(order.kk_red_adet ?? order.hatali_adet) || 0)) > 0 &&
       (order.durum === 'stok_onaylandi' || order.durum === 'ewatt_devredildi')
@@ -410,18 +353,10 @@ export const KartDizgiScreen: React.FC<Props> = ({
     window.setTimeout(() => URL.revokeObjectURL(url), 0);
   };
 
-  const filtreleriTemizle = () => {
-    setModelFiltre('');
-    setDurumFiltre('');
-    setArama('');
-    setBaslangic('');
-    setBitis('');
-  };
-
   /** SMD / DIP / KK bölümlerinde paylaşılan kompakt iş paketi satırı. */
   const kompaktListe = (liste: StokDizgi[], tur: 'smd' | 'dip' | 'kk') => {
     if (liste.length === 0) {
-      return <p className="text-xs text-gray-500">Bu aşamada filtreye uygun iş paketi yok.</p>;
+      return <p className="text-xs text-gray-500">Bu aşamada iş paketi yok.</p>;
     }
     return (
       <div className="space-y-2">
@@ -725,65 +660,11 @@ export const KartDizgiScreen: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className={`${cardCls} p-3 sm:p-4`}>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
-          <div>
-            <div className="mb-1 text-[10px] font-bold text-gray-500">Kart / Model</div>
-            <select value={modelFiltre} onChange={(e) => setModelFiltre(e.target.value)} className={inputCls}>
-              <option value="">Tüm kartlar</option>
-              {secilebilirKartlar.map((part) => (
-                <option key={part.id} value={part.id}>{dizgiUrunEtiketi(part)}</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <div className="mb-1 text-[10px] font-bold text-gray-500">Durum</div>
-            <select value={durumFiltre} onChange={(e) => setDurumFiltre(e.target.value)} className={inputCls}>
-              <option value="">Tüm durumlar</option>
-              {Array.from(new Set(panelOrders.map((order) => order.durum))).map((durum) => (
-                <option key={durum} value={durum}>{dizgiDurumLabel(durum)}</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <div className="mb-1 text-[10px] font-bold text-gray-500">Başlangıç</div>
-            <input type="date" value={baslangic} onChange={(e) => setBaslangic(e.target.value)} className={inputCls} />
-          </div>
-          <div>
-            <div className="mb-1 text-[10px] font-bold text-gray-500">Bitiş</div>
-            <input type="date" value={bitis} onChange={(e) => setBitis(e.target.value)} className={inputCls} />
-          </div>
-          <div>
-            <div className="mb-1 text-[10px] font-bold text-gray-500">Takip / Kart Ara</div>
-            <div className="relative">
-              <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-500" />
-              <input
-                value={arama}
-                onChange={(e) => setArama(e.target.value)}
-                placeholder="Paket no, kart adı veya kodu"
-                className={`${inputCls} pl-8`}
-              />
-            </div>
-          </div>
+      {ekVeriHatasi && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+          Ek veri okunamadı; mevcut paket verileri gösteriliyor. {ekVeriHatasi}
         </div>
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10px] text-gray-500">
-          <span>
-            Filtre sonucu: <b className="text-gray-300">{filtreliOrders.length}</b> iş paketi ·{' '}
-            <b className="text-gray-300">{gecmisKayitlar.length}</b> hareket kaydı
-            <span className="ml-1 text-gray-600">(Ara stok hareket paneli tarih filtresinden bağımsızdır)</span>
-          </span>
-          {filtreAktif && (
-            <button type="button" onClick={filtreleriTemizle} className={btnSecondary}>
-              <RefreshCw className="h-3.5 w-3.5" /> Filtreleri Temizle
-            </button>
-          )}
-        </div>
-        {ekVeriHatasi && (
-          <div className="mt-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
-            Ek veri okunamadı; mevcut paket verileri gösteriliyor. {ekVeriHatasi}
-          </div>
-        )}
-      </div>
+      )}
 
       {bolum === 'genel' && (
         <div className={`${cardCls} p-3 sm:p-4`}>
@@ -797,10 +678,10 @@ export const KartDizgiScreen: React.FC<Props> = ({
               </p>
             </div>
             <span className="text-[10px] text-gray-500">
-              Son {Math.min(8, filtreliOrders.length)} talep · toplam {filtreliOrders.length}
+              Son {Math.min(8, panelOrders.length)} talep · toplam {panelOrders.length}
             </span>
           </div>
-          {filtreliOrders.length > 0 ? (
+          {panelOrders.length > 0 ? (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] text-[11px]">
                 <thead className="text-left text-gray-500">
@@ -814,7 +695,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-800/70 text-gray-300">
-                  {[...filtreliOrders]
+                  {[...panelOrders]
                     .sort((a, b) => b.created_at.localeCompare(a.created_at))
                     .slice(0, 8)
                     .map((order) => {
@@ -838,7 +719,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
               </table>
             </div>
           ) : (
-            <p className="text-xs text-gray-500">Filtreye uygun üretim talebi yok.</p>
+            <p className="text-xs text-gray-500">Üretim talebi yok.</p>
           )}
         </div>
       )}
@@ -859,9 +740,9 @@ export const KartDizgiScreen: React.FC<Props> = ({
             Dizgi Atölyesi ile canlı
           </span>
         </div>
-        {filtreliAraStok.length > 0 ? (
+        {araStok.length > 0 ? (
           <div className="mt-3 space-y-2">
-            {filtreliAraStok.map((row) => (
+            {araStok.map((row) => (
               <div
                 key={row.id}
                 className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-700/60 bg-gray-900/40 p-3"
@@ -889,7 +770,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
           </div>
         ) : (
           <p className="mt-3 text-xs text-gray-500">
-            {filtreAktif ? 'Seçili filtreye uygun ara stok bakiyesi yok.' : 'DIP ara stok bakiyesi bulunmuyor.'}
+            DIP ara stok bakiyesi bulunmuyor.
           </p>
         )}
       </div>
@@ -903,12 +784,12 @@ export const KartDizgiScreen: React.FC<Props> = ({
                 <History className="h-4 w-4 text-[#2ED9A0]" /> Ara Stok Hareket Geçmişi
               </h3>
               <p className="mt-0.5 text-[10px] text-gray-500">
-                Bu panel model/arama filtresini uygular; tarih aralığı yalnızca Üretim Geçmişi ve paket kayıtlarına uygulanır.
+                Tüm ara stok hareketleri listelenir.
               </p>
             </div>
-            <span className="text-[10px] text-gray-500">{filtreliHareketler.length} kayıt</span>
+            <span className="text-[10px] text-gray-500">{araStokHareketleri.length} kayıt</span>
           </div>
-          {filtreliHareketler.length > 0 ? (
+          {araStokHareketleri.length > 0 ? (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[820px] text-[11px]">
                 <thead className="text-left text-gray-500">
@@ -922,7 +803,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-800/70 text-gray-300">
-                  {filtreliHareketler.map((hareket) => {
+                  {araStokHareketleri.map((hareket) => {
                     const kartAd = `${hareket.stok_parts?.ad || 'Parça'}${hareket.stok_parts?.kod ? ` · ${hareket.stok_parts.kod}` : ''}`;
                     const islem = hareket.neden === 'smd_tamamlandi'
                       ? 'SMD tamamlandı — ara stoğa alındı'
@@ -948,17 +829,17 @@ export const KartDizgiScreen: React.FC<Props> = ({
               </table>
             </div>
           ) : (
-            <p className="text-xs text-gray-500">Seçili filtreye uygun ara stok hareketi yok.</p>
+            <p className="text-xs text-gray-500">Ara stok hareketi yok.</p>
           )}
         </div>
       )}
 
-      {bolum !== 'genel' ? null : filtreliOrders.length === 0 ? (
+      {bolum !== 'genel' ? null : panelOrders.length === 0 ? (
         <div className={cardCls}>
           <EmptyState
             icon={<ClipboardList className="w-8 h-8" />}
-            title={filtreAktif ? 'Filtreye uygun iş paketi yok' : 'Henüz dizgi iş paketi yok'}
-            description={filtreAktif ? 'Filtreleri temizleyerek tüm iş paketlerini görebilirsiniz.' : 'Yeni bir dizgi iş paketi oluşturun; Dizgi Atölyesi değişikliği uygulama içinden görsün.'}
+            title="Henüz dizgi iş paketi yok"
+            description="Yeni bir dizgi iş paketi oluşturun; Dizgi Atölyesi değişikliği uygulama içinden görsün."
             action={
               isStokAdmin ? (
                 <button onClick={openTalep} className={btnPrimary}>+ Yeni Üretim Talebi</button>
@@ -969,7 +850,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
       ) : (
         <div className={`${cardCls} overflow-hidden`}>
           <div className="divide-y divide-gray-800/80">
-            {filtreliOrders.map((order) => {
+            {panelOrders.map((order) => {
               const kod = parcaKodu(order.stok_parts);
               const partName = order.stok_parts?.ad || 'Parça';
               const partDisplayName = kod ? `${partName} (${kod})` : partName;
@@ -1187,7 +1068,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
                 </table>
               </div>
             ) : (
-              <p className="text-xs text-gray-500">Filtreye uygun red / tamir kaydı yok.</p>
+              <p className="text-xs text-gray-500">Red / tamir kaydı yok.</p>
             )}
           </div>
         </div>
@@ -1234,7 +1115,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
               </table>
             </div>
           ) : (
-            <p className="text-xs text-gray-500">Filtreye uygun onaylı hazır kart stoğu yok.</p>
+            <p className="text-xs text-gray-500">Onaylı hazır kart stoğu yok.</p>
           )}
         </div>
       )}
@@ -1298,7 +1179,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
               )}
             </>
           ) : (
-            <p className="text-xs text-gray-500">Filtreye uygun hareket kaydı yok.</p>
+            <p className="text-xs text-gray-500">Hareket kaydı yok.</p>
           )}
         </div>
       )}
@@ -1329,7 +1210,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
                   <CalendarDays className="h-4 w-4 text-[#2ED9A0]" /> Kart / Model Bazlı Üretim Raporu
                 </h3>
                 <p className="mt-0.5 text-[11px] text-gray-400">
-                  Tarih ve model filtreleri rapora uygulanır; ara stok terminal paketleri çift sayılmaz.
+                  Tüm iş paketleri ve ara stok bakiyeleri rapora dahil edilir; ara stok terminal paketleri çift sayılmaz.
                 </p>
               </div>
               <button
@@ -1375,7 +1256,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
                 </table>
               </div>
             ) : (
-              <p className="text-xs text-gray-500">Filtreye uygun rapor verisi yok.</p>
+              <p className="text-xs text-gray-500">Rapor verisi yok.</p>
             )}
           </div>
         </div>
