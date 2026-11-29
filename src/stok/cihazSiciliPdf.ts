@@ -13,6 +13,7 @@
  * Renk, logo boyutu, marka ve imza metinleri ortak tasarım dosyasındandır:
  * src/stok/fisOrtakTasarim.ts
  */
+import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import { getCurrentUser } from '../authService';
 import type { SerialLookupResult } from './stokApi';
@@ -517,6 +518,13 @@ export async function buildCihazSiciliRapor(
 
 /** Hazırlanmış raporu A4 PDF olarak indirir; dosya adı seri numarasına göre oluşur. */
 export async function downloadCihazSiciliPdfRapor(rapor: CihazSiciliRapor): Promise<void> {
+  const SAYFA_GENISLIGI_MM = 210;
+  const SAYFA_YUKSEKLIGI_MM = 297;
+  const KENAR_BOSLUGU_MM = 8;
+  const KULLANILABILIR_GENISLIK = SAYFA_GENISLIGI_MM - 2 * KENAR_BOSLUGU_MM;
+  const KULLANILABILIR_YUKSEKLIK = SAYFA_YUKSEKLIGI_MM - 2 * KENAR_BOSLUGU_MM;
+  const olcek = Math.max(2, window.devicePixelRatio || 2);
+
   const pdf = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
@@ -527,6 +535,7 @@ export async function downloadCihazSiciliPdfRapor(rapor: CihazSiciliRapor): Prom
   // PDF rasterizasyonu için aynı kurumsal HTML'yi ekran dışı bir kapsayıcıya koyarız.
   const host = document.createElement('div');
   host.setAttribute('aria-hidden', 'true');
+  host.className = 'sicil-pdf-host';
   host.style.cssText =
     'position:fixed;left:-10000px;top:0;width:194mm;background:#fff;pointer-events:none;';
   const stil = document.createElement('style');
@@ -538,24 +547,36 @@ export async function downloadCihazSiciliPdfRapor(rapor: CihazSiciliRapor): Prom
   try {
     const sayfalar = Array.from(host.querySelectorAll<HTMLElement>('.sicil-page'));
     for (let index = 0; index < sayfalar.length; index += 1) {
-      if (index > 0) pdf.addPage();
-      await new Promise<void>((resolve) => {
-        let tamamlandi = false;
-        const bitir = () => {
-          if (tamamlandi) return;
-          tamamlandi = true;
-          resolve();
-        };
-        pdf.html(sayfalar[index], {
-          callback: bitir,
-          x: 8,
-          y: 8,
-          width: 194,
-          html2canvas: { scale: 2, backgroundColor: '#ffffff', useCORS: true },
-        });
-        // html2canvas hata verirse callback hiç gelmeyebilir; akışı serbest bırak.
-        window.setTimeout(bitir, 20000);
+      const canvas = await html2canvas(sayfalar[index], {
+        scale: olcek,
+        backgroundColor: '#ffffff',
+        useCORS: true,
+        logging: false,
       });
+
+      // En-boy oranını koruyarak A4 sayfasına (8 mm kenar boşluğuyla) sığdır.
+      const oran = Math.min(
+        KULLANILABILIR_GENISLIK / canvas.width,
+        KULLANILABILIR_YUKSEKLIK / canvas.height
+      );
+      const genislik = canvas.width * oran;
+      const yukseklik = canvas.height * oran;
+      const x = (SAYFA_GENISLIGI_MM - genislik) / 2;
+      const y = (SAYFA_YUKSEKLIGI_MM - yukseklik) / 2;
+
+      // jsPDF ilk sayfayı zaten oluşturur; yalnızca devam sayfalarını ekle.
+      // pdf.html() çağrısı yok; addPage() otomatik sayfalamayla çakışmaz.
+      if (index > 0) pdf.addPage();
+      pdf.addImage(
+        canvas.toDataURL('image/jpeg', 0.95),
+        'JPEG',
+        x,
+        y,
+        genislik,
+        yukseklik,
+        undefined,
+        'FAST'
+      );
     }
   } finally {
     host.remove();
