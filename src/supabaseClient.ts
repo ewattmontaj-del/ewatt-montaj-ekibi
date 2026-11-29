@@ -272,12 +272,7 @@ export async function createDeviceSupabase(record: {
   deliveredDate?: string;
   cargoCompany?: string;
   cargoTrackingNo?: string;
-  createdBy?: string;
-  createdByName?: string;
-  created_by?: string;
 }): Promise<any> {
-  const creator = (record.createdByName || record.created_by || record.createdBy || '').trim();
-
   // 1. Create Customer
   const custPayload: any = {
     ad_soyad: record.fullName.trim(),
@@ -287,8 +282,8 @@ export async function createDeviceSupabase(record: {
   if (record.email?.trim()) {
     custPayload.email = record.email.trim();
   }
-  // `created_by` yalnızca devices tablosunda mevcuttur; customers tablosuna
-  // yazılmaz. Ekleyen kişi bilgisi device kaydında saklanır.
+  // `created_by` ne customers ne de devices tablosuna yazılır; bu kolon
+  // mevcut şemada yok. Ekleyen bilgisi yalnızca arayüz kaydında tutulur.
 
   let { data: cust, error: cErr } = await supabase
     .from('customers')
@@ -329,24 +324,12 @@ export async function createDeviceSupabase(record: {
     kargo_firmasi: record.cargoCompany?.trim() || null,
     kargo_takip_no: record.cargoTrackingNo?.trim() || null,
   };
-  if (creator) {
-    devPayload.created_by = creator;
-  }
 
   let { data: dev, error: dErr } = await supabase
     .from('devices')
     .insert([devPayload])
     .select('*, customers(*)')
     .single();
-
-  if (dErr && devPayload.created_by) {
-    delete devPayload.created_by;
-    const retryDev = await supabase.from('devices').insert([devPayload]).select('*, customers(*)').single();
-    if (!retryDev.error) {
-      dev = retryDev.data;
-      dErr = null;
-    }
-  }
 
   // `teknisyen` kolonu henüz eklenmediyse (migration çalıştırılmadıysa) kayıt bozulmasın:
   // kolon olmadan bir kez daha denenir, teknisyen alanı atlanır.

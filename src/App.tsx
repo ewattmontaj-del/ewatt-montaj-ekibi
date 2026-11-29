@@ -488,9 +488,6 @@ export default function App() {
           // Yeni kayıtlar her zaman "Teslim Alındı" olarak açılır; kargo bilgisi kaydedilmez.
           status: 'Teslim Alındı',
           deliveredDate: '',
-          createdBy: savedRecord.createdBy || user?.id || 'anonymous',
-          createdByName: savedRecord.createdByName || user?.fullName || user?.email || 'Bilinmiyor',
-          created_by: savedRecord.created_by || user?.fullName || 'Bilinmiyor',
         });
         showToast(`Yeni cihaz & müşteri Supabase'e kaydedildi: ${savedRecord.fullName}`, 'success');
         notifyApp({
