@@ -96,18 +96,18 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ dizgiOnly = 
       </button>
 
       {open && (
-        <div className="absolute left-auto right-1 top-full mt-2 w-[min(400px,calc(100vw-32px))] max-h-[min(70vh,calc(100dvh-5rem))] overflow-y-auto neon-glow-card rounded-2xl z-50 shadow-2xl border border-slate-700 sm:right-0 sm:w-[min(22rem,calc(100vw-2rem))]">
-          <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-slate-700 bg-[#0e1b33]">
-            <div className="flex items-center gap-2">
-              <Bell className="w-4 h-4 text-[#2D9CDB]" />
+        <div className="fixed inset-x-3 top-[4.5rem] w-auto max-w-[calc(100vw-1.5rem)] max-h-[min(70vh,calc(100dvh-6rem))] overflow-y-auto neon-glow-card rounded-2xl z-50 shadow-2xl border border-slate-700 sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:left-auto sm:mt-2 sm:w-[min(22rem,calc(100vw-2rem))] sm:max-w-none sm:max-h-[min(70vh,calc(100dvh-5rem))]">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 border-b border-slate-700 bg-[#0e1b33]">
+            <div className="flex min-w-0 items-center gap-2">
+              <Bell className="w-4 h-4 shrink-0 text-[#2D9CDB]" />
               <span className="text-sm font-black text-white">Bildirimler</span>
               {unread > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-red-500/20 text-red-300 text-[10px] font-black">
+                <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-red-500/20 text-red-300 text-[10px] font-black">
                   {unread} yeni
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 onClick={() => void handleTest()}
                 disabled={testGonderiliyor}
