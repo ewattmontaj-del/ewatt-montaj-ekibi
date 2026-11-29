@@ -1,10 +1,14 @@
-// Üç fiş türünde (Stok Çıkışı, Parça Çıkışı, Cihaz Sicili) ortak kullanılan
+// Dört fiş türünde (Stok Çıkışı, Parça Çıkışı, Cihaz Sicili, Teknik Servis) ortak kullanılan
 // dijital imza verisi ve PDF/önizleme HTML yardımcıları.
 // İmza verisi yalnızca PDF'e gömülmez; Supabase `fis_imzalar` tablosunda da saklanır.
 
 import { formatDateTimeTR } from '../utils/dateFormat';
 
-export type FisImzaBelgeTuru = 'stok_cikis' | 'parca_cikis' | 'cihaz_sicil';
+export type FisImzaBelgeTuru =
+  | 'stok_cikis'
+  | 'parca_cikis'
+  | 'cihaz_sicil'
+  | 'teknik_servis';
 
 export interface FisImzaVerisi {
   editorSignatureBase64: string;

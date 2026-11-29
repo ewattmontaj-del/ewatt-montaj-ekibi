@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { DeviceRecord } from '../types';
 import { getCurrentUser } from '../authService';
 import { Printer, X } from 'lucide-react';
@@ -14,6 +15,13 @@ import {
   fisAltBilgiHtml,
   fisMarkaHtml,
 } from '../stok/fisOrtakTasarim';
+import {
+  imzaGorselHtml,
+  imzaZamaniHtml,
+  type FisImzaVerisi,
+} from '../stok/fisImza';
+import { getFisImzalar, saveFisImzalar } from '../stok/stokApi';
+import { SignatureCaptureSheet } from '../stok/SignatureCaptureSheet';
 
 /** YYYY-AA-GG veya ISO tarihi, fişte GG.AA.YYYY olarak gösterir. */
 function tarihGGAAYYYY(deger?: string | null): string {
@@ -31,7 +39,41 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
   onClose,
   device,
 }) => {
+  // Hook'lar her render'da aynı sırada çağrılmalı; kapalıyken dönüş aşağıda.
+  const [imzaDurumu, setImzaDurumu] = useState<{
+    key: string;
+    veri: FisImzaVerisi | null;
+  }>({ key: '', veri: null });
+  const [imzaAcik, setImzaAcik] = useState(false);
+  const [imzaHata, setImzaHata] = useState('');
+
+  // Daha önce imzalanmış fişler sheet açıldığında hazır gelir.
+  useEffect(() => {
+    if (!isOpen || !device?.id) {
+      setImzaAcik(false);
+      setImzaHata('');
+      return;
+    }
+    let iptal = false;
+    void getFisImzalar('teknik_servis', [device.id])
+      .then((kayitli) => {
+        if (!iptal) {
+          setImzaDurumu({ key: device.id, veri: kayitli.get(device.id) || null });
+        }
+      })
+      .catch((error) => {
+        console.warn('[ServiceReceiptModal] Kayıtlı imzalar okunamadı:', error);
+        if (!iptal) setImzaDurumu({ key: device.id, veri: null });
+      });
+    return () => {
+      iptal = true;
+    };
+  }, [isOpen, device?.id]);
+
   if (!isOpen || !device) return null;
+
+  // Cihaz değiştiğinde önceki cihazın imzaları kısa süre de olsa görünmesin.
+  const imzalar = imzaDurumu.key === device.id ? imzaDurumu.veri : null;
 
   const seriNo =
     String(device.seriNo || (device as any).serialNumber || '').trim() || '-';
@@ -50,9 +92,20 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
    * kartları, tablolar, modal çerçevesi) yazıcıya asla gönderilmez. iframe
    * belgesi yalnızca fişin kopyasını ve yazdırma stillerini içerir.
    */
-  const handlePrint = () => {
+  const handlePrint = (imzaParametresi?: FisImzaVerisi | null): boolean => {
+    // Teknik Servis Fişi de diğer üç fiş gibi imzasız üretilemez.
+    const aktifImzalar = imzaParametresi ?? imzalar;
+    if (
+      !aktifImzalar?.editorSignatureBase64 ||
+      !aktifImzalar?.receiverSignatureBase64
+    ) {
+      console.warn('[ServiceReceiptModal] İmzasız teknik servis fişi üretimi engellendi.');
+      setImzaHata('Yazdırmak için düzenleyen ve teslim alan imzaları gereklidir.');
+      return false;
+    }
+
     const kaynak = receiptRef.current;
-    if (!kaynak) return;
+    if (!kaynak) return false;
 
     const iframe = document.createElement('iframe');
     iframe.setAttribute('aria-hidden', 'true');
@@ -65,7 +118,7 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
     const hedefBelge = hedefPencere?.document;
     if (!hedefPencere || !hedefBelge) {
       iframe.remove();
-      return;
+      return false;
     }
 
     // Ana belgenin stillerini (Tailwind, tema paleti ve yazdırma kurallarını)
@@ -153,12 +206,37 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
       hedefPencere.focus();
       hedefPencere.print();
     }, 50);
+    return true;
+  };
+
+  /** Yazdır / Fişi Yazdır butonları doğrudan yazdırmaz; önce imza ister. */
+  const imzaIste = () => {
+    setImzaHata('');
+    setImzaAcik(true);
+  };
+
+  const handleImzaOnay = async (veri: FisImzaVerisi) => {
+    try {
+      // Kayıt başarısız olursa fiş yazdırılmaz; sheet açık kalır ve hata gösterilir.
+      await saveFisImzalar('teknik_servis', device.id, veri);
+    } catch (error) {
+      const mesaj = error instanceof Error ? error.message : 'İmzalar kaydedilemedi.';
+      setImzaHata(mesaj);
+      throw error;
+    }
+
+    setImzaHata('');
+    // DOM'daki imza kutuları güncellenmeden yazdırmaya geçilmesin.
+    flushSync(() => setImzaDurumu({ key: device.id, veri }));
+    setImzaAcik(false);
+    handlePrint(veri);
   };
 
   const logoSrc = EWATT_LOGO_SRC;
 
   return (
-    <div className="service-receipt-print fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 print:p-0 print:bg-white print:fixed print:inset-0">
+    <>
+      <div className="service-receipt-print fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 print:p-0 print:bg-white print:fixed print:inset-0">
       <style>{`
         @page { size: A4 portrait; margin: 8mm; }
         @media print {
@@ -226,11 +304,35 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
             font-size: 8pt !important;
           }
         }
+        /* İmzalar mevcut kutuların içinde ortalı, en-boy oranı korunur. */
+        .receipt-signatures .sign-image {
+          display: block !important;
+          max-width: 100% !important;
+          max-height: 12mm !important;
+          width: auto !important;
+          height: auto !important;
+          margin: 1mm auto 0 !important;
+          object-fit: contain !important;
+        }
+        .receipt-signatures .sign-hint {
+          font-size: 8.5pt !important;
+          color: ${FIS_RENKLER.muted} !important;
+        }
+        .receipt-signatures .sign-time {
+          margin-top: 1mm !important;
+          font-size: 7.5pt !important;
+          color: ${FIS_RENKLER.muted} !important;
+        }
         .service-receipt-print .receipt-footer .receipt-editor,
         .service-receipt-print .receipt-footer .receipt-editor b {
           color: ${FIS_RENKLER.muted} !important;
         }
       `}</style>
+      {imzaHata && (
+        <div className="receipt-no-print fixed left-1/2 top-3 z-[60] max-w-md -translate-x-1/2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs font-bold text-red-700 shadow-lg">
+          {imzaHata}
+        </div>
+      )}
       <div
         ref={receiptRef}
         className="receipt-card bg-white rounded-2xl max-w-xl w-full max-h-[calc(100dvh-24px)] sm:max-h-none overflow-y-auto sm:overflow-hidden shadow-2xl border border-[#CFDCEB] my-6 print:m-0 print:border-none print:shadow-none print:w-full print:max-w-none print:max-h-none print:overflow-visible"
@@ -248,7 +350,7 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
           </div>
           <div className="flex items-center gap-2">
             <button
-              onClick={handlePrint}
+              onClick={imzaIste}
               className="flex items-center gap-1.5 px-4 py-2 bg-[#1D70B8] hover:bg-[#155a94] text-white text-xs sm:text-sm font-black rounded-xl transition-all cursor-pointer"
             >
               <Printer className="w-4 h-4" />
@@ -451,7 +553,19 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
                   <div className="font-black text-[#0B1F3A] text-sm break-words">
                     {teslimEden}
                   </div>
-                  <div className="text-[#5B6B80]">(İmza)</div>
+                  <div
+                    dangerouslySetInnerHTML={{
+                      __html: imzaGorselHtml(
+                        imzalar?.editorSignatureBase64,
+                        'Düzenleyen imzası'
+                      ),
+                    }}
+                  />
+                  <div
+                    dangerouslySetInnerHTML={{
+                      __html: imzaZamaniHtml(imzalar?.signedAt),
+                    }}
+                  />
                 </div>
               </div>
 
@@ -463,7 +577,19 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
                   <div className="font-black text-[#0B1F3A] text-sm break-words">
                     {teslimAlan}
                   </div>
-                  <div className="text-[#5B6B80]">(İmza)</div>
+                  <div
+                    dangerouslySetInnerHTML={{
+                      __html: imzaGorselHtml(
+                        imzalar?.receiverSignatureBase64,
+                        'Teslim alan imzası'
+                      ),
+                    }}
+                  />
+                  <div
+                    dangerouslySetInnerHTML={{
+                      __html: imzaZamaniHtml(imzalar?.signedAt),
+                    }}
+                  />
                 </div>
               </div>
             </div>
@@ -498,7 +624,7 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
               Kapat
             </button>
             <button
-              onClick={handlePrint}
+              onClick={imzaIste}
               className="flex items-center gap-2 px-5 py-2.5 bg-[#1D70B8] hover:bg-[#155a94] text-white text-xs sm:text-sm font-black rounded-xl transition-colors cursor-pointer"
             >
               <Printer className="w-4 h-4" />
@@ -507,6 +633,19 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+      </div>
+
+      <SignatureCaptureSheet
+        open={imzaAcik}
+        editorName={duzenleyen}
+        receiverName={teslimAlan}
+        initialSignatures={imzalar}
+        onClose={() => {
+          setImzaAcik(false);
+          setImzaHata('');
+        }}
+        onConfirm={handleImzaOnay}
+      />
+    </>
   );
 };
