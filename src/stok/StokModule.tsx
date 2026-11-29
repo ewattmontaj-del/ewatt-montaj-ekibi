@@ -259,6 +259,8 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
             <KartDizgiScreen
               orders={dizgiEmirleri}
               parts={parts}
+              models={models}
+              bom={bom}
               araStok={dizgiAraStok}
               currentUser={currentUser}
               onReload={reload}
