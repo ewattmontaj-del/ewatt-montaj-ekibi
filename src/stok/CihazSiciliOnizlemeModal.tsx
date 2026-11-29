@@ -58,7 +58,7 @@ export const CihazSiciliOnizlemeModal: React.FC<Props> = ({ open, rapor, onClose
           <button
             type="button"
             onClick={() => printCihazSiciliRapor(rapor)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#5EBE2F] px-3 py-2 text-[11px] sm:text-xs font-black text-white transition-colors hover:bg-[#4fa327] cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#1D70B8] px-3 py-2 text-[11px] sm:text-xs font-black text-white transition-colors hover:bg-[#155a94] cursor-pointer"
           >
             <Printer className="h-4 w-4" />
             Yazdır
@@ -67,7 +67,7 @@ export const CihazSiciliOnizlemeModal: React.FC<Props> = ({ open, rapor, onClose
             type="button"
             onClick={() => void handleIndir()}
             disabled={indiriliyor}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-[11px] sm:text-xs font-black text-[#2B2B2B] transition-colors hover:bg-slate-100 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-[11px] sm:text-xs font-black text-[#0B1F3A] transition-colors hover:bg-[#F1F5FA] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <FileDown className="h-4 w-4" />
             {indiriliyor ? 'PDF hazırlanıyor...' : 'PDF İndir'}

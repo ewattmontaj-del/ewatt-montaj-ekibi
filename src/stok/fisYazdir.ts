@@ -1,10 +1,22 @@
 // Stok çıkış / giriş / üretim / parça çıkış fişleri için yazdırılabilir sayfa.
 // Harici paket kullanılmaz; tarayıcının "Yazdır > PDF olarak kaydet"
 // özelliğiyle çıktı alınır.
+// Kurumsal tasarım sabitleri src/stok/fisOrtakTasarim.ts içinde; Cihaz Sicili
+// ve Teknik Servis Fişi aynı paleti ve başlık düzenini kullanır.
 
 import { getCurrentUser } from '../authService';
 import { formatDateTR } from '../utils/dateFormat';
 import { EWATT_LOGO_SRC } from '../lib/brand';
+import {
+  FIS_IMZA_BIR,
+  FIS_IMZA_IKI,
+  FIS_LOGO_MM,
+  FIS_MARKA_ALT_METNI,
+  FIS_RENKLER,
+  FIS_YAZI_TIPI,
+  fisAltBilgiHtml,
+  fisMarkaHtml,
+} from './fisOrtakTasarim';
 
 export type FisTuru = 'Çıkış Fişi' | 'Parça Çıkışı' | 'Üretim Fişi' | 'Giriş Fişi';
 
@@ -40,15 +52,6 @@ export interface FisData {
 }
 
 const LOGO_URL = EWATT_LOGO_SRC;
-
-// Emoji yerine keskin inline SVG: Windows'ta "TR" bozulması olmaz.
-// 24x24 viewBox ve r=12 daire, başlıktaki rozetle birebir aynı geometri.
-const TR_FLAG_SVG = `<svg class="tr-flag" viewBox="0 0 24 24" role="img" aria-label="Türkiye">
-  <circle cx="12" cy="12" r="12" fill="#E30A17" />
-  <circle cx="11.1" cy="12" r="5.85" fill="#FFFFFF" />
-  <circle cx="12.9" cy="12" r="4.65" fill="#E30A17" />
-  <polygon points="14.63,9.9 15.23,11.55 16.88,11.55 15.53,12.6 16.05,14.1 14.63,13.05 13.2,14.1 13.73,12.6 12.38,11.55 14.03,11.55" fill="#FFFFFF" />
-</svg>`;
 
 function temiz(value?: string | null): string {
   return String(value ?? '').trim();
@@ -123,7 +126,7 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
     oturumPersoneli ||
     'EWATT Teknik Servis';
 
-  // İmza blokları Teknik Servis Fişi ile aynı: yalnızca ad + (İmza).
+  // İmza blokları Cihaz Sicili ve Teknik Servis Fişi ile aynı: ad + (İmza).
   const tedarikci = temiz(fis.tedarikci) || temiz(fis.teslimEden);
   const teslimEden = cikisFisiMi ? duzenleyen : tedarikci || 'Tedarikçi';
   const teslimAlan = cikisFisiMi ? musteriAdi || '—' : duzenleyen;
@@ -184,11 +187,17 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
   <title>${escapeHtml(fis.fisNo)} · EWatt ${escapeHtml(baslik)}</title>
   <style>
     :root {
-      --yesil: #3fb833;
-      --mavi: #1e90e8;
-      --lacivert: #0b1f3a;
-      --zebra: #f1f5fa;
-      --muted: #5b6b80;
+      --kirmizi: ${FIS_RENKLER.kirmizi};
+      --mavi: ${FIS_RENKLER.mavi};
+      --kurumsal: ${FIS_RENKLER.kurumsalMavi};
+      --lacivert: ${FIS_RENKLER.lacivert};
+      --acik-kutu: ${FIS_RENKLER.acikKutu};
+      --kutu-cerceve: ${FIS_RENKLER.kutuCerceve};
+      --tablo-cerceve: ${FIS_RENKLER.tabloCerceve};
+      --zebra: ${FIS_RENKLER.zebra};
+      --ozet: ${FIS_RENKLER.ozet};
+      --muted: ${FIS_RENKLER.muted};
+      --imza-cizgi: ${FIS_RENKLER.imzaCizgi};
     }
     @page { size: A4 portrait; margin: 8mm; }
     * { box-sizing: border-box; }
@@ -199,7 +208,7 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
       print-color-adjust: exact;
     }
     body {
-      font-family: 'Segoe UI', Arial, sans-serif;
+      font-family: ${FIS_YAZI_TIPI};
       color: var(--lacivert);
       background: #fff;
       font-size: 10pt;
@@ -213,8 +222,8 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
       padding-top: 1mm;
     }
     .doc-header .logo {
-      width: 24mm;
-      height: 24mm;
+      width: ${FIS_LOGO_MM}mm;
+      height: ${FIS_LOGO_MM}mm;
       object-fit: contain;
       border: 1px solid #dce6f2;
       border-radius: 3mm;
@@ -229,18 +238,6 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
       color: var(--lacivert);
       white-space: nowrap;
     }
-    .brand-main .pipe { color: #8FD3FF; font-weight: 400; margin: 0 1mm; }
-    .brand-main .tr-flag {
-      display: inline-block;
-      width: 3.2mm;
-      height: 3.2mm;
-      vertical-align: middle;
-      margin-left: 0.6mm;
-      border-radius: 50%;
-      border: 1px solid rgba(0, 0, 0, 0.15);
-    }
-    .brand-main .dot-green { color: var(--yesil); }
-    .brand-main .dot-blue { color: var(--mavi); }
     .brand-sub {
       margin-top: 0.8mm;
       font-size: 7.5pt;
@@ -265,8 +262,8 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
       margin-bottom: 4mm;
     }
     .box-row {
-      background: #fafcff;
-      border: 1px solid #cfdceb;
+      background: var(--acik-kutu);
+      border: 1px solid var(--kutu-cerceve);
       border-radius: 2mm;
       padding: 2mm 2.5mm;
       display: flex;
@@ -278,7 +275,7 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
     .box-row b { font-size: 9.5pt; color: var(--lacivert); line-height: 1.3; }
     .box-row .box-badge {
       align-self: flex-start;
-      background: var(--mavi);
+      background: var(--kurumsal);
       color: #fff;
       font-size: 8.5pt;
       font-weight: 800;
@@ -291,12 +288,12 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
     .code { font-size: 9pt; font-weight: 800; }
     table.items { width: 100%; border-collapse: collapse; margin-top: 1mm; }
     table.items th, table.items td {
-      border: 1px solid #cbd8e8;
+      border: 1px solid var(--tablo-cerceve);
       padding: 2mm 2mm;
       vertical-align: top;
     }
     table.items th {
-      background: var(--mavi);
+      background: var(--kurumsal);
       color: #fff;
       font-size: 8.5pt;
       text-align: left;
@@ -304,7 +301,7 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
     }
     table.items td { font-size: 9.5pt; color: var(--lacivert); }
     table.items tbody tr:nth-child(even) { background: var(--zebra); }
-    table.items tr.summary { background: #eaf3fb; font-size: 9pt; }
+    table.items tr.summary { background: var(--ozet); font-size: 9pt; }
     table.items tr.summary td { font-weight: 700; }
     .center { text-align: center; }
     .nowrap { white-space: nowrap; }
@@ -327,7 +324,7 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
       margin-bottom: 1.5mm;
     }
     .signature .sign-box {
-      border-bottom: 1px dotted #7b8ca3;
+      border-bottom: 1px dotted var(--imza-cizgi);
       padding-bottom: 1mm;
       min-height: 12mm;
     }
@@ -342,7 +339,7 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
     footer {
       margin-top: 8mm;
       padding-top: 2mm;
-      border-top: 1.5px solid var(--yesil);
+      border-top: 1.5px solid var(--kurumsal);
       color: #41546d;
       text-align: center;
     }
@@ -355,30 +352,17 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
       font-size: 9pt;
       line-height: 1.4;
     }
-    .footer-title { font-weight: 800; color: #2B2B2B; white-space: nowrap; }
-    .footer-title .pipe { color: #8FD3FF; font-weight: 400; margin: 0 1mm; }
-    .footer-title .tr-flag {
-      display: inline-block;
-      width: 2.8mm;
-      height: 2.8mm;
-      vertical-align: middle;
-      margin-left: 0.5mm;
-      border-radius: 50%;
-      border: 1px solid rgba(0, 0, 0, 0.15);
-    }
-    .footer-title .dot-green { color: var(--yesil); }
-    .footer-title .dot-blue { color: var(--mavi); }
-    .footer-suffix { white-space: nowrap; color: #3A3A3A; }
     .footer-editor { margin-top: 1mm; font-size: 8.5pt; color: var(--muted); }
-    .footer-editor b { color: #3A3A3A; }
+    .footer-editor b { color: var(--lacivert); }
+    .footer-page { margin-top: 0.5mm; font-size: 8pt; font-weight: 700; color: var(--muted); }
   </style>
 </head>
 <body>
   <div class="sheet" data-fis-no="${escapeHtml(fis.fisNo)}" data-fis-turu="${escapeHtml(fisTuru)}">
     <header class="doc-header">
       <img class="logo" src="${escapeHtml(logoUrl)}" alt="EWatt Logo" />
-      <div class="brand-main">EWATT${TR_FLAG_SVG} <span class="pipe">|</span> STK <span class="dot-green">•</span> MFG <span class="dot-blue">•</span> SRV</div>
-      <div class="brand-sub">STOK • ÜRETİM • TEKNİK SERVİS</div>
+      <div class="brand-main">${fisMarkaHtml()}</div>
+      <div class="brand-sub">${FIS_MARKA_ALT_METNI}</div>
       <div class="doc-title">${escapeHtml(baslik)}</div>
     </header>
     <div class="header-rule"></div>
@@ -414,14 +398,14 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
 
     <div class="signatures">
       <div class="signature">
-        <span class="role">Teslim Eden</span>
+        <span class="role">${FIS_IMZA_BIR}</span>
         <div class="sign-box">
           <div class="sign-name">${escapeHtml(teslimEden)}</div>
           <div class="sign-hint">(İmza)</div>
         </div>
       </div>
       <div class="signature">
-        <span class="role">Teslim Alan</span>
+        <span class="role">${FIS_IMZA_IKI}</span>
         <div class="sign-box">
           <div class="sign-name">${escapeHtml(teslimAlan)}</div>
           <div class="sign-hint">(İmza)</div>
@@ -430,11 +414,9 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
     </div>
 
     <footer>
-      <div class="footer-brand">
-        <span class="footer-title">EWATT${TR_FLAG_SVG} <span class="pipe">|</span> STK <span class="dot-green">•</span> MFG <span class="dot-blue">•</span> SRV</span>
-        <span class="footer-suffix">— Stok, Üretim &amp; Teknik Servis Takip Sistemi</span>
-      </div>
+      <div class="footer-brand">${fisAltBilgiHtml()}</div>
       <p class="footer-editor">Düzenleyen: <b>${escapeHtml(duzenleyen)}</b></p>
+      <p class="footer-page">Sayfa 1 / 1</p>
     </footer>
   </div>
   ${printScript}
