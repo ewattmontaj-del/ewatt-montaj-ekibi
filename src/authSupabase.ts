@@ -244,6 +244,71 @@ export async function changeOwnPassword(newPassword: string): Promise<void> {
   }
 }
 
+/* ==================== ŞİFREMİ UNUTTUM / RECOVERY ==================== */
+
+/**
+ * Supabase Auth'a şifre sıfırlama e-postası gönderir. success mesajı her durumda
+ * aynıdır; hesabın varlığı e-posta üzerinden doğrulanır (user enumeration yok).
+ */
+export async function requestPasswordReset(email: string): Promise<void> {
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) {
+    throw new Error('Lütfen e-posta adresinizi girin.');
+  }
+
+  const { error } = await supabase.auth.resetPasswordForEmail(normalized, {
+    redirectTo: window.location.origin,
+  });
+  if (error) {
+    throw new Error(`Sıfırlama bağlantısı gönderilemedi: ${error.message}`);
+  }
+}
+
+/**
+ * E-postadaki kurtarma bağlantısıyla gelen oturum üzerinden yeni şifreyi kaydeder.
+ * Supabase `PASSWORD_RECOVERY` olayında geçici oturum zaten açıktır; updateUser
+ * sonrası profil yeniden okunur ve uygulama oturumu doğrudan açılır.
+ */
+export async function completePasswordRecovery(
+  newPassword: string
+): Promise<{ user: AppUser; status: 'approved' | 'pending' }> {
+  if (newPassword.length < 6) {
+    throw new Error('Yeni şifre en az 6 karakter olmalıdır.');
+  }
+
+  const { error: guncellemeHata } = await supabase.auth.updateUser({
+    password: newPassword,
+  });
+  if (guncellemeHata) {
+    throw new Error(`Şifre güncellenemedi: ${guncellemeHata.message}`);
+  }
+
+  const { data, error: kullaniciHata } = await supabase.auth.getUser();
+  if (kullaniciHata || !data.user) {
+    throw new Error(
+      'Şifre güncellendi ancak oturum doğrulanamadı. Lütfen giriş ekranından giriş yapın.'
+    );
+  }
+
+  const authUser = data.user;
+  const profile = await fetchProfileRow(authUser.id);
+  if (!profile) {
+    await supabase.auth.signOut();
+    throw new Error(
+      'Kullanıcı profiliniz bulunamadı. Lütfen yöneticinizle iletişime geçin.'
+    );
+  }
+  if (profile.approval_status === 'rejected') {
+    await supabase.auth.signOut();
+    throw new Error('Kaydınız reddedilmiştir. Lütfen yöneticinizle iletişime geçin.');
+  }
+
+  return {
+    user: profileRowToAppUser(profile, authUser.email || ''),
+    status: profile.approval_status === 'approved' ? 'approved' : 'pending',
+  };
+}
+
 /* ==================== YÖNETİCİ İŞLEMLERİ (profiles) ==================== */
 
 export async function fetchAllUsersSupabase(): Promise<AppUser[]> {

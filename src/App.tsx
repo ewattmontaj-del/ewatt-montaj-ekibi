@@ -37,6 +37,7 @@ import { isDizgiRole } from './lib/roles';
 import { ServiceReceiptModal } from './components/ServiceReceiptModal';
 import { Siparisler } from './components/Siparisler';
 import { AuthScreen } from './components/AuthScreen';
+import { PasswordRecoveryModal } from './components/PasswordRecoveryModal';
 import { PendingApprovalScreen } from './components/PendingApprovalScreen';
 import { ProfileModal } from './components/ProfileModal';
 import { ApprovalManagement } from './components/ApprovalManagement';
@@ -63,6 +64,8 @@ export default function App() {
   const [user, setUser] = useState<AppUser | null>(() => getCurrentUser());
   // Sayfa yenilenince Supabase oturumu doğrulanana kadar splash gösterilir
   const [isRestoringSession, setIsRestoringSession] = useState<boolean>(true);
+  // E-postadaki şifre sıfırlama bağlantısıyla gelindiğinde yeni şifre penceresi.
+  const [passwordRecoveryOpen, setPasswordRecoveryOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [pendingApprovalsCount, setPendingApprovalsCount] = useState<number>(0);
 
@@ -187,6 +190,40 @@ export default function App() {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  // Şifre sıfırlama bağlantısı: Supabase PASSWORD_RECOVERY olayı veya URL'deki
+  // type=recovery parametresi yakalanır; kurtarma belirteçleri URL'den temizlenir.
+  useEffect(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const urlRecovery =
+      urlParams.get('type') === 'recovery' || hashParams.get('type') === 'recovery';
+    if (urlRecovery) setPasswordRecoveryOpen(true);
+
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') setPasswordRecoveryOpen(true);
+    });
+
+    if (urlRecovery) {
+      const temizUrl = new URL(window.location.href);
+      temizUrl.hash = '';
+      [
+        'type',
+        'code',
+        'access_token',
+        'refresh_token',
+        'expires_in',
+        'token_type',
+      ].forEach((anahtar) => temizUrl.searchParams.delete(anahtar));
+      window.history.replaceState(
+        window.history.state,
+        '',
+        temizUrl.pathname + temizUrl.search
+      );
+    }
+
+    return () => data.subscription.unsubscribe();
   }, []);
 
   // Kişiye özel, kalıcı tema: 'dark' (Lacivert) | 'light' (Beyaz)
@@ -691,6 +728,32 @@ export default function App() {
 
   // Active in-shop repairs count (not yet delivered)
   const activeRepairsCount = devices.filter((d) => d.status !== 'Teslim Edildi').length;
+
+  // 0.25 ŞİFRE SIFIRLAMA: kurtarma bağlantısıyla gelindiyse yeni şifre penceresi,
+  // oturum açılana kadar normal ekranların yerine gösterilir (tema korunur).
+  if (passwordRecoveryOpen) {
+    return (
+      <>
+        <PasswordRecoveryModal
+          onSuccess={(authenticatedUser) => {
+            setUser(authenticatedUser);
+            setCurrentUser(authenticatedUser);
+            setPasswordRecoveryOpen(false);
+            showToast('Şifreniz güncellendi. Oturumunuz açıldı.', 'success');
+          }}
+          onCancel={() => {
+            // Kurtarma bağlantısının açtığı geçici oturum kapatılır; kullanıcı
+            // giriş ekranına döner ve yeni şifresini daha sonra belirleyebilir.
+            void signOutSupabase();
+            if (getCurrentUser()) setCurrentUser(null);
+            setUser(null);
+            setPasswordRecoveryOpen(false);
+          }}
+        />
+        <Toast toasts={toasts} onDismiss={dismissToast} />
+      </>
+    );
+  }
 
   // 0. İNTERNET BAĞLANTISI KESİLİNCE ÇÖKMESİN - 'Bağlantı yok, tekrar dene' EKRANI
   if (!isOnline) {

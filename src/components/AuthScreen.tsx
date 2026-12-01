@@ -1,6 +1,10 @@
 import React, { useState } from 'react';
 import { UserRole, AppUser } from '../types';
-import { signInSupabase, registerSupabase } from '../authSupabase';
+import {
+  signInSupabase,
+  registerSupabase,
+  requestPasswordReset,
+} from '../authSupabase';
 import { validateAvatarFile } from '../lib/avatar';
 import { EWATT_LOGO_SRC } from '../lib/brand';
 import { UserAvatar } from './UserAvatar';
@@ -17,7 +21,11 @@ import {
   UserPlus,
   Wrench,
   Check,
-  CircuitBoard
+  CircuitBoard,
+  KeyRound,
+  CheckCircle2,
+  Send,
+  ArrowLeft
 } from 'lucide-react';
 
 interface AuthScreenProps {
@@ -25,7 +33,7 @@ interface AuthScreenProps {
 }
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login');
   
   // Register Fields
   const [fullName, setFullName] = useState('');
@@ -38,6 +46,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
   // Login Fields
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+
+  // Şifre sıfırlama: girişteki e-posta otomatik taşınır.
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotSent, setForgotSent] = useState(false);
 
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -101,6 +113,30 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
     }
   };
 
+  /** Şifre sıfırlama e-postasını Supabase Auth üzerinden gönderir. */
+  const handleForgotPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    const adres = forgotEmail.trim();
+    if (!adres) {
+      setError('Lütfen e-posta adresinizi girin.');
+      return;
+    }
+
+    try {
+      setIsLoading(true);
+      await requestPasswordReset(adres);
+      setForgotSent(true);
+    } catch (err: any) {
+      setError(
+        err?.message || 'Sıfırlama bağlantısı gönderilemedi. Lütfen tekrar deneyin.'
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -150,7 +186,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
           />
         </div>
 
-        {/* Tab Switcher: Giriş Yap / Kayıt Ol */}
+        {/* Tab Switcher: Giriş Yap / Kayıt Ol (sıfırlama görünümünde gizlenir) */}
+        {mode !== 'forgot' && (
         <div className="flex border-b border-[#2D9CDB]/20 bg-[#0d182e] p-1.5">
           <button
             type="button"
@@ -183,6 +220,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
             <span>Yeni Kayıt Ol</span>
           </button>
         </div>
+        )}
 
         {/* Error message */}
         {error && (
@@ -215,10 +253,24 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-gray-300 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-                  <Lock className="w-4 h-4 text-[#2ED9A0]" />
-                  Şifre
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="block text-xs font-bold text-gray-300 uppercase tracking-wider flex items-center gap-1.5">
+                    <Lock className="w-4 h-4 text-[#2ED9A0]" />
+                    Şifre
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotEmail(loginEmail.trim());
+                      setForgotSent(false);
+                      setError(null);
+                      setMode('forgot');
+                    }}
+                    className="text-[11px] font-bold text-[#2D9CDB] hover:text-[#2ED9A0] hover:underline transition-colors cursor-pointer"
+                  >
+                    Şifremi Unuttum?
+                  </button>
+                </div>
                 <input
                   type="password"
                   required
@@ -238,6 +290,99 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
                 <ArrowRight className="w-5 h-5 stroke-[2.5]" />
               </button>
             </form>
+          ) : mode === 'forgot' ? (
+            /* ================= ŞİFRE SIFIRLAMA EKRANI ================= */
+            <div className="space-y-4">
+              <div className="flex items-start gap-3 rounded-2xl border border-[#2D9CDB]/30 bg-[#0e1b33]/70 p-3.5">
+                <div className="w-10 h-10 shrink-0 rounded-xl bg-[#1a3158] text-[#2ED9A0] flex items-center justify-center">
+                  <KeyRound className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-sm sm:text-base font-black text-white">
+                    Şifre Sıfırlama
+                  </h2>
+                  <p className="mt-0.5 text-[11px] sm:text-xs text-gray-300 leading-relaxed">
+                    Hesabınıza kayıtlı e-posta adresini girin; güvenli bir
+                    sıfırlama bağlantısı göndereceğiz.
+                  </p>
+                </div>
+              </div>
+
+              {forgotSent ? (
+                <div className="space-y-4">
+                  <div className="rounded-2xl border border-emerald-500/40 bg-emerald-950/40 p-4 text-center">
+                    <CheckCircle2 className="w-8 h-8 text-[#2ED9A0] mx-auto" />
+                    <p className="mt-2 text-sm font-black text-white">
+                      Sıfırlama bağlantısı gönderildi
+                    </p>
+                    <p className="mt-1.5 text-xs text-gray-300 leading-relaxed">
+                      <span className="font-bold text-[#2ED9A0] break-all">
+                        {forgotEmail}
+                      </span>{' '}
+                      adresine gelen e-postadaki bağlantıyı kullanarak yeni
+                      şifrenizi belirleyebilirsiniz.
+                    </p>
+                    <p className="mt-2 text-[11px] text-gray-400">
+                      E-postayı görmüyorsanız gereksiz/spam klasörünü kontrol edin.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('login');
+                      setForgotSent(false);
+                      setError(null);
+                    }}
+                    className="w-full py-3 rounded-xl border border-[#2D9CDB]/40 bg-[#0e1b33] text-white text-sm font-bold hover:bg-[#13233F] transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    Giriş Ekranına Dön
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleForgotPassword} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold text-gray-300 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                      <Mail className="w-4 h-4 text-[#2D9CDB]" />
+                      E-posta Adresi
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      autoComplete="email"
+                      value={forgotEmail}
+                      onChange={(e) => setForgotEmail(e.target.value)}
+                      placeholder="ornek@ewatt.com"
+                      className="w-full px-4 py-3 rounded-xl border border-gray-700 text-white bg-[#0e1b33] focus:bg-[#13233F] focus:outline-hidden focus:border-[#2ED9A0] focus:ring-1 focus:ring-[#2ED9A0] text-sm font-medium transition-all"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={isLoading}
+                    className="w-full py-3.5 bg-gradient-to-r from-[#2D9CDB] to-[#2ED9A0] hover:opacity-95 active:scale-[0.99] text-[#0B132B] font-black text-sm sm:text-base rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    <Send className="w-4 h-4 stroke-[2.5]" />
+                    <span>
+                      {isLoading ? 'Gönderiliyor...' : 'Sıfırlama Bağlantısı Gönder'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('login');
+                      setForgotSent(false);
+                      setError(null);
+                    }}
+                    className="w-full py-2.5 rounded-xl text-xs font-bold text-gray-300 hover:text-white hover:bg-[#0e1b33] transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    Giriş Ekranına Dön
+                  </button>
+                </form>
+              )}
+            </div>
           ) : (
             /* ================= KAYIT OLMA EKRANI ================= */
             <form onSubmit={handleRegister} className="space-y-4">
