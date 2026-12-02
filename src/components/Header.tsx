@@ -111,11 +111,10 @@ export const Header: React.FC<HeaderProps> = ({
             {isTeknikServis && (
               <button
                 onClick={onOpenNewRecordModal}
-                className="flex items-center gap-1 sm:gap-2 px-2.5 sm:px-4 py-1.5 sm:py-2.5 min-h-11 sm:min-h-0 bg-[#5EBE2F] hover:bg-[#4fa327] active:bg-[#438e21] text-white font-black text-xs sm:text-sm rounded-xl transition-all cursor-pointer whitespace-nowrap"
+                className="flex items-center gap-1 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 sm:py-2.5 min-h-11 sm:min-h-0 bg-[#5EBE2F] hover:bg-[#4fa327] active:bg-[#438e21] text-white font-black text-xs sm:text-sm rounded-xl transition-all cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5 sm:w-5 sm:h-5 stroke-[2.5]" />
-                <span className="hidden md:inline">Yeni Cihaz Kaydı</span>
-                <span className="md:hidden text-xs">Yeni</span>
+                <span className="whitespace-nowrap">Yeni Servis Kaydı</span>
               </button>
             )}
 
