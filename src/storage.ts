@@ -159,7 +159,7 @@ export const createWhatsAppUrl = (
 
   const cihazAdi = deviceName?.trim() || 'EWatt Şarj Cihazı';
 
-  const message = `Sayın *${hitapliMusteriAdi}*,
+  const message = `Merhaba Sayın *${hitapliMusteriAdi}*,
 
 *${cihazAdi}* cihazınız teknik servisimize ulaşmıştır. Güncel servis durumunu ve kargo bilgilerini aşağıdaki bağlantıdan canlı olarak takip edebilirsiniz:
 
