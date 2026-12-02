@@ -1,5 +1,4 @@
 import { DeviceRecord, DeviceStatus, WarrantyStatus } from './types';
-import { getCargoTrackingUrl } from './lib/cargoCompanies';
 import { formatDateTimeTR } from './utils/dateFormat';
 
 const STORAGE_KEY = 'ewatt_devices_v6';
@@ -144,18 +143,31 @@ export const createWhatsAppUrl = (
   trackingCode: string,
   fullName?: string,
   deviceName?: string,
-  cargoCompany?: string,
-  cargoTrackingNo?: string
+  _cargoCompany?: string,
+  _cargoTrackingNo?: string
 ): string => {
   const cleanPhone = formatPhoneForWhatsApp(phone);
   const trackingLink = getCustomerTrackingUrl(trackingCode);
-  const cargoLink = getCargoTrackingUrl(cargoCompany, cargoTrackingNo);
-  const namePrefix = fullName ? `Merhaba ${fullName}, ` : 'Merhaba, ';
-  const devText = deviceName ? `${deviceName} cihazınızın` : 'cihazınızın';
-  let message = `${namePrefix}${devText} servis durumunu buradan canlı takip edebilirsiniz: ${trackingLink}`;
-  if (cargoLink) {
-    message += `\n\nKargo firması sitesi: ${cargoLink}`;
-  }
+
+  const trimmedName = (fullName ?? '').trim();
+  const lowerName = trimmedName.toLocaleLowerCase('tr-TR');
+  const hitapliMusteriAdi = trimmedName
+    ? (lowerName.endsWith('bey') || lowerName.endsWith('hanım')
+        ? trimmedName
+        : `${trimmedName} Bey`)
+    : 'Müşterimiz';
+
+  const cihazAdi = deviceName?.trim() || 'EWatt Şarj Cihazı';
+
+  const message = `Sayın *${hitapliMusteriAdi}*,
+
+*${cihazAdi}* cihazınız teknik servisimize ulaşmıştır. Güncel servis durumunu ve kargo bilgilerini aşağıdaki bağlantıdan canlı olarak takip edebilirsiniz:
+
+${trackingLink}
+
+Memnuniyetiniz bizim için değerlidir, iyi günler dileriz.
+*EWATT Teknik Servis*`;
+
   return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
 };
 
