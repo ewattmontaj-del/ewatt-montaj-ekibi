@@ -3,6 +3,7 @@ import { DeviceRecord } from '../types';
 import { createWhatsAppUrl, getCustomerTrackingUrl, getDeviceDisplayName, formatEkleyen } from '../storage';
 import { getCargoTrackingUrl } from '../lib/cargoCompanies';
 import { formatDateTR } from '../utils/dateFormat';
+import { normalizeSerialSearch } from '../utils/serialNormalize';
 import { 
   Search, 
   Edit3, 
@@ -204,7 +205,7 @@ export const Customers: React.FC<CustomersProps> = ({
           <input
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => setSearchQuery(normalizeSerialSearch(e.target.value))}
             placeholder="Servis takip kodu (EWT-...), seri no (EWA-...), müşteri adı, telefon veya cihaz ara..."
             className="w-full pl-11 pr-4 py-3 bg-[#0e1b33] focus:bg-[#10203d] rounded-xl border border-slate-700 focus:outline-none focus:ring-2 focus:ring-[#2ED9A0] text-base font-medium text-white transition-colors"
           />

@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { AppUser } from '../types';
+import { normalizeSerialSearch } from '../utils/serialNormalize';
 import { isDizgiExecutionUser, isStokAdminUser } from './permissions';
 import { notifyApp } from '../lib/appNotifications';
 import { playNotificationSound } from '../notifications';
@@ -172,7 +173,7 @@ const KompaktArama: React.FC<{ value: string; onChange: (value: string) => void 
     <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-500" />
     <input
       value={value}
-      onChange={(event) => onChange(event.target.value)}
+      onChange={(event) => onChange(normalizeSerialSearch(event.target.value))}
       placeholder="Barkod / Paket / Kart Ara"
       aria-label="Barkod, paket veya kart ara"
       className={`${inputCls} min-h-9 py-1.5 pl-8 pr-8 text-xs`}

@@ -4,6 +4,7 @@ import { getTodayDateString } from '../storage';
 import { notifyApp } from '../lib/appNotifications';
 import { DeviceStatus } from '../types';
 import { formatDateTR, formatTimeTR } from '../utils/dateFormat';
+import { normalizeSerialSearch } from '../utils/serialNormalize';
 import { ShippingModal } from './ShippingModal';
 import {
   Inbox,
@@ -450,7 +451,7 @@ export const TeknikServis: React.FC = () => {
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => setSearchQuery(normalizeSerialSearch(e.target.value))}
               placeholder="Servis takip kodu (EWT-...), seri no (EWA-...), müşteri adı, telefon veya cihaz ara..."
               aria-label="Servis kayıtlarında ara"
               autoComplete="off"

@@ -37,6 +37,7 @@ import {
   serialAssignAndExit,
 } from './stokApi';
 import { parcaSecimEtiketi } from './parcaKodu';
+import { normalizeSerialText } from '../utils/serialNormalize';
 import { FisData, printFis } from './fisYazdir';
 import type { FisImzaBelgeTuru, FisImzaVerisi } from './fisImza';
 import { SignatureCaptureSheet } from './SignatureCaptureSheet';
@@ -643,7 +644,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
   };
 
   const handleSeriScan = async () => {
-    const code = seriInput.trim();
+    const code = normalizeSerialText(seriInput);
     if (!code) return;
 
     const local = serialOptions.find(
@@ -1829,7 +1830,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
                   <div className="flex items-stretch gap-2">
                     <input
                       value={seriInput}
-                      onChange={(e) => setSeriInput(e.target.value)}
+                      onChange={(e) => setSeriInput(normalizeSerialText(e.target.value))}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault();

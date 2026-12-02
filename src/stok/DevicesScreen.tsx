@@ -12,6 +12,7 @@ import { DEVICE_STATUS_LABELS, StokCihaz, StokHareket, StokIslem } from './types
 import { Barcode128, printDeviceLabel, printSmallDeviceLabels } from './Barcode128';
 import { DeviceRegistryModal } from './DeviceRegistryModal';
 import { parcaKodu } from './parcaKodu';
+import { normalizeSerialSearch } from '../utils/serialNormalize';
 import {
   Badge,
   btnGhost,
@@ -133,7 +134,7 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
               <Search className="w-4 h-4 text-gray-500 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => setSearch(normalizeSerialSearch(e.target.value))}
                 placeholder="Seri no, model, müşteri veya fiş no ara..."
                 className={`${inputCls} pl-9`}
               />

@@ -44,6 +44,7 @@ import {
   startNotificationSync,
 } from '../lib/appNotifications';
 import { formatDateTimeTR } from '../utils/dateFormat';
+import { normalizeSerialSearch } from '../utils/serialNormalize';
 import { testBildirimGonder } from '../../utils/bildirim';
 import { formatDateTime } from './ui';
 import {
@@ -168,7 +169,7 @@ function PortalArama({
       <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
       <input
         value={value}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) => onChange(normalizeSerialSearch(event.target.value))}
         placeholder="Barkod / Paket / Kart Ara"
         aria-label="Barkod, paket veya kart ara"
         className={`min-h-[44px] w-full rounded-xl border pl-8 pr-9 text-xs outline-none sm:min-h-0 ${

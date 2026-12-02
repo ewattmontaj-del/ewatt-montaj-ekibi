@@ -5,6 +5,7 @@ import {
   type UnifiedActivity,
 } from '../lib/activityHistory';
 import { formatDateTR, formatDateTimeTR, formatTimeTR } from '../utils/dateFormat';
+import { normalizeSerialSearch } from '../utils/serialNormalize';
 import {
   Activity,
   AlertCircle,
@@ -409,7 +410,7 @@ export const AuditLog: React.FC = () => {
         <Search className="w-4 h-4 text-gray-400 shrink-0 ml-1" />
         <input
           value={searchQuery}
-          onChange={(event) => setSearchQuery(event.target.value)}
+          onChange={(event) => setSearchQuery(normalizeSerialSearch(event.target.value))}
           placeholder="Seri no, fiş no, müşteri adı veya açıklama ara..."
           className="w-full bg-transparent outline-none text-sm text-gray-100 placeholder:text-gray-500"
         />

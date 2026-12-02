@@ -19,6 +19,7 @@ import {
 import { normalizeEwattSerial } from '../stok/serial';
 import { formatStokDurumu } from '../stok/stokDurumu';
 import { formatDateTR } from '../utils/dateFormat';
+import { normalizeSerialText } from '../utils/serialNormalize';
 import { DeviceRegistryModal } from '../stok/DeviceRegistryModal';
 import {
   X,
@@ -382,7 +383,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
       if (!video) throw new Error('Kamera görüntüsü başlatılamadı.');
 
       const stop = await barcodeScanner.start(video, (value) => {
-        const seri = normalizeEwattSerial(value);
+        const seri = normalizeEwattSerial(normalizeSerialText(value));
         setSeriNo(seri);
         void runSerialLookup(seri);
         closeScanner();
@@ -429,7 +430,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
   };
 
   const commitScannedSerial = (rawValue: string, kapatOkuyucu: boolean) => {
-    const seri = normalizeEwattSerial(rawValue);
+    const seri = normalizeEwattSerial(normalizeSerialText(rawValue));
     if (!seri) return;
     setSeriNo(seri);
     setUsbValue('');
@@ -597,7 +598,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
             </div>
             <div className="min-w-0">
               <h2 className="text-lg sm:text-xl font-black text-white truncate">
-                {deviceToEdit ? 'Cihaz Kaydını Düzenle' : 'Yeni Cihaz Kaydı'}
+                {deviceToEdit ? 'Cihaz Kaydını Düzenle' : 'Yeni Servis Kaydı'}
               </h2>
               <p className="text-xs text-gray-300 truncate">
                 Bize gelen cihaz için teknik servis teslim formu
@@ -649,7 +650,13 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
                   autoFocus
                   type="text"
                   value={seriNo}
-                  onChange={(e) => setSeriNo(e.target.value)}
+                  onChange={(e) => setSeriNo(normalizeSerialText(e.target.value))}
+                  onPaste={(e) => {
+                    const pasted = e.clipboardData.getData('text');
+                    if (!pasted) return;
+                    e.preventDefault();
+                    setSeriNo(normalizeSerialText(pasted));
+                  }}
                   onKeyDown={handleSerialKeyDown}
                   placeholder="Örn: EWA-000123"
                   aria-label="Seri No / Barkod"
@@ -1177,7 +1184,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
                   autoFocus
                   type="text"
                   value={usbValue}
-                  onChange={(event) => setUsbValue(event.target.value)}
+                  onChange={(event) => setUsbValue(normalizeSerialText(event.target.value))}
                   onKeyDown={handleUsbKeyDown}
                   placeholder="Barkod okuyucuyu tutun ve okutun..."
                   aria-label="USB barkod okuyucu"
