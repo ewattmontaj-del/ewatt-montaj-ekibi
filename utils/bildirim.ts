@@ -1,5 +1,5 @@
 import { supabase } from '../src/supabaseClient';
-import { ensurePushSubscription } from '../src/notifications';
+import { preparePushForTest } from '../src/notifications';
 
 /** Sunucudan dönen gerçek sonuç; test butonu ve gönderen akışlar kullanır. */
 export interface BildirimSonucu {
@@ -39,9 +39,6 @@ async function post(body: Record<string, unknown>): Promise<BildirimSonucu> {
         error: [data?.error || `Sunucu hatası (HTTP ${res.status})`, detail].filter(Boolean).join(' — '),
       };
     }
-    if (Array.isArray(data?.errors) && data.errors.length > 0) {
-      return { ok: false, error: String(data.errors[0]) };
-    }
     return {
       ok: true,
       recipients: typeof data?.recipients === 'number' ? data.recipients : undefined,
@@ -62,13 +59,11 @@ export async function bildirimGonder(tip: string, detay: string) {
 /**
  * Bildirim panelindeki "Test Bildirimi Gönder" butonu.
  *
- * Önce tarayıcı izni + OneSignal opt-in tamamlanır ve cihazın güncel
- * `subscription_id` değeri sunucuya iletilir. Sunucu bu kimliği doğrudan
- * hedefler; böylece rol/onay filtreleri eşleşmese bile test bildirimi
- * "All included players are not subscribed" hatasına takılmaz.
+ * Tek seferlik akış: izin iste → opt-in → mevcut Subscription ID'yi gönder.
+ * Döngü/yoklama yoktur; buton tıklaması kısa sürede tamamlanır.
  */
 export async function testBildirimGonder(tip = 'onay'): Promise<BildirimSonucu> {
-  const push = await ensurePushSubscription({ interactive: true, force: true });
+  const push = await preparePushForTest();
 
   if (!push.configured) {
     return { ok: false, error: 'OneSignal yapılandırılmamış (VITE_ONESIGNAL_APP_ID eksik).' };
