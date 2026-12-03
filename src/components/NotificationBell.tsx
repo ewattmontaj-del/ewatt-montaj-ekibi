@@ -73,7 +73,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ dizgiOnly = 
     const result = await testBildirimGonder();
     setTestDurum(
       result.ok
-        ? `Gönderildi${typeof result.recipients === 'number' ? ` · ${result.recipients} alıcı` : ''}. Cihazınıza düşmelidir.`
+        ? `Gönderildi${typeof result.recipients === 'number' ? ` · ${result.recipients} alıcı` : ''}${result.notice ? ` · ${result.notice}` : ''}. Cihazınıza düşmelidir.`
         : `Hata: ${result.error || 'bilinmeyen hata'}`
     );
     setTestGonderiliyor(false);

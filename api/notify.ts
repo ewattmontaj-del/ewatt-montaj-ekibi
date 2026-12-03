@@ -138,6 +138,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   const message = (detay || `Bildirim sistemi testi · ${new Date().toLocaleString('tr-TR')}`).slice(0, 500);
   const dizgiBildirimi = tip === 'dizgi' || payload.category === 'dizgi';
 
+  // İstemci (Test Bildirimi butonu) bu cihazın OneSignal Subscription ID'sini
+  // gönderir. Geçerliyse filtre yerine doğrudan bu abonelik hedeflenir; bu,
+  // "All included players are not subscribed" hatasını önler.
+  const requestedSubscriptionId = String(
+    payload.subscription_id || payload.subscriptionId || ''
+  ).trim();
+  const subscriptionId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    requestedSubscriptionId
+  )
+    ? requestedSubscriptionId
+    : '';
+
   // Onaylı kullanıcılar + rol hedeflemesi. İşlemi yapanın kendi cihazı
   // dışlanır; test isteğinde kullanıcı kendi cihazını görmek ister.
   const filters: Array<Record<string, string>> = [
@@ -148,12 +160,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     filters.push({ field: 'tag', key: 'user_id', relation: '!=', value: user.id });
   }
 
+  // OneSignal kuralı: her istekte TEK hedefleme yöntemi kullanılır
+  // (filters / included_segments / include_subscription_ids birlikte olamaz).
+  let targeting: Record<string, unknown>;
+  let targetingMode: 'subscription' | 'segment' | 'filters';
+  if (test && subscriptionId) {
+    targeting = { include_subscription_ids: [subscriptionId] };
+    targetingMode = 'subscription';
+  } else if (test) {
+    // Cihaz kimliği yoksa yalnızca gerçekten abone (subscribed) cihazlara git;
+    // "Total Subscriptions" abone olmayan kayıtları da kapsadığı için kullanılmaz.
+    targeting = { included_segments: ['Subscribed Users'] };
+    targetingMode = 'segment';
+  } else {
+    targeting = { filters };
+    targetingMode = 'filters';
+  }
+
   const origin = await ensureWebOrigin();
-  const oneSignalPayload = {
+
+  const basePayload: Record<string, unknown> = {
     app_id: ONESIGNAL_APP_ID,
-    // OneSignal v16: included_segments ve filters aynı istekte kullanılamaz.
-    // Hedefleme yalnızca filters ile yapılır (mixing validation error verir).
-    filters,
     headings: { en: title, tr: title },
     contents: { en: message, tr: message },
     // Web bildirimine tıklanınca her zaman canlı uygulama açılır.
@@ -164,12 +191,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     firefox_icon: ICON_URL,
     priority: 10,
     ttl: 259200,
+    web_push_topic: `ewatt-${tip}-${Date.now()}`,
     // Web'de OS varsayılan sesi çalar; ses/titreşim tercihi data ile
     // istemciye de iletilir (foregroundWillDisplay).
     android_sound: 'default',
     ios_sound: 'default',
     adm_sound: 'default',
-    web_push_topic: `ewatt-${tip}-${Date.now()}`,
     data: {
       source: 'ewatt',
       tip,
@@ -181,38 +208,76 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     },
   };
 
-  try {
+  const sendNotification = async (
+    body: Record<string, unknown>
+  ): Promise<{ response: Response; data: Record<string, any> }> => {
     const response = await fetch('https://api.onesignal.com/notifications', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Key ${ONESIGNAL_REST_API_KEY}`,
       },
-      body: JSON.stringify(oneSignalPayload),
+      body: JSON.stringify(body),
     });
     const data = (await response.json().catch(() => ({}))) as Record<string, any>;
-    if (!response.ok) {
-      console.warn('[OneSignal] Gönderim hatası:', response.status);
+    return { response, data };
+  };
+
+  const errorList = (data: Record<string, any> | null | undefined): string[] =>
+    Array.isArray(data?.errors) ? data.errors.map((e: unknown) => String(e)) : [];
+  const isNotSubscribed = (errors: string[]): boolean =>
+    errors.some((e) => /not subscribed|no subscribed|abone değil/i.test(e));
+
+  try {
+    let { response, data } = await sendNotification({ ...basePayload, ...targeting });
+    let errors = errorList(data);
+
+    // Test isteğinde hedef cihaz abone değilse (veya filtre eşleşen abone
+    // yoksa) tek seferlik olarak yalnızca gerçekten abone cihazlara
+    // ("Subscribed Users") yedek gönderim yapılır. Hedefleme yöntemleri
+    // aynı istekte karıştırılmaz; filters ve segment ayrı isteklerdir.
+    if (test && isNotSubscribed(errors) && targetingMode !== 'segment') {
+      console.warn('[OneSignal] Hedef abone değil; aktif abonelere yedek gönderim deneniyor.');
+      const retry = await sendNotification({
+        ...basePayload,
+        included_segments: ['Subscribed Users'],
+      });
+      if (retry.response.ok && errorList(retry.data).length === 0) {
+        response = retry.response;
+        data = retry.data;
+        errors = [];
+        targetingMode = 'segment';
+      }
+    }
+
+    if (!response.ok || errors.length > 0) {
+      const first = errors[0] || 'OneSignal gönderim hatası.';
+      console.warn('[OneSignal] Gönderim hatası:', response.status, first);
       return json(res, 502, {
         ok: false,
-        error: 'OneSignal gönderim hatası.',
-        detail: data?.errors || data,
+        error: isNotSubscribed(errors)
+          ? 'Hedef cihaz OneSignal tarafında abone değil (opt-in kapalı). Bildirim iznini açıp tekrar deneyin.'
+          : first,
+        detail: errors.length ? errors : data,
         origin,
+        targeting: targetingMode,
       });
     }
-    if (Array.isArray(data?.errors) && data.errors.length > 0) {
-      return json(res, 502, { ok: false, error: String(data.errors[0]), origin });
-    }
+
     const recipients = typeof data?.recipients === 'number' ? data.recipients : undefined;
     return json(res, 200, {
       ok: true,
       id: data?.id ?? null,
       recipients,
       origin,
+      targeting: targetingMode,
       web_url: CANLI_SITE_URL,
+      ...(test && targetingMode === 'segment'
+        ? { notice: 'Bu cihazın abonelik kimliği alınamadı; test yalnızca aktif abonelere gönderildi.' }
+        : {}),
     });
   } catch (error) {
     console.warn('[OneSignal] İstek başarısız:', error instanceof Error ? error.message : 'ağ hatası');
-    return json(res, 502, { ok: false, error: 'OneSignal isteği başarısız.' });
+    return json(res, 502, { ok: false, error: 'OneSignal isteği başarısız.', origin });
   }
 }

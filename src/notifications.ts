@@ -29,6 +29,19 @@ export interface PushResult {
   recipients?: number;
 }
 
+/** OneSignal v16 `User.PushSubscription` — cihaz aboneliği (opt-in) durumu. */
+interface SdkPushSubscription {
+  /** Cihazın OneSignal Subscription ID'si; SDK hazır olana kadar null olabilir. */
+  id?: string | null;
+  /** FCM/APNs push token'ı; abonelik tamamlanana kadar null olabilir. */
+  token?: string | null;
+  /** true ise cihaz OneSignal tarafında "subscribed" durumundadır. */
+  optedIn?: boolean;
+  optIn: () => Promise<void>;
+  optOut?: () => Promise<void>;
+  addEventListener?: (event: string, listener: (event: unknown) => void) => void;
+}
+
 type OneSignalSdk = {
   init: (options: Record<string, unknown>) => Promise<void>;
   login: (externalId: string) => Promise<void>;
@@ -40,10 +53,11 @@ type OneSignalSdk = {
     addEventListener: (event: string, listener: (event: unknown) => void) => void;
   };
   Slidedown?: {
-    promptPush: () => Promise<void>;
+    promptPush: (options?: { force?: boolean }) => Promise<void>;
   };
   User?: {
     addTags: (tags: Record<string, string>) => Promise<void>;
+    PushSubscription?: SdkPushSubscription;
   };
 };
 
@@ -77,6 +91,27 @@ export function isPushConfigured(): boolean {
     !APP_ID.toUpperCase().startsWith('BURAYA')
   );
 }
+
+/** İzin veya abonelik durumu değiştiğinde arayüzü haberdar eden olay. */
+const PUSH_STATE_EVENT = 'ewatt:push-state';
+
+/**
+ * Arayüze "izin/abonelik değişti" bilgisini yayar. Geriye dönük uyumluluk
+ * için hem eski `ewatt:push-permission` hem yeni `ewatt:push-state` olayı
+ * gönderilir; mevcut dinleyiciler bozulmaz.
+ */
+function dispatchPushState(): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new Event('ewatt:push-permission'));
+  window.dispatchEvent(new Event(PUSH_STATE_EVENT));
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+/** Aynı sayfa yüklemesinde Slidedown'un tekrar tekrar açılmasını engeller. */
+let promptShownThisPage = false;
 
 /* --------------------------------------------------------------------------
  * ZİL SESİ
@@ -173,11 +208,26 @@ function loadSdk(): Promise<OneSignalSdk | null> {
         // Kullanıcı izin verdiğinde/reddettiğinde arayüzü güncelle.
         try {
           oneSignal.Notifications.addEventListener('permissionChange', () => {
-            window.dispatchEvent(new Event('ewatt:push-permission'));
+            dispatchPushState();
           });
         } catch (err) {
           console.warn('[OneSignal] permissionChange dinleyicisi eklenemedi:', err);
         }
+
+        // Abonelik (opt-in / token / Subscription ID) değiştiğinde arayüzü
+        // haberdar et. Butonlar ve Test Bildirimi güncel kimliği görsün.
+        try {
+          oneSignal.User?.PushSubscription?.addEventListener?.('change', () => {
+            dispatchPushState();
+          });
+        } catch (err) {
+          console.warn('[OneSignal] pushSubscription dinleyicisi eklenemedi:', err);
+        }
+
+        // Başlatma biter bitmez aboneliği hazırla:
+        //  • izin verilmiş ama opt-in kapalıysa otomatik optIn,
+        //  • izin henüz verilmemişse (masaüstü + mobil) Slidedown göster.
+        void autoEnsurePushAfterInit(oneSignal);
 
         resolve(oneSignal);
       } catch (err) {
@@ -261,56 +311,256 @@ export function onPushPermissionChange(
   return () => window.removeEventListener('ewatt:push-permission', handler);
 }
 
+/** OneSignal cihaz aboneliğinin anlık durumu. */
+export interface PushSubscriptionState {
+  configured: boolean;
+  supported: boolean;
+  permission: PushPermissionState;
+  /** OneSignal tarafında "subscribed" mı? */
+  optedIn: boolean;
+  /** Bu tarayıcının OneSignal Subscription ID'si (hazır değilse null). */
+  subscriptionId: string | null;
+}
+
+function emptySubscriptionState(permission: PushPermissionState): PushSubscriptionState {
+  return {
+    configured: permission !== 'unconfigured',
+    supported: permission === 'granted' || permission === 'default' || permission === 'denied',
+    permission,
+    optedIn: false,
+    subscriptionId: null,
+  };
+}
+
 /**
- * Bildirim izni ister.
- * Dönüş: true = izinli, false = verilmedi/desteklenmiyor,
- *        null = OneSignal yapılandırılmamış (App ID eksik).
+ * Abonelik kimliği SDK tarafından biraz gecikmeyle atanabilir. Kimlik
+ * gelene kadar (en fazla `timeoutMs`) bekler. `change` olayı ve kısa
+ * yoklama birlikte kullanılır; böylece Test Bildirimi butonu her zaman
+ * güncel `subscription_id` ile gönderim yapar.
  */
-export async function requestPushPermission(): Promise<boolean | null> {
+async function waitForSubscriptionId(
+  oneSignal: OneSignalSdk,
+  timeoutMs = 8000
+): Promise<string | null> {
+  const subscription = oneSignal.User?.PushSubscription;
+  if (!subscription) return null;
+  if (subscription.id) return subscription.id;
+
+  return new Promise<string | null>((resolve) => {
+    let settled = false;
+    const finish = (id: string | null) => {
+      if (settled) return;
+      settled = true;
+      resolve(id);
+    };
+    try {
+      subscription.addEventListener?.('change', () => {
+        if (subscription.id) finish(subscription.id);
+      });
+    } catch {
+      // Dinleyici eklenemezse yoklama yeterlidir.
+    }
+
+    const startedAt = Date.now();
+    const poll = () => {
+      if (settled) return;
+      if (subscription.id) {
+        finish(subscription.id);
+        return;
+      }
+      if (Date.now() - startedAt >= timeoutMs) {
+        finish(null);
+        return;
+      }
+      window.setTimeout(poll, 250);
+    };
+    poll();
+  });
+}
+
+/** Tarayıcı + SDK abonelik durumunu okur (izin istemez). */
+export async function getPushSubscriptionState(): Promise<PushSubscriptionState> {
+  const permission = getPushPermissionState();
+  if (!isPushConfigured()) return emptySubscriptionState(permission);
+
   const oneSignal = await loadSdk();
-  if (!oneSignal) return null;
+  if (!oneSignal) return emptySubscriptionState(permission);
+
+  const supported = oneSignal.Notifications.isPushSupported
+    ? oneSignal.Notifications.isPushSupported()
+    : typeof window !== 'undefined' && 'Notification' in window;
+  const subscription = oneSignal.User?.PushSubscription;
+
+  return {
+    configured: true,
+    supported,
+    permission,
+    optedIn: subscription?.optedIn === true,
+    subscriptionId: subscription?.id || null,
+  };
+}
+
+export interface EnsurePushOptions {
+  /**
+   * İzin yoksa native izin penceresini göster. Kullanıcı tıklamasıyla
+   * çağrılmalıdır (Test Bildirimi butonu gibi). false ise Slidedown kullanılır.
+   */
+  interactive?: boolean;
+  /** Slidedown geri sayımını yok say (butonla açılan akışlar için). */
+  force?: boolean;
+}
+
+/**
+ * Cihaz aboneliğini "gönderime hazır" hale getirir:
+ *  1. Native izin yoksa ister (interactive) veya Slidedown gösterir.
+ *  2. İzin verilmiş ama `PushSubscription.optedIn === false` ise `optIn()`.
+ *  3. Subscription ID atanana kadar kısa süre bekler.
+ */
+export async function ensurePushSubscription(
+  options: EnsurePushOptions = {}
+): Promise<PushSubscriptionState> {
+  const permissionBefore = getPushPermissionState();
+  if (!isPushConfigured()) return emptySubscriptionState('unconfigured');
+  if (permissionBefore === 'unsupported') return emptySubscriptionState('unsupported');
+
+  // iPhone/iPad'de Safari sekmesi web push'a kapalıdır; kurulum gerekir.
+  if (isIOS() && !isStandalonePWA()) {
+    return { ...emptySubscriptionState(permissionBefore), supported: false };
+  }
+
+  const oneSignal = await loadSdk();
+  if (!oneSignal) return emptySubscriptionState(permissionBefore);
+
+  const supported = oneSignal.Notifications.isPushSupported
+    ? oneSignal.Notifications.isPushSupported()
+    : 'Notification' in window;
+  if (!supported) {
+    return emptySubscriptionState('unsupported');
+  }
+
+  const subscription = oneSignal.User?.PushSubscription;
+
+  const optInIfNeeded = async () => {
+    if (!subscription || subscription.optedIn === true) return;
+    try {
+      await subscription.optIn();
+    } catch (err) {
+      console.warn('[OneSignal] optIn hatası:', err);
+    }
+  };
+
+  // 1) İzin akışı. `interactive` ise native pencere doğrudan açılır.
+  if (Notification.permission === 'default') {
+    try {
+      if (options.interactive) {
+        await oneSignal.Notifications.requestPermission();
+      } else if (promptShownThisPage) {
+        // Aynı sayfa yüklemesinde ikinci kez Slidedown gösterme.
+      } else if (oneSignal.Slidedown?.promptPush) {
+        promptShownThisPage = true;
+        await oneSignal.Slidedown.promptPush(options.force ? { force: true } : undefined);
+      } else {
+        await oneSignal.Notifications.requestPermission();
+      }
+    } catch (err) {
+      console.warn('[OneSignal] İzin istemi hatası, native istek denenecek:', err);
+      try {
+        await oneSignal.Notifications.requestPermission();
+      } catch {
+        // İzin alınamadı; aşağıdaki durum döndürülür.
+      }
+    }
+  }
+
+  // 2) İzin verildiyse cihazı OneSignal'da "subscribed" duruma getir.
+  if (Notification.permission === 'granted') {
+    await optInIfNeeded();
+  }
+
+  // 3) Subscription ID'yi bekle (izin yoksa kısa bekle).
+  const subscriptionId = await waitForSubscriptionId(
+    oneSignal,
+    Notification.permission === 'granted' ? 8000 : 1500
+  );
+
+  const state: PushSubscriptionState = {
+    configured: true,
+    supported,
+    permission: getPushPermissionState(),
+    optedIn: subscription?.optedIn === true,
+    subscriptionId,
+  };
+
+  dispatchPushState();
+  return state;
+}
+
+/**
+ * OneSignal init tamamlandığında çağrılır. Kullanıcı izin vermişse cihazı
+ * otomatik opt-in yapar; izin henüz yoksa Slidedown gösterir. Mobilde de
+ * çalışır (Android Chrome ve iOS ana ekran uygulaması desteklenir).
+ */
+let autoEnsureStarted = false;
+async function autoEnsurePushAfterInit(oneSignal: OneSignalSdk): Promise<void> {
+  if (autoEnsureStarted) return;
+  autoEnsureStarted = true;
 
   try {
-    if (oneSignal.Notifications.isPushSupported && !oneSignal.Notifications.isPushSupported()) {
-      return false;
-    }
-    if (oneSignal.Notifications.permission) return true;
+    if (isIOS() && !isStandalonePWA()) return;
+    const supported = oneSignal.Notifications.isPushSupported
+      ? oneSignal.Notifications.isPushSupported()
+      : 'Notification' in window;
+    if (!supported) return;
 
-    await oneSignal.Notifications.requestPermission();
-    return Boolean(oneSignal.Notifications.permission);
+    if (Notification.permission === 'granted') {
+      const subscription = oneSignal.User?.PushSubscription;
+      if (subscription && subscription.optedIn !== true) {
+        await subscription.optIn(); // İzin var, opt-in kapalı → otomatik abone et.
+      }
+      await waitForSubscriptionId(oneSignal, 8000);
+      dispatchPushState();
+      return;
+    }
+
+    if (Notification.permission === 'default') {
+      await ensurePushSubscription(); // Slidedown (geri sayımlı) gösterilir.
+    }
   } catch (err) {
-    console.warn('[OneSignal] İzin isteği hatası:', err);
-    return false;
+    console.warn('[OneSignal] Otomatik abonelik hazırlığı başarısız:', err);
   }
+}
+
+/**
+ * Bildirim izni ister. İzin verilirse cihazı otomatik opt-in yapar ve
+ * Subscription ID atanmasını bekler. Dönüş: true = izinli, false = verilmedi,
+ * null = OneSignal yapılandırılmamış.
+ */
+export async function requestPushPermission(): Promise<boolean | null> {
+  const state = await ensurePushSubscription({ interactive: true, force: true });
+  if (!state.configured) return null;
+  return state.permission === 'granted';
 }
 
 let autoPromptStarted = false;
 
 /**
- * Uygulama açılınca OTOMATİK izin ister — SADECE masaüstünde.
- *
- * Neden mobilde otomatik değil?
- *   • Android Chrome, kullanıcı dokunuşu olmadan açılan izin penceresini
- *     bastırır veya otomatik reddeder (bir daha sormaz).
- *   • iPhone/iPad'de Safari sekmesinde web push API'si hiç yoktur; izin
- *     kutusu ancak "Ana Ekrana Ekle" ile açılan uygulamada çıkabilir.
- * Bu yüzden mobilde kullanıcı ana sayfadaki "Bildirimleri Aç" butonunu
- * kullanır (OneSignal Slidedown).
+ * Uygulama açılınca izin/abonelik hazırlığı. SDK init sırasında Slidedown
+ * otomatik gösterildiği için burada yalnızca masaüstünde anında native
+ * deneme ve ilk kullanıcı etkileşiminde yedek deneme yapılır.
  */
 export function setupAutoPermissionPrompt(): void {
   if (autoPromptStarted || !isPushConfigured()) return;
   autoPromptStarted = true;
 
-  // Mobil ve iOS'ta otomatik istemeyiz: buton/Slidedown akışı kullanılır.
   if (isMobileDevice() || isIOS()) return;
 
-  // 1) Hemen dene (izin daha önce verilmişse anında true döner).
-  void requestPushPermission();
+  // 1) Hemen dene (izin daha önce verilmişse opt-in de tamamlanır).
+  void ensurePushSubscription();
 
   // 2) Tarayıcı etkileşim istediyse: ilk tıklama / tuş / dokunuşta tekrar dene.
   const retryOnGesture = () => {
     if (getPushPermissionState() === 'default') {
-      void requestPushPermission();
+      void ensurePushSubscription({ interactive: true });
     }
   };
   window.addEventListener('pointerdown', retryOnGesture, { once: true, passive: true });
@@ -346,7 +596,11 @@ export async function promptPushSlidedown(): Promise<PushPromptResult> {
     return { status: 'ios-needs-install' };
   }
 
-  if (Notification.permission === 'granted') return { status: 'granted' };
+  // İzin zaten verilmişse cihazın opt-in durumunu da tamamla.
+  if (Notification.permission === 'granted') {
+    await ensurePushSubscription();
+    return { status: 'granted' };
+  }
   if (Notification.permission === 'denied') return { status: 'denied' };
 
   const oneSignal = await loadSdk();
@@ -358,7 +612,8 @@ export async function promptPushSlidedown(): Promise<PushPromptResult> {
 
   try {
     if (oneSignal.Slidedown?.promptPush) {
-      await oneSignal.Slidedown.promptPush();
+      // Butonla açıldığı için OneSignal geri sayımını yok say.
+      await oneSignal.Slidedown.promptPush({ force: true });
     } else {
       await oneSignal.Notifications.requestPermission();
     }
@@ -375,7 +630,10 @@ export async function promptPushSlidedown(): Promise<PushPromptResult> {
   // Slidedown gösterildikten hemen sonra izin hâlâ 'default' olabilir;
   // kullanıcının cevabı permissionChange olayı ile arayüze yansır.
   const state = getPushPermissionState();
-  if (state === 'granted') return { status: 'granted' };
+  if (state === 'granted') {
+    await ensurePushSubscription();
+    return { status: 'granted' };
+  }
   if (state === 'denied') return { status: 'denied' };
   return { status: 'prompted' };
 }
@@ -399,6 +657,20 @@ export async function initPushForUser(
   // Sunucu, dizgi dışı bildirimleri bu etiketle ayıklar; dizgi bildirimleri
   // yalnızca `role = 'dizgi'` cihazlarına gönderilir. Etiketler cihaz başınadır.
   if (!oneSignal.User) return;
+
+  // İzin verilmişse cihazı OneSignal'da "subscribed" duruma getir. Bazı
+  // durumlarda (logout/oturum geri yükleme) izin açık kalırken `optedIn`
+  // false olabilir; bu, "All included players are not subscribed" hatasının
+  // başlıca nedenidir. Etiketlerden önce opt-in tamamlanır.
+  const subscription = oneSignal.User.PushSubscription;
+  if (subscription && typeof Notification !== 'undefined' && Notification.permission === 'granted' && subscription.optedIn !== true) {
+    try {
+      await subscription.optIn();
+    } catch (err) {
+      console.warn('[OneSignal] optIn hatası:', err);
+    }
+  }
+
   const hamRol = String(tags?.role || '');
   const isDizgi = isDizgiRole(hamRol);
   const isAdmin =
@@ -424,6 +696,8 @@ export async function initPushForUser(
   } catch (err) {
     console.warn('[OneSignal] etiket yazma hatası:', err);
   }
+
+  dispatchPushState();
 }
 
 /** Çıkışta cihaz-kullanıcı bağını kaldırır. */
@@ -457,6 +731,8 @@ export async function sendTeamPush(
     tip?: string;
     /** Test isteğinde işlemi yapan cihaz da alıcıya dahil edilir. */
     test?: boolean;
+    /** Bu cihazın OneSignal Subscription ID'si; verilirse doğrudan hedeflenir. */
+    subscriptionId?: string;
   }
 ): Promise<PushResult> {
   try {
@@ -468,6 +744,7 @@ export async function sendTeamPush(
       },
       body: JSON.stringify({
         ...payload,
+        subscription_id: payload.subscriptionId,
         tip: payload.tip || (payload.category === 'dizgi' ? 'dizgi' : undefined),
         detay: payload.message,
         test: payload.test === true,
