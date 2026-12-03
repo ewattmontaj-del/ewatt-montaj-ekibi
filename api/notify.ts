@@ -18,7 +18,7 @@ import {
   json,
   readBody,
   verifyToken,
-} from '../lib/vercelApi';
+} from '../lib/vercelApi.js';
 
 const ONESIGNAL_APP_ID = String(
   process.env.ONESIGNAL_APP_ID || process.env.VITE_ONESIGNAL_APP_ID || ''
@@ -216,6 +216,3 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     return json(res, 502, { ok: false, error: 'OneSignal isteği başarısız.' });
   }
 }
-
-/** Ortam bilgisi için isteğe bağlı tanıma (Vercel bunu rota olarak yayınlamaz). */
-export const config = { runtime: 'nodejs' };
