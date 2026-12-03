@@ -18,7 +18,7 @@ import {
   json,
   readBody,
   verifyToken,
-} from './_shared';
+} from '../lib/vercelApi';
 
 const ONESIGNAL_APP_ID = String(
   process.env.ONESIGNAL_APP_ID || process.env.VITE_ONESIGNAL_APP_ID || ''
@@ -151,7 +151,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   const origin = await ensureWebOrigin();
   const oneSignalPayload = {
     app_id: ONESIGNAL_APP_ID,
-    included_segments: ['Subscribed Users'],
+    // OneSignal v16: included_segments ve filters aynı istekte kullanılamaz.
+    // Hedefleme yalnızca filters ile yapılır (mixing validation error verir).
     filters,
     headings: { en: title, tr: title },
     contents: { en: message, tr: message },

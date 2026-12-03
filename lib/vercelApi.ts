@@ -1,10 +1,10 @@
 /**
  * Vercel Functions için ortak yardımcılar.
  *
- * Bu dosya alt çizgi ile başladığı için Vercel tarafından rota olarak
- * yayınlanmaz; yalnızca /api/notify, /api/push ve /api/telegram-notify
- * tarafından içe aktarılır. Gizli anahtarlar yalnızca process.env üzerinden
- * okunur ve asla istemciye gönderilmez.
+ * Vercel, /api içindeki alt çizgiyle başlayan dosyaları fonksiyon paketine
+ * almadığı için ortak yardımcılar api/ dışında tutulur; /api/notify buradan
+ * içe aktarır. Gizli anahtarlar yalnızca process.env üzerinden okunur ve asla
+ * istemciye gönderilmez.
  */
 
 export interface VercelRequest {
