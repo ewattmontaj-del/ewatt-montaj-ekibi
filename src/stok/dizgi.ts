@@ -97,12 +97,13 @@ export const DIZGI_ASAMALAR: { durum: DizgiDurumu; label: string }[] = [
   { durum: 'gonderildi', label: 'Dizgi Sürecine Gönderildi' },
   { durum: 'smd_teslim_alindi', label: 'Kartlar Teslim Alındı' },
   { durum: 'smd_diziliyor', label: 'SMD Diziliyor' },
+  // Tek akış: SMD bitti, adet DIP ara stoğa alındı. Aynı kayıt "DIP Dizgiyi
+  // Başlat" adımıyla DIP aşamasına devam eder; yeni takip numarası açılmaz.
+  { durum: 'smd_ara_stokta', label: 'DIP Ara Stokta — DIP Dizgi Bekliyor' },
   { durum: 'dip_devredildi', label: 'DIP Dizgiye Devredildi' },
   { durum: 'dip_diziliyor', label: 'DIP Diziliyor' },
   { durum: 'ewatt_devredildi', label: 'EWatt Şarj Montaj Ekibine Devredildi' },
   { durum: 'stok_onaylandi', label: 'Kalite Kontrol Onaylandı — Stoğa Alındı' },
-  // Terminal: SMD bitti, adet DIP ara stoğa alındı. Yeni bir DIP paketi açılır.
-  { durum: 'smd_ara_stokta', label: 'SMD Tamamlandı — DIP Ara Stoğa Alındı' },
 ];
 
 /** Atölye portalında (PIN olmadan) gösterilecek aktif iş paketi durumları. */
@@ -110,6 +111,7 @@ export const DIZGI_PORTAL_AKTIF_DURUMLAR: DizgiDurumu[] = [
   'gonderildi',
   'smd_teslim_alindi',
   'smd_diziliyor',
+  'smd_ara_stokta',
   'dip_devredildi',
   'dip_diziliyor',
 ];
@@ -262,18 +264,29 @@ export interface DizgiWhatsappGirdi {
 /**
  * Tek tıkla paylaşılan WhatsApp metni. Telefon numarası istemez; `wa.me`
  * bağlantısı yalnızca hazır metni açar.
+ * Kurumsal şablon: "iş emri" kelimesi geçmez; kart kodu boşsa satır gizlenir.
  */
 export function dizgiWhatsappMesaji(girdi: DizgiWhatsappGirdi): string {
+  const kartKodu = (girdi.kartKodu || '').trim();
+  const kartKoduSatiri = kartKodu && kartKodu !== '-' ? `• *Kart Kodu:* ${kartKodu}\n` : '';
   return [
-    '*EWATT | Kart Dizgi Üretim Talebi*',
+    'Merhaba Değerli Üretim Ekibimiz,',
+    '',
+    '*EWATT | Kart Dizgi Üretim Talebi* kapsamında yeni bir üretim süreci başlatılmıştır. Detaylar aşağıda bilgilerinize sunulmuştur:',
+    '',
     `• *Takip No:* ${girdi.takipNo}`,
-    `• *Kart Kodu:* ${girdi.kartKodu || '—'}`,
+    kartKoduSatiri.trimEnd(),
     `• *Model / Kart:* ${girdi.tamModelVeKartAdi} (*${girdi.adet} Adet*)`,
     `• *Güncel Aşama:* ${girdi.guncelAsama}`,
     '',
-    'İşlemi tamamladığınızda aşağıdaki bağlantıdan durumu güncelleyebilirsiniz:',
+    'İlgili aşama tamamlandığında aşağıdaki bağlantı üzerinden süreci güncelleyebilirsiniz:',
     girdi.takipLinki,
-  ].join('\n');
+    '',
+    'İyi çalışmalar ve kolaylıklar dileriz.',
+    '*EWATT | STK • MFG • SRV*',
+  ]
+    .filter((satir) => satir !== '')
+    .join('\n');
 }
 
 /** Telefon numarası gerektirmeyen, tek tıkla açılan WhatsApp paylaşım adresi. */
@@ -281,13 +294,31 @@ export function dizgiWhatsappUrl(girdi: DizgiWhatsappGirdi): string {
   return `https://wa.me/?text=${encodeURIComponent(dizgiWhatsappMesaji(girdi))}`;
 }
 
-/** Mevcut aşamada dış linkten yapılabilecek tek ileri hareket. */
+/**
+ * Mevcut aşamada dış linkten yapılabilecek tek ileri hareket.
+ *
+ * Tek akışta `smd_ara_stokta` → `dip_devredildi` (DIP başlar) ve
+ * `dip_devredildi` → `ewatt_devredildi` (DIP biter, KK'ya gider) şeklindedir.
+ * `dip_diziliyor` eski kayıtlar için korunur; aynı sonraki adımı kullanır.
+ */
 export function dizgiSonrakiAdim(
   durum: string
 ): { durum: DizgiDurumu; label: string } | null {
-  const index = dizgiAsamaSirasi(durum);
-  if (index < 0 || dizgiSaltOkunurMu(durum)) return null;
-  return DIZGI_ASAMALAR[index + 1] || null;
+  switch (durum) {
+    case 'gonderildi':
+      return { durum: 'smd_teslim_alindi', label: 'Kartlar Teslim Alındı' };
+    case 'smd_teslim_alindi':
+      return { durum: 'smd_diziliyor', label: 'SMD Diziliyor' };
+    case 'smd_diziliyor':
+      return { durum: 'smd_ara_stokta', label: 'SMD Tamamlandı → DIP Ara Stoğa Aktar' };
+    case 'smd_ara_stokta':
+      return { durum: 'dip_devredildi', label: 'DIP Dizgiyi Başlat' };
+    case 'dip_devredildi':
+    case 'dip_diziliyor':
+      return { durum: 'ewatt_devredildi', label: 'DIP Tamamlandı → Kalite Kontrole Gönder' };
+    default:
+      return null;
+  }
 }
 
 /**
@@ -302,8 +333,9 @@ export function dizgiAksiyonEtiketi(durum: string, varsayilan: string): string {
       return 'SMD Dizgiyi Başlat';
     case 'smd_diziliyor':
       return 'SMD Tamamlandı → DIP Ara Stoğa Aktar';
-    case 'dip_devredildi':
+    case 'smd_ara_stokta':
       return 'DIP Dizgiyi Başlat';
+    case 'dip_devredildi':
     case 'dip_diziliyor':
       return 'DIP Tamamlandı → Kalite Kontrole Gönder';
     default:
@@ -387,8 +419,9 @@ export function dizgiTarihAraliginda(
 
 /**
  * Kart/model bazlı üretim raporu.
- * `smd_ara_stokta` paketleri terminaldir; adedi ara stok satırında bulunduğu
- * için talep/ham toplamlara tekrar eklenmez (çift sayım engellenir).
+ * `smd_ara_stokta` kaydının adedi DIP ara stok satırında da bulunduğu için
+ * talep/ham toplamlara tekrar eklenmez (çift sayım engellenir). Bu kayıt artık
+ * terminal değildir; aynı takip numarasıyla DIP aşamasına devam eder.
  */
 export function dizgiRaporHesapla(
   kayitlar: DizgiKayitGirdisi[],

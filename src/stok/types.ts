@@ -200,7 +200,7 @@ export type DizgiDurumu =
   | 'dip_diziliyor'
   | 'ewatt_devredildi'
   | 'stok_onaylandi'
-  /** SMD tamamlandı; adet DIP ara stoğa alındı. Bu paket terminaldir. */
+  /** SMD tamamlandı; adet DIP ara stoğa alındı. Aynı kayıt DIP ile devam eder. */
   | 'smd_ara_stokta';
 
 /** durum_gecmisi dizisindeki tek adım. */
@@ -220,6 +220,8 @@ export interface StokDizgi {
   adet: number;
   firma_sorumlu: string;
   durum: DizgiDurumu;
+  /** Talep oluşturulurken mevcut DIP ara stoktan karşılanan adet. */
+  ara_stok_karsilanan_adet?: number | null;
   saglam_adet: number | null;
   hatali_adet: number;
   firma_notu: string | null;

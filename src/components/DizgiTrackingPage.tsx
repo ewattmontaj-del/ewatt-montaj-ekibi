@@ -42,27 +42,27 @@ const ASAMALAR: AsamaKarti[] = [
   },
   {
     no: 2,
-    baslik: 'DIP Bölümü',
-    aciklama: 'SMD tamamlandıktan sonra açılır',
+    baslik: 'DIP Ara Stok',
+    aciklama: 'SMD tamamlandı; adet DIP dizgi için ara stokta bekliyor',
     baslangic: 3,
-    bitis: 4,
-    durumlar: ['dip_devredildi', 'dip_diziliyor'],
+    bitis: 3,
+    durumlar: ['smd_ara_stokta'],
   },
   {
     no: 3,
-    baslik: `${DIZGI_ALICI_BIRIM} & Kalite Kontrol`,
-    aciklama: 'Salt okunur canlı izleme',
-    baslangic: 5,
-    bitis: 6,
-    durumlar: ['ewatt_devredildi', 'stok_onaylandi'],
+    baslik: 'DIP Bölümü',
+    aciklama: 'DIP dizgi işlemi ve kalite kontrole hazırlık',
+    baslangic: 4,
+    bitis: 5,
+    durumlar: ['dip_devredildi', 'dip_diziliyor'],
   },
   {
     no: 4,
-    baslik: 'DIP Ara Stok (Bekleme)',
-    aciklama: 'SMD tamamlandı; adet DIP dizgi için bekliyor',
-    baslangic: 7,
+    baslik: `${DIZGI_ALICI_BIRIM} & Kalite Kontrol`,
+    aciklama: 'Kalite kontrol onayı ve hazır kart stoğuna alım',
+    baslangic: 6,
     bitis: 7,
-    durumlar: ['smd_ara_stokta'],
+    durumlar: ['ewatt_devredildi', 'stok_onaylandi'],
   },
 ];
 
@@ -171,7 +171,6 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
   }
 
   const mevcutSira = dizgiAsamaSirasi(kayit.durum);
-  const araStokta = kayit.durum === 'smd_ara_stokta';
   const saltOkunur = dizgiSaltOkunurMu(kayit.durum);
   const sonraki = dizgiSonrakiAdim(kayit.durum);
   const gecmis = Array.isArray(kayit.durum_gecmisi) ? kayit.durum_gecmisi : [];
@@ -215,21 +214,21 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
         {saltOkunur && (
           <div className="rounded-2xl border-2 border-[#5EBE2F] bg-[#5EBE2F]/10 p-4 text-center space-y-2">
             <div className="flex items-center justify-center gap-2 text-[#2E7D32] font-black text-sm">
-              <LockKeyhole className="w-5 h-5" />
+              {kayit.durum === 'stok_onaylandi' ? (
+                <CheckCircle2 className="w-5 h-5" />
+              ) : (
+                <LockKeyhole className="w-5 h-5" />
+              )}
               <span>
                 {kayit.durum === 'stok_onaylandi'
-                  ? 'Süreç Tamamlandı'
-                  : araStokta
-                    ? 'DIP Ara Stokta — DIP Dizgi Bekleniyor'
-                    : 'EWATT Montaj Ekibi — Kalite Kontrol Onayı Bekleniyor'}
+                  ? 'Kalite Kontrol Tamamlandı — Hazır Kart Stoğuna Alındı'
+                  : 'EWATT Montaj Ekibi — Kalite Kontrol Onayı Bekleniyor'}
               </span>
             </div>
             <p className="text-sm font-semibold text-[#2B2B2B] leading-relaxed">
               {kayit.durum === 'stok_onaylandi'
                 ? 'Kalite kontrol tamamlandı ve kartlar hazır kart stoğuna alındı.'
-                : araStokta
-                  ? 'SMD tamamlandı ve adet DIP ara stoğa alındı. DIP dizgi paketi yetkili yönetici tarafından açılacaktır.'
-                  : 'DIP dizgi tamamlandı ve kartlar EWATT Montaj Ekibine devredildi. Bu aşamadan sonraki ilerletme kilitlidir; son onay yalnızca yetkili yönetici tarafından yapılır.'}
+                : 'DIP dizgi tamamlandı ve kartlar EWATT Montaj Ekibine devredildi. Bu aşamadan sonraki ilerletme kilitlidir; son onay yalnızca yetkili yönetici tarafından yapılır.'}
             </p>
           </div>
         )}
@@ -292,16 +291,16 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
           </div>
         </section>
 
-        {/* 3 aşamalı devir kartları */}
+        {/* Süreç aşama kartları: SMD → DIP Ara Stok → DIP → KK/Hazır Kart Stoğu */}
         <div className="space-y-4">
           {ASAMALAR.map((asama) => {
-            // Ara stok terminal durumunda DIP / EWatt kartları açılmaz; yalnızca
-            // SMD kartı tamamlanmış, ara stok kartı ise "Şu An" olarak gösterilir.
-            const acik = araStokta
-              ? asama.no <= 1 || asama.no === 4
-              : mevcutSira >= asama.baslangic;
-            const tamamlandi = araStokta ? asama.no === 1 : mevcutSira > asama.bitis;
-            const buAsamada = !tamamlandi && acik;
+            // Tek akış: SMD → DIP Ara Stok → DIP → KK/Hazır Kart Stoğu aynı
+            // kayıt üzerinde sırayla açılır.
+            const acik = mevcutSira >= asama.baslangic;
+            const tamamlandi =
+              mevcutSira > asama.bitis ||
+              (kayit.durum === 'stok_onaylandi' && asama.no === ASAMALAR.length);
+            const buAsamada = acik && !tamamlandi;
             return (
               <section
                 key={asama.no}
@@ -347,10 +346,9 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
                   <div className="mt-3 space-y-1.5">
                     {asama.durumlar.map((durum) => {
                       const sira = dizgiAsamaSirasi(durum);
-                      const gecildi = araStokta
-                        ? sira <= dizgiAsamaSirasi('smd_diziliyor')
-                        : mevcutSira > sira;
-                      const suAn = mevcutSira === sira;
+                      const tamamlandiDurum = kayit.durum === 'stok_onaylandi';
+                      const gecildi = mevcutSira > sira || (tamamlandiDurum && sira <= mevcutSira);
+                      const suAn = mevcutSira === sira && !tamamlandiDurum;
                       return (
                         <div
                           key={durum}

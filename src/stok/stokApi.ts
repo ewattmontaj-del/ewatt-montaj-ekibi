@@ -1442,20 +1442,28 @@ export interface DizgiUretimTalebiInput {
 }
 
 export interface DizgiUretimTalebiSonucu {
+  /** Tek kaydın kimliği ve tek takip numarası (tüm aşamalarda değişmez). */
+  id: string;
+  takip_kodu: string;
+  public_token: string;
   part_id: string;
   part_ad: string;
   part_kod?: string | null;
+  adet: number;
   istenen_adet: number;
   dip_adet: number;
   smd_adet: number;
   kalan_ara_stok: number;
+  durum: DizgiDurumu;
+  /** Geriye dönük uyumluluk: tek akışta ikisi de aynı `takip_kodu`nu döner. */
   dip_takip_kodu: string | null;
   smd_takip_kodu: string | null;
 }
 
 /**
- * Akıllı üretim talebi: mevcut DIP ara stok kadarını DIP'e, kalanını SMD'ye
- * ayıran tek transaction. RPC bulunamazsa v23 migrasyonunu söyler.
+ * Akıllı üretim talebi: mevcut DIP ara stok kadarını DIP'e sayar, kalanını
+ * SMD'ye ayırır ve TÜM süreç için tek kayıt / tek takip kodu oluşturur.
+ * RPC bulunamazsa v27 migrasyonunu söyler.
  */
 export async function olusturDizgiUretimTalebi(
   input: DizgiUretimTalebiInput

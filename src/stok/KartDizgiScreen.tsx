@@ -738,17 +738,25 @@ export const KartDizgiScreen: React.FC<Props> = ({
           firmaSorumlu: firma,
           not: talep.not,
         });
-        const parcalar = [
-          sonuc.dip_adet > 0 ? `${sonuc.dip_takip_kodu} · ${sonuc.dip_adet} DIP` : null,
-          sonuc.smd_adet > 0 ? `${sonuc.smd_takip_kodu} · ${sonuc.smd_adet} SMD` : null,
+        const dagilim = [
+          sonuc.smd_adet > 0 ? `${sonuc.smd_adet} SMD` : null,
+          sonuc.dip_adet > 0 ? `${sonuc.dip_adet} DIP ara stoktan` : null,
         ].filter(Boolean);
-        ozet.push(`${item.label}: ${parcalar.join(' + ')}`);
-        if (sonuc.dip_adet > 0) {
-          notifyApp({ type: 'order', category: 'dizgi', title: 'Yeni Dizgi Paketi — DIP Ara Stoktan', body: `${sonuc.dip_takip_kodu} · ${sonuc.part_ad} · ${sonuc.dip_adet} adet · Kalan ara stok: ${sonuc.kalan_ara_stok}`, actor: yapan });
-        }
-        if (sonuc.smd_adet > 0) {
-          notifyApp({ type: 'order', category: 'dizgi', title: 'Yeni Dizgi Paketi — SMD Süreci', body: `${sonuc.smd_takip_kodu} · ${sonuc.part_ad} · ${sonuc.smd_adet} adet`, actor: yapan });
-        }
+        ozet.push(
+          `${item.label}: ${sonuc.takip_kodu} · ${sonuc.adet} adet${
+            dagilim.length ? ` (${dagilim.join(' + ')})` : ''
+          }`
+        );
+        // Tek kayıt / tek takip numarası: aşamalar boyunca aynı DZ-xxxxx kullanılır.
+        notifyApp({
+          type: 'order',
+          category: 'dizgi',
+          title: 'Yeni Üretim Talebi — Tek Takip Numarası',
+          body: `${sonuc.takip_kodu} · ${sonuc.part_ad} · ${sonuc.adet} adet · ${
+            sonuc.smd_adet > 0 ? `${sonuc.smd_adet} adet SMD'de` : 'SMD yok'
+          }${sonuc.dip_adet > 0 ? `, ${sonuc.dip_adet} adet DIP ara stoktan` : ''} · Kalan ara stok: ${sonuc.kalan_ara_stok}`,
+          actor: yapan,
+        });
       }
 
       onShowToast(`Üretim talebi oluşturuldu: ${ozet.join(' | ')}`, 'success');
@@ -822,17 +830,21 @@ export const KartDizgiScreen: React.FC<Props> = ({
     setSmdBusyId(order.id);
     try {
       await tamamlaDizgiSmd(order.public_token, secenek, null);
+      const smdAdet = Math.max(
+        0,
+        order.adet - Math.max(0, Number(order.ara_stok_karsilanan_adet || 0))
+      );
       onShowToast(
         secenek === 'direkt'
           ? `${order.takip_kodu} doğrudan DIP dizgiye devredildi.`
-          : `${order.takip_kodu} DIP ara stoğa alındı.`,
+          : `${order.takip_kodu} · ${smdAdet} adet DIP ara stoğa alındı.`,
         'success'
       );
       notifyApp({
         type: 'order',
         category: 'dizgi',
         title: secenek === 'direkt' ? 'SMD Tamamlandı — DIP Devri' : 'SMD Tamamlandı — DIP Ara Stoğa Alındı',
-        body: `${order.takip_kodu} · ${order.adet} adet · ${secenek === 'direkt' ? 'Doğrudan DIP dizgiye devredildi.' : 'DIP ara stok bakiyesine eklendi.'}`,
+        body: `${order.takip_kodu} · ${smdAdet} adet · ${secenek === 'direkt' ? 'Doğrudan DIP dizgiye devredildi.' : 'DIP ara stok bakiyesine eklendi.'}`,
         actor: currentUser.fullName || currentUser.email,
       });
       await onReload();
@@ -1610,7 +1622,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
                   <CalendarDays className="h-4 w-4 text-[#2ED9A0]" /> Kart / Model Bazlı Üretim Raporu
                 </h3>
                 <p className="mt-0.5 text-[11px] text-gray-400">
-                  Tüm dizgi paketleri ve ara stok bakiyeleri rapora dahil edilir; ara stok terminal paketleri çift sayılmaz.
+                  Tüm dizgi paketleri ve ara stok bakiyeleri rapora dahil edilir; ara stokta bekleyen adet çift sayılmaz.
                 </p>
               </div>
               <button
@@ -2023,12 +2035,14 @@ export const KartDizgiScreen: React.FC<Props> = ({
               </div>
             </div>
             <div className="mt-2 text-gray-500">
-              Ara stoktan karşılanan adet düşülür; eksik kalan adet SMD hattında yeni paket olarak açılır. Her iki paket için Dizgi Atölyesi’ne bildirim gider.
+              Ara stoktan karşılanan adet anında düşülür; kalan adet SMD hattına girer.
+              Tüm aşamalar aynı takip numarası ve aynı link üzerinde ilerler.
             </div>
           </div>
           <div className="rounded-xl border border-[#2D9CDB]/25 bg-[#0e1b33]/60 p-3 text-[11px] text-gray-400">
-            Alıcı birim: <b className="text-gray-200">{DIZGI_ALICI_BIRIM}</b>. Dizgi paketleri
-            oluşturulduğunda atölye ekranına canlı bildirim düşer.
+            Alıcı birim: <b className="text-gray-200">{DIZGI_ALICI_BIRIM}</b>. Üretim talebi
+            oluşturulduğunda atölye ekranına canlı bildirim düşer; SMD, DIP, KK ve hazır
+            kart stoğu aynı DZ takip numarasıyla izlenir.
           </div>
         </div>
       </Modal>
