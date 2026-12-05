@@ -2,7 +2,7 @@
  * Elektronik Kart Dizgi & DIP Ara Stok ekranı.
  *
  * `role === 'dizgi'` hesapları uygulama içinde yalnızca bu ekranı görür.
- * Yalnızca dizgi iş paketleri ve DIP ara stok bakiyeleri okunur; SMD/DIP adımları
+ * Yalnızca dizgi paketleri ve DIP ara stok bakiyeleri okunur; SMD/DIP adımları
  * ilerletilebilir. Yeni paket, silme ve QC onayı bu ekranda bulunmaz.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -48,6 +48,7 @@ import { normalizeSerialSearch } from '../utils/serialNormalize';
 import { testBildirimGonder } from '../../utils/bildirim';
 import { formatDateTime } from './ui';
 import {
+  dizgiAksiyonEtiketi,
   dizgiAsamaSirasi,
   dizgiBolumGrubu,
   dizgiDurumLabel,
@@ -290,7 +291,7 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
     void yukle();
   }, [yukle]);
 
-  // Supabase Realtime: yeni iş paketi / DIP talimatı anında düşer ve uyarı verir.
+  // Supabase Realtime: yeni dizgi paketi / DIP talimatı anında düşer ve uyarı verir.
   useEffect(() => {
     const durdur = aboneDizgiPortal((kayit, eventType) => {
       if (eventType === 'INSERT' && !bilinenIdRef.current.has(kayit.id)) {
@@ -591,7 +592,7 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
           <div className="max-h-[calc(70vh-112px)] overflow-y-auto sm:max-h-[55vh]">
             {dizgiBildirimleri.length === 0 ? (
               <div className={`px-4 py-8 text-center text-xs ${altMetin}`}>
-                Henüz dizgi bildirimi yok. Yeni iş paketleri ve DIP talimatları burada görünür.
+                Henüz dizgi bildirimi yok. Yeni dizgi paketleri ve DIP talimatları burada görünür.
               </div>
             ) : (
               <div className={`divide-y ${koyu ? 'divide-slate-800' : 'divide-slate-100'}`}>
@@ -867,7 +868,7 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
         <section className={kart}>
           <div className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3.5 ${koyu ? 'border-slate-700/70' : 'border-slate-200'}`}>
             <div>
-              <h2 className={`text-sm font-black sm:text-base ${metin}`}>Aktif İş Paketleri</h2>
+              <h2 className={`text-sm font-black sm:text-base ${metin}`}>Aktif Dizgi Paketleri</h2>
               <p className={`mt-0.5 text-[11px] ${altMetin}`}>SMD ve DIP adımları canlı olarak yansır.</p>
             </div>
             <span className={`rounded-lg px-2 py-1 text-[10px] font-bold tabular-nums ${koyu ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>
@@ -875,7 +876,7 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
             </span>
           </div>
           {paketler.length === 0 ? (
-            <p className={`px-4 py-8 text-center text-xs ${altMetin}`}>Aktif dizgi iş paketi yok.</p>
+            <p className={`px-4 py-8 text-center text-xs ${altMetin}`}>Aktif dizgi paketi yok.</p>
           ) : (
             <div className={`divide-y ${koyu ? 'divide-slate-700/70' : 'divide-slate-200'}`}>
               {paketler.map((p) => {
@@ -955,6 +956,18 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
                             type="button"
                             className={btn}
                             disabled={meşgul || !token}
+                            onClick={() => void calistir(
+                              anahtar,
+                              () => tamamlaDizgiSmd(token, 'ara_stok', notunuAl(anahtar)),
+                              `${p.takip_kodu} DIP ara stoğa alındı.`
+                            )}
+                          >
+                            <Layers3 className="h-4 w-4" /> SMD Tamamlandı → DIP Ara Stoğa Aktar
+                          </button>
+                          <button
+                            type="button"
+                            className={btnYardimci}
+                            disabled={meşgul || !token}
                             onClick={() => setOnayTarget({
                               baslik: 'Emin misiniz?',
                               aciklama: `${p.takip_kodu || '—'} doğrudan DIP dizgiye devredilecek; DIP ara stok bakiyesine eklenmeyecek.`,
@@ -967,18 +980,6 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
                           >
                             <Truck className="h-4 w-4" /> Direkt DIP Dizgiye Geçir
                           </button>
-                          <button
-                            type="button"
-                            className={btnYardimci}
-                            disabled={meşgul || !token}
-                            onClick={() => void calistir(
-                              anahtar,
-                              () => tamamlaDizgiSmd(token, 'ara_stok', notunuAl(anahtar)),
-                              `${p.takip_kodu} DIP ara stoğa alındı.`
-                            )}
-                          >
-                            <Layers3 className="h-4 w-4" /> DIP Ara Stoğa Al
-                          </button>
                         </>
                       ) : sonraki ? (
                         <button
@@ -988,10 +989,11 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
                           onClick={() => void calistir(
                             anahtar,
                             () => updateDizgiPublic(token, sonraki.durum, notunuAl(anahtar)),
-                            `${p.takip_kodu}: ${sonraki.label}`
+                            `${p.takip_kodu}: ${dizgiAksiyonEtiketi(p.durum || '', sonraki.label)}`
                           )}
                         >
-                          <CheckCircle2 className="h-4 w-4" /> {sonraki.label}
+                          <CheckCircle2 className="h-4 w-4" />{' '}
+                          {dizgiAksiyonEtiketi(p.durum || '', sonraki.label)}
                         </button>
                       ) : (
                         <span className={`text-xs font-semibold ${altMetin}`}>Bu paket için atölye adımı yok.</span>
@@ -1124,7 +1126,7 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
             <div className={`flex shrink-0 items-start justify-between gap-3 border-b px-4 py-3 ${koyu ? 'border-slate-700' : 'border-slate-200'}`}>
               <div className="min-w-0">
                 <h3 className={`text-sm font-black ${metin}`}>
-                  {detayKayit.kayit_turu === 'ara_stok' ? 'DIP Ara Stok Detayı' : 'İş Paketi Detayı'}
+                  {detayKayit.kayit_turu === 'ara_stok' ? 'DIP Ara Stok Detayı' : 'Dizgi Paketi Detayı'}
                 </h3>
                 <p className={`mt-0.5 font-mono tabular-nums text-[11px] ${koyu ? 'text-sky-300' : 'text-sky-700'}`}>
                   {detayKayit.takip_kodu || '—'}
@@ -1221,6 +1223,18 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
                           type="button"
                           className={btn}
                           disabled={islemYapiliyor === detayKayit.id || !token}
+                          onClick={() => void calistir(
+                            detayKayit.id,
+                            () => tamamlaDizgiSmd(token, 'ara_stok', notunuAl(detayKayit.id)),
+                            `${detayKayit.takip_kodu} DIP ara stoğa alındı.`
+                          )}
+                        >
+                          <Layers3 className="h-3.5 w-3.5" /> SMD Tamamlandı → DIP Ara Stoğa Aktar
+                        </button>
+                        <button
+                          type="button"
+                          className={btnYardimci}
+                          disabled={islemYapiliyor === detayKayit.id || !token}
                           onClick={() => setOnayTarget({
                             baslik: 'Emin misiniz?',
                             aciklama: `${detayKayit.takip_kodu || '—'} doğrudan DIP dizgiye devredilecek; DIP ara stok bakiyesine eklenmeyecek.`,
@@ -1233,18 +1247,6 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
                         >
                           <Truck className="h-3.5 w-3.5" /> Direkt DIP
                         </button>
-                        <button
-                          type="button"
-                          className={btnYardimci}
-                          disabled={islemYapiliyor === detayKayit.id || !token}
-                          onClick={() => void calistir(
-                            detayKayit.id,
-                            () => tamamlaDizgiSmd(token, 'ara_stok', notunuAl(detayKayit.id)),
-                            `${detayKayit.takip_kodu} DIP ara stoğa alındı.`
-                          )}
-                        >
-                          <Layers3 className="h-3.5 w-3.5" /> Ara Stoğa Al
-                        </button>
                       </>
                     );
                   }
@@ -1256,10 +1258,11 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
                       onClick={() => void calistir(
                         detayKayit.id,
                         () => updateDizgiPublic(token, sonrakiAdim.durum, notunuAl(detayKayit.id)),
-                        `${detayKayit.takip_kodu}: ${sonrakiAdim.label}`
+                        `${detayKayit.takip_kodu}: ${dizgiAksiyonEtiketi(detayKayit.durum || '', sonrakiAdim.label)}`
                       )}
                     >
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Aşamayı İlerlet — {sonrakiAdim.label}
+                      <CheckCircle2 className="h-3.5 w-3.5" />{' '}
+                      {dizgiAksiyonEtiketi(detayKayit.durum || '', sonrakiAdim.label)}
                     </button>
                   );
                 })()}

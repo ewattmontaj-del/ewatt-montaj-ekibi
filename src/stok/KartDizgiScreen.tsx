@@ -9,7 +9,9 @@ import {
   Download,
   History,
   Layers3,
+  MessageCircle,
   PackageCheck,
+  Plus,
   Printer,
   Search,
   ShieldCheck,
@@ -25,6 +27,7 @@ import { playNotificationSound } from '../notifications';
 import {
   DizgiAraStokBakiyesi,
   DizgiAraStokCekSonucu,
+  DizgiAraStokEkleSonucu,
   DizgiAraStokHareketi,
   DizgiHareketKaydi,
   DizgiKkDetay,
@@ -36,6 +39,7 @@ import {
   BomRow,
   aboneDizgiPortal,
   cekDizgiAraStok,
+  ekleDizgiAraStok,
   fetchDizgiAraStokHareketleri,
   fetchDizgiKkDetaylari,
   olusturDizgiUretimTalebi,
@@ -57,8 +61,10 @@ import {
   dizgiOzetHesapla,
   dizgiRaporCsv,
   dizgiRaporHesapla,
+  dizgiTakipUrl,
   dizgiUrunEtiketi,
   dizgiUrunuMu,
+  dizgiWhatsappUrl,
 } from './dizgi';
 import { parcaGorunenAd, parcaKodu } from './parcaKodu';
 import {
@@ -192,6 +198,23 @@ const KompaktArama: React.FC<{ value: string; onChange: (value: string) => void 
   </div>
 );
 
+/** Liste satırlarından tek tıkla açılan WhatsApp paylaşım bağlantısı. */
+const WhatsappLinkButonu: React.FC<{ url: string; label?: string }> = ({
+  url,
+  label = 'WhatsApp',
+}) => (
+  <a
+    href={url}
+    target="_blank"
+    rel="noopener noreferrer"
+    onClick={(event) => event.stopPropagation()}
+    className={btnSecondary}
+    title="Takip No, kart kodu, model ve güncel aşamayı WhatsApp'ta paylaş"
+  >
+    <MessageCircle className="h-3.5 w-3.5" /> {label}
+  </a>
+);
+
 export const KartDizgiScreen: React.FC<Props> = ({
   orders,
   parts,
@@ -221,6 +244,17 @@ export const KartDizgiScreen: React.FC<Props> = ({
   const [araStokSaving, setAraStokSaving] = useState(false);
   const [smdBusyId, setSmdBusyId] = useState<string | null>(null);
   const [sonDipPaketi, setSonDipPaketi] = useState<DizgiAraStokCekSonucu | null>(null);
+
+  // Manuel DIP ara stok ekleme: bakiye artırımı + hareket geçmişi.
+  const [araStokEkleOpen, setAraStokEkleOpen] = useState(false);
+  const [araStokEkleForm, setAraStokEkleForm] = useState({
+    selection: '',
+    adet: '10',
+    aciklama: '',
+    kaynak: '',
+  });
+  const [araStokEkleSaving, setAraStokEkleSaving] = useState(false);
+  const [sonAraStokEkle, setSonAraStokEkle] = useState<DizgiAraStokEkleSonucu | null>(null);
 
   // Yönetim paneli: bölüm ve salt okunur ek veriler.
   const [bolum, setBolum] = useState<DizgiBolum>('genel');
@@ -270,7 +304,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
           type: 'status',
           category: 'dizgi',
           title: 'SMD Tamamlandı — DIP Ara Stoğa Alındı',
-          body: `${kayit.takip_kodu || 'İş paketi'} · ${kayit.part_ad} · ${kayit.adet} adet`,
+          body: `${kayit.takip_kodu || 'Dizgi paketi'} · ${kayit.part_ad} · ${kayit.adet} adet`,
           actor: 'Dizgi Atölyesi',
         });
       }
@@ -336,6 +370,31 @@ export const KartDizgiScreen: React.FC<Props> = ({
     const partId = talep.selection.slice('part:'.length);
     return secilebilirKartlar.find((p) => p.id === partId) || null;
   }, [talep.selection, secilebilirKartlar]);
+
+  const seciliAraStokKart = useMemo(() => {
+    if (!araStokEkleForm.selection.startsWith('part:')) return null;
+    const partId = araStokEkleForm.selection.slice('part:'.length);
+    return secilebilirKartlar.find((p) => p.id === partId) || null;
+  }, [araStokEkleForm.selection, secilebilirKartlar]);
+
+  const seciliAraStokBakiye = useMemo(
+    () =>
+      seciliAraStokKart
+        ? araStok.find((row) => row.part_id === seciliAraStokKart.id) || null
+        : null,
+    [araStok, seciliAraStokKart]
+  );
+
+  /** WhatsApp metni; tüm listelerde aynı kart kodu / model / aşama kaynağı. */
+  const whatsappUrl = (order: StokDizgi) =>
+    dizgiWhatsappUrl({
+      takipNo: order.takip_kodu,
+      kartKodu: parcaKodu(order.stok_parts),
+      tamModelVeKartAdi: order.stok_parts ? parcaGorunenAd(order.stok_parts) : 'Parça',
+      adet: order.adet,
+      guncelAsama: dizgiDurumLabel(order.durum),
+      takipLinki: dizgiTakipUrl(order.public_token),
+    });
 
   const talepAdet = Math.max(0, Math.trunc(Number(talep.adet) || 0));
   const talepAraStok = useMemo(
@@ -525,10 +584,10 @@ export const KartDizgiScreen: React.FC<Props> = ({
     window.setTimeout(() => URL.revokeObjectURL(url), 0);
   };
 
-  /** SMD / DIP / KK bölümlerinde paylaşılan kompakt iş paketi satırı. */
+  /** SMD / DIP / KK bölümlerinde paylaşılan kompakt dizgi paketi satırı. */
   const kompaktListe = (liste: StokDizgi[], tur: 'smd' | 'dip' | 'kk') => {
     if (liste.length === 0) {
-      return <p className="text-xs text-gray-500">Bu aşamada iş paketi yok.</p>;
+      return <p className="text-xs text-gray-500">Bu aşamada dizgi paketi yok.</p>;
     }
     return (
       <div className="space-y-2">
@@ -593,6 +652,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
                     <ShieldCheck className="h-3.5 w-3.5" /> Kalite Kontrol Yap
                   </button>
                 )}
+                <WhatsappLinkButonu url={whatsappUrl(order)} />
                 <ChevronRight className="h-4 w-4 shrink-0 text-gray-500" aria-hidden="true" />
               </div>
             </div>
@@ -605,6 +665,53 @@ export const KartDizgiScreen: React.FC<Props> = ({
   const openTalep = () => {
     setTalep({ selection: '', adet: '1', firmaSorumlu: DIZGI_FASON_VARSAYILAN, not: '' });
     setTalepOpen(true);
+  };
+
+  const openAraStokEkle = () => {
+    setAraStokEkleForm({ selection: '', adet: '10', aciklama: '', kaynak: '' });
+    setSonAraStokEkle(null);
+    setAraStokEkleOpen(true);
+  };
+
+  /** Manuel ara stok girişi: bakiyeyi artırır, hareket geçmişine yazar. */
+  const handleAraStokEkle = async () => {
+    if (!seciliAraStokKart) {
+      onShowToast('Kart / model seçimi zorunludur.', 'error');
+      return;
+    }
+    const adet = Math.trunc(Number(araStokEkleForm.adet) || 0);
+    if (adet <= 0) {
+      onShowToast('Eklenecek adet 0’dan büyük olmalıdır.', 'error');
+      return;
+    }
+    setAraStokEkleSaving(true);
+    try {
+      const sonuc = await ekleDizgiAraStok({
+        partId: seciliAraStokKart.id,
+        adet,
+        aciklama: araStokEkleForm.aciklama,
+        kaynak: araStokEkleForm.kaynak,
+        olusturan: currentUser.fullName || currentUser.email,
+      });
+      setSonAraStokEkle(sonuc);
+      onShowToast(
+        `${adet} adet ${sonuc.part_ad} DIP ara stoğa eklendi. Yeni bakiye: ${sonuc.yeni_bakiye}.`,
+        'success'
+      );
+      playNotificationSound();
+      notifyApp({
+        type: 'stock',
+        category: 'dizgi',
+        title: 'DIP Ara Stoğa Manuel Ekleme',
+        body: `${sonuc.part_ad}${sonuc.part_kod ? ` · ${sonuc.part_kod}` : ''} · +${adet} adet · Yeni bakiye: ${sonuc.yeni_bakiye}`,
+        actor: currentUser.fullName || currentUser.email,
+      });
+      await onReload();
+    } catch (err: any) {
+      onShowToast(err?.message || 'DIP ara stoğa adet eklenemedi.', 'error');
+    } finally {
+      setAraStokEkleSaving(false);
+    }
   };
 
   /** Talep; ara stoka göre DIP/SMD bölünür. */
@@ -637,10 +744,10 @@ export const KartDizgiScreen: React.FC<Props> = ({
         ].filter(Boolean);
         ozet.push(`${item.label}: ${parcalar.join(' + ')}`);
         if (sonuc.dip_adet > 0) {
-          notifyApp({ type: 'order', category: 'dizgi', title: 'Yeni Dizgi İş Paketi — DIP Ara Stoktan', body: `${sonuc.dip_takip_kodu} · ${sonuc.part_ad} · ${sonuc.dip_adet} adet · Kalan ara stok: ${sonuc.kalan_ara_stok}`, actor: yapan });
+          notifyApp({ type: 'order', category: 'dizgi', title: 'Yeni Dizgi Paketi — DIP Ara Stoktan', body: `${sonuc.dip_takip_kodu} · ${sonuc.part_ad} · ${sonuc.dip_adet} adet · Kalan ara stok: ${sonuc.kalan_ara_stok}`, actor: yapan });
         }
         if (sonuc.smd_adet > 0) {
-          notifyApp({ type: 'order', category: 'dizgi', title: 'Yeni Dizgi İş Paketi — SMD Süreci', body: `${sonuc.smd_takip_kodu} · ${sonuc.part_ad} · ${sonuc.smd_adet} adet`, actor: yapan });
+          notifyApp({ type: 'order', category: 'dizgi', title: 'Yeni Dizgi Paketi — SMD Süreci', body: `${sonuc.smd_takip_kodu} · ${sonuc.part_ad} · ${sonuc.smd_adet} adet`, actor: yapan });
         }
       }
 
@@ -759,7 +866,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
       });
       setSonDipPaketi(sonuc);
       onShowToast(
-        `${adet} adet ara stoktan çekildi. ${sonuc.takip_kodu} DIP iş paketi açıldı; kalan bakiye ${sonuc.kalan_bakiye}.`,
+        `${adet} adet ara stoktan çekildi. ${sonuc.takip_kodu} DIP dizgi paketi açıldı; kalan bakiye ${sonuc.kalan_bakiye}.`,
         'success'
       );
       playNotificationSound();
@@ -792,9 +899,14 @@ export const KartDizgiScreen: React.FC<Props> = ({
           </p>
         </div>
         {isStokAdmin && (
-          <button onClick={openTalep} className={btnPrimary}>
-            + Yeni Üretim Talebi
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button onClick={openAraStokEkle} className={btnSecondary}>
+              <Plus className="h-3.5 w-3.5" /> DIP Ara Stok Ekle
+            </button>
+            <button onClick={openTalep} className={btnPrimary}>
+              + Yeni Üretim Talebi
+            </button>
+          </div>
         )}
       </div>
 
@@ -909,7 +1021,8 @@ export const KartDizgiScreen: React.FC<Props> = ({
                     <th className="py-2 pr-3">Kart / Model</th>
                     <th className="py-2 pr-3 text-right">Adet</th>
                     <th className="py-2 pr-3">Durum</th>
-                    <th className="py-2">Sorumlu</th>
+                    <th className="py-2 pr-3">Sorumlu</th>
+                    <th className="py-2 text-right whitespace-nowrap">WhatsApp</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-800/70 text-gray-300">
@@ -917,7 +1030,8 @@ export const KartDizgiScreen: React.FC<Props> = ({
                     .sort((a, b) => b.created_at.localeCompare(a.created_at))
                     .slice(0, 8)
                     .map((order) => {
-                      const kartAd = `${order.stok_parts?.ad || 'Parça'}${order.stok_parts?.kod ? ` · ${order.stok_parts.kod}` : ''}`;
+                      const kartKodu = parcaKodu(order.stok_parts);
+                      const kartAd = `${order.stok_parts ? parcaGorunenAd(order.stok_parts) : 'Parça'}${kartKodu ? ` · ${kartKodu}` : ''}`;
                       return (
                         <tr
                           key={order.id}
@@ -933,6 +1047,9 @@ export const KartDizgiScreen: React.FC<Props> = ({
                           <td className="py-2 pr-3"><KisaDurumRozeti durum={order.durum} /></td>
                           <td className="py-2 max-w-[10rem] truncate" title={dizgiFirmaAdi(order.firma_sorumlu)}>
                             {dizgiFirmaAdi(order.firma_sorumlu)}
+                          </td>
+                          <td className="py-2 text-right">
+                            <WhatsappLinkButonu url={whatsappUrl(order)} />
                           </td>
                         </tr>
                       );
@@ -1075,12 +1192,12 @@ export const KartDizgiScreen: React.FC<Props> = ({
             <div className="min-w-0">
               <h3 className="flex items-center gap-2 text-sm font-black text-white">
                 <ClipboardList className="h-4 w-4 text-[#2ED9A0]" />
-                {hizliFiltre === 'hepsi' ? 'İş Paketleri' : HIZLI_FILTRE_ETIKET[hizliFiltre]}
+                {hizliFiltre === 'hepsi' ? 'Dizgi Paketleri' : HIZLI_FILTRE_ETIKET[hizliFiltre]}
               </h3>
               <p className="mt-0.5 text-[10px] tabular-nums text-gray-500">
                 {hizliFiltre === 'araStok'
                   ? `${hizliAraStok.length} ara stok bakiyesi`
-                  : `${hizliOrders.length} iş paketi`}
+                  : `${hizliOrders.length} dizgi paketi`}
                 {aramaMetni ? ` · “${arama.trim()}” araması` : ''}
               </p>
             </div>
@@ -1133,7 +1250,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
           ) : hizliOrders.length === 0 ? (
             <EmptyState
               icon={<ClipboardList className="w-8 h-8" />}
-              title={aramaMetni ? 'Aramayla eşleşen iş paketi yok' : 'Bu filtrede iş paketi yok'}
+              title={aramaMetni ? 'Aramayla eşleşen dizgi paketi yok' : 'Bu filtrede dizgi paketi yok'}
               description="Filtreyi kaldırmak için “Tümünü Göster” rozetini kullanın."
               action={
                 <button
@@ -1170,7 +1287,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
                       <span className="inline-flex flex-wrap items-center gap-1.5">
-                        <span className="text-[11px] font-bold text-gray-500">İş Paketi No:</span>
+                        <span className="text-[11px] font-bold text-gray-500">Dizgi Paketi No:</span>
                         <span className="font-mono text-sm font-black tabular-nums text-[#8FD3FF]">
                           {order.takip_kodu}
                         </span>
@@ -1228,6 +1345,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
                           </button>
                         </>
                       )}
+                      <WhatsappLinkButonu url={whatsappUrl(order)} />
                       <ChevronRight className="h-4 w-4 shrink-0 text-gray-500" aria-hidden="true" />
                     </div>
                   </div>
@@ -1278,7 +1396,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
             <h3 className="flex items-center gap-2 text-sm font-black text-white">
               <Layers3 className="h-4 w-4 text-[#8FD3FF]" /> SMD Aşama Takibi
             </h3>
-            <span className="text-[10px] text-gray-500">{smdOrders.length} iş paketi</span>
+            <span className="text-[10px] text-gray-500">{smdOrders.length} dizgi paketi</span>
           </div>
           {kompaktListe(smdOrders, 'smd')}
         </div>
@@ -1290,7 +1408,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
             <h3 className="flex items-center gap-2 text-sm font-black text-white">
               <Truck className="h-4 w-4 text-amber-400" /> DIP Aşama Takibi
             </h3>
-            <span className="text-[10px] text-gray-500">{dipOrders.length} iş paketi</span>
+            <span className="text-[10px] text-gray-500">{dipOrders.length} dizgi paketi</span>
           </div>
           {kompaktListe(dipOrders, 'dip')}
         </div>
@@ -1492,7 +1610,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
                   <CalendarDays className="h-4 w-4 text-[#2ED9A0]" /> Kart / Model Bazlı Üretim Raporu
                 </h3>
                 <p className="mt-0.5 text-[11px] text-gray-400">
-                  Tüm iş paketleri ve ara stok bakiyeleri rapora dahil edilir; ara stok terminal paketleri çift sayılmaz.
+                  Tüm dizgi paketleri ve ara stok bakiyeleri rapora dahil edilir; ara stok terminal paketleri çift sayılmaz.
                 </p>
               </div>
               <button
@@ -1558,7 +1676,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
       `}</style>
 
       {detayTarget && (detayOrder || detayAraStok) && (
-        <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="İş paketi detayı">
+        <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Dizgi paketi detayı">
           <button
             type="button"
             aria-label="Detayı kapat"
@@ -1569,7 +1687,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
             <div className="flex shrink-0 items-start justify-between gap-3 border-b border-gray-800 px-4 py-3">
               <div className="min-w-0">
                 <h3 className="text-sm font-black text-white">
-                  {detayOrder ? 'İş Paketi Detayı' : 'DIP Ara Stok Detayı'}
+                  {detayOrder ? 'Dizgi Paketi Detayı' : 'DIP Ara Stok Detayı'}
                 </h3>
                 <p className="mt-0.5 font-mono text-[11px] tabular-nums text-[#8FD3FF]">
                   {detayOrder?.takip_kodu || detayAraStok?.son_takip_kodu || '—'}
@@ -1696,6 +1814,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
                 >
                   <Printer className="h-3.5 w-3.5" /> Etiket Yazdır
                 </button>
+                {detayOrder && <WhatsappLinkButonu url={whatsappUrl(detayOrder)} />}
                 {detayOrder && canExecuteSteps && detayOrder.durum === 'smd_diziliyor' && (
                   <>
                     <button
@@ -1880,7 +1999,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
               />
             </Field>
           </div>
-          <Field label="Not" hint="Opsiyonel; oluşan iş paketlerinin geçmişine eklenir.">
+          <Field label="Not" hint="Opsiyonel; oluşan dizgi paketlerinin geçmişine eklenir.">
             <textarea
               value={talep.not}
               onChange={(e) => setTalep((prev) => ({ ...prev, not: e.target.value }))}
@@ -1908,7 +2027,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
             </div>
           </div>
           <div className="rounded-xl border border-[#2D9CDB]/25 bg-[#0e1b33]/60 p-3 text-[11px] text-gray-400">
-            Alıcı birim: <b className="text-gray-200">{DIZGI_ALICI_BIRIM}</b>. İş paketleri
+            Alıcı birim: <b className="text-gray-200">{DIZGI_ALICI_BIRIM}</b>. Dizgi paketleri
             oluşturulduğunda atölye ekranına canlı bildirim düşer.
           </div>
         </div>
@@ -2011,7 +2130,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
       >
         <div className="space-y-3">
           <div className="rounded-xl border border-[#2D9CDB]/25 bg-[#0e1b33]/60 p-3 text-[11px] text-gray-300">
-            Girilen adet ara stok bakiyesinden otomatik düşülür ve yeni DIP iş paketi
+            Girilen adet ara stok bakiyesinden otomatik düşülür ve yeni DIP dizgi paketi
             <b className="text-white"> Dizgi Atölyesi </b> ekranına canlı düşer. Atölyeye sesli/push bildirim gider.
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2034,7 +2153,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
               />
             </Field>
           </div>
-          <Field label="Not" hint="Opsiyonel; iş paketi geçmişine eklenir.">
+          <Field label="Not" hint="Opsiyonel; dizgi paketi geçmişine eklenir.">
             <textarea
               value={araStokForm.not}
               onChange={(e) => setAraStokForm((prev) => ({ ...prev, not: e.target.value }))}
@@ -2047,6 +2166,129 @@ export const KartDizgiScreen: React.FC<Props> = ({
             <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/25 p-3 text-[11px] text-emerald-200">
               <b>{sonDipPaketi.takip_kodu}</b> açıldı · {sonDipPaketi.adet} adet · Kalan bakiye:{' '}
               <b>{sonDipPaketi.kalan_bakiye}</b>
+            </div>
+          )}
+        </div>
+      </Modal>
+
+      <Modal
+        open={isStokAdmin && araStokEkleOpen}
+        onClose={() => setAraStokEkleOpen(false)}
+        title="+ DIP Ara Stok Ekle"
+        subtitle="Mevcut DIP ara stok bakiyesini artırır ve hareket geçmişine kayıt yazar."
+        footer={
+          <>
+            <button
+              onClick={() => setAraStokEkleOpen(false)}
+              className={btnSecondary}
+              disabled={araStokEkleSaving}
+            >
+              Kapat
+            </button>
+            <button
+              onClick={() => void handleAraStokEkle()}
+              className={btnPrimary}
+              disabled={araStokEkleSaving || !seciliAraStokKart}
+            >
+              {araStokEkleSaving ? 'Ekleniyor...' : 'Ara Stoğa Ekle'}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <Field
+            label="Kart / Model"
+            required
+            hint="Kart kodu ve tam model / kart ismi birlikte gösterilir."
+          >
+            <select
+              value={araStokEkleForm.selection}
+              onChange={(e) =>
+                setAraStokEkleForm((prev) => ({ ...prev, selection: e.target.value }))
+              }
+              className={inputCls}
+              autoFocus
+            >
+              <option value="">Kart / model seçin...</option>
+              {secilebilirKartlar.map((part) => (
+                <option key={part.id} value={`part:${part.id}`}>
+                  {dizgiUrunEtiketi(part)}
+                </option>
+              ))}
+            </select>
+            {seciliAraStokKart && (
+              <div className="mt-2 space-y-1 rounded-xl border border-[#2D9CDB]/25 bg-[#0e1b33]/60 p-2.5 text-[11px]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-gray-500">Kart Kodu:</span>
+                  {parcaKodu(seciliAraStokKart) ? (
+                    <PartCodeBadge code={parcaKodu(seciliAraStokKart) as string} />
+                  ) : (
+                    <b className="text-gray-300">—</b>
+                  )}
+                </div>
+                <div>
+                  <span className="text-gray-500">Tam Model / Kart İsmi:</span>{' '}
+                  <b className="text-white">{parcaGorunenAd(seciliAraStokKart)}</b>
+                </div>
+                <div>
+                  <span className="text-gray-500">Mevcut DIP ara stok:</span>{' '}
+                  <b className="text-amber-300">{seciliAraStokBakiye?.adet ?? 0} adet</b>
+                </div>
+              </div>
+            )}
+          </Field>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Field label="Eklenecek Adet" required hint="Pozitif tam sayı olmalıdır.">
+              <input
+                type="number"
+                min={1}
+                value={araStokEkleForm.adet}
+                onChange={(e) =>
+                  setAraStokEkleForm((prev) => ({ ...prev, adet: e.target.value }))
+                }
+                className={inputCls}
+              />
+            </Field>
+            <Field label="Kaynak" hint="Örn. Sayım, tedarikçi iadesi, üretim fazlası.">
+              <input
+                value={araStokEkleForm.kaynak}
+                onChange={(e) =>
+                  setAraStokEkleForm((prev) => ({ ...prev, kaynak: e.target.value }))
+                }
+                className={inputCls}
+                placeholder="Sayım / tedarikçi / üretim fazlası"
+              />
+            </Field>
+          </div>
+
+          <Field
+            label="Açıklama"
+            hint="Opsiyonel; ara stok satırına ve hareket kaydına yansır."
+          >
+            <textarea
+              value={araStokEkleForm.aciklama}
+              onChange={(e) =>
+                setAraStokEkleForm((prev) => ({ ...prev, aciklama: e.target.value }))
+              }
+              rows={2}
+              className={inputCls}
+              placeholder="Örn. 250 adet SMD tamamlanmış kart ara stoğa alındı."
+            />
+          </Field>
+
+          <div className="rounded-xl border border-amber-500/30 bg-amber-950/25 p-3 text-[11px] text-amber-200">
+            Girilen adet mevcut bakiyeye eklenir; düşüm yapılmaz. Hareket geçmişine
+            <b className="text-amber-100"> +adet / düzeltme </b>
+            kaydı yazılır.
+          </div>
+
+          {sonAraStokEkle && (
+            <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/25 p-3 text-[11px] text-emerald-200">
+              <b>{sonAraStokEkle.part_ad}</b>
+              {sonAraStokEkle.part_kod ? ` · ${sonAraStokEkle.part_kod}` : ''} bakiyesine{' '}
+              <b>+{sonAraStokEkle.eklenen_adet}</b> adet eklendi. Yeni bakiye:{' '}
+              <b>{sonAraStokEkle.yeni_bakiye}</b>
             </div>
           )}
         </div>

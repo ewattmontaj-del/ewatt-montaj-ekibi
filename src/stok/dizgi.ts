@@ -246,6 +246,41 @@ export function dizgiTakipUrl(token: string): string {
   return `${dizgiSiteBaseUrl()}/?dizgi=${encodeURIComponent(token)}`;
 }
 
+/** WhatsApp'ta paylaşılacak dizgi paket bilgileri. */
+export interface DizgiWhatsappGirdi {
+  takipNo: string;
+  kartKodu?: string | null;
+  /** Tam model ve kart ismi; liste/detay/link ile aynı kaynaktan gelir. */
+  tamModelVeKartAdi: string;
+  adet: number | string;
+  /** Güncel aşamanın okunabilir etiketi. */
+  guncelAsama: string;
+  /** Paketin şifresiz dış takip linki. */
+  takipLinki: string;
+}
+
+/**
+ * Tek tıkla paylaşılan WhatsApp metni. Telefon numarası istemez; `wa.me`
+ * bağlantısı yalnızca hazır metni açar.
+ */
+export function dizgiWhatsappMesaji(girdi: DizgiWhatsappGirdi): string {
+  return [
+    '*EWATT | Kart Dizgi Üretim Talebi*',
+    `• *Takip No:* ${girdi.takipNo}`,
+    `• *Kart Kodu:* ${girdi.kartKodu || '—'}`,
+    `• *Model / Kart:* ${girdi.tamModelVeKartAdi} (*${girdi.adet} Adet*)`,
+    `• *Güncel Aşama:* ${girdi.guncelAsama}`,
+    '',
+    'İşlemi tamamladığınızda aşağıdaki bağlantıdan durumu güncelleyebilirsiniz:',
+    girdi.takipLinki,
+  ].join('\n');
+}
+
+/** Telefon numarası gerektirmeyen, tek tıkla açılan WhatsApp paylaşım adresi. */
+export function dizgiWhatsappUrl(girdi: DizgiWhatsappGirdi): string {
+  return `https://wa.me/?text=${encodeURIComponent(dizgiWhatsappMesaji(girdi))}`;
+}
+
 /** Mevcut aşamada dış linkten yapılabilecek tek ileri hareket. */
 export function dizgiSonrakiAdim(
   durum: string
@@ -253,6 +288,27 @@ export function dizgiSonrakiAdim(
   const index = dizgiAsamaSirasi(durum);
   if (index < 0 || dizgiSaltOkunurMu(durum)) return null;
   return DIZGI_ASAMALAR[index + 1] || null;
+}
+
+/**
+ * Dış link ve atölye portalındaki ilerletme butonunun aşamaya özel etiketi.
+ * Her aşama için tek ve net bir sonraki adım metni döndürür.
+ */
+export function dizgiAksiyonEtiketi(durum: string, varsayilan: string): string {
+  switch (durum) {
+    case 'gonderildi':
+      return 'Kartları Teslim Al';
+    case 'smd_teslim_alindi':
+      return 'SMD Dizgiyi Başlat';
+    case 'smd_diziliyor':
+      return 'SMD Tamamlandı → DIP Ara Stoğa Aktar';
+    case 'dip_devredildi':
+      return 'DIP Dizgiyi Başlat';
+    case 'dip_diziliyor':
+      return 'DIP Tamamlandı → Kalite Kontrole Gönder';
+    default:
+      return varsayilan;
+  }
 }
 
 /* ------------------------------------------------------------------ */

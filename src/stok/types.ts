@@ -306,6 +306,15 @@ export interface DizgiAraStokCekSonucu {
   durum: DizgiDurumu;
 }
 
+/** DIP ara stoğa manuel adet ekleme sonucu. */
+export interface DizgiAraStokEkleSonucu {
+  part_id: string;
+  part_ad: string;
+  part_kod?: string | null;
+  eklenen_adet: number;
+  yeni_bakiye: number;
+}
+
 /** KK detay okuması için StokDizgi'nin erişim anahtarı içermeyen alt kümesi. */
 export type DizgiKkDetay = Pick<
   StokDizgi,

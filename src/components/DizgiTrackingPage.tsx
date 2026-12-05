@@ -4,14 +4,12 @@ import {
   CheckCircle2,
   LockKeyhole,
   RefreshCw,
-  ShieldCheck,
-  Truck,
 } from 'lucide-react';
 import { CorporateTitle } from './BrandLogo';
 import {
   DIZGI_ALICI_BIRIM,
+  dizgiAksiyonEtiketi,
   dizgiAsamaSirasi,
-  dizgiFirmaAdi,
   dizgiDurumLabel,
   dizgiSaltOkunurMu,
   dizgiSonrakiAdim,
@@ -210,7 +208,7 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
             Kart Dizgi Süreç Takip Ekranı
           </h1>
           <p className="text-xs text-[#6B7280]">
-            İş Paketi No: <b className="font-mono text-[#2B2B2B]">{kayit.takip_kodu}</b>
+            Takip No: <b className="font-mono text-[#2B2B2B]">{kayit.takip_kodu}</b>
           </p>
         </div>
 
@@ -218,12 +216,20 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
           <div className="rounded-2xl border-2 border-[#5EBE2F] bg-[#5EBE2F]/10 p-4 text-center space-y-2">
             <div className="flex items-center justify-center gap-2 text-[#2E7D32] font-black text-sm">
               <LockKeyhole className="w-5 h-5" />
-              <span>Salt Okunur Canlı İzleme Modu</span>
+              <span>
+                {kayit.durum === 'stok_onaylandi'
+                  ? 'Süreç Tamamlandı'
+                  : araStokta
+                    ? 'DIP Ara Stokta — DIP Dizgi Bekleniyor'
+                    : 'EWATT Montaj Ekibi — Kalite Kontrol Onayı Bekleniyor'}
+              </span>
             </div>
             <p className="text-sm font-semibold text-[#2B2B2B] leading-relaxed">
-              {araStokta
-                ? 'SMD dizgisi tamamlandı. Adet DIP ara stoğa alındı; DIP iş paketi EWatt admini tarafından açıldığında süreç buradan canlı izlenir.'
-                : 'Dizgi tamamlandı ve EWatt Şarj Montaj Ekibine devredildi. Süreci buradan canlı izleyebilirsiniz.'}
+              {kayit.durum === 'stok_onaylandi'
+                ? 'Kalite kontrol tamamlandı ve kartlar hazır kart stoğuna alındı.'
+                : araStokta
+                  ? 'SMD tamamlandı ve adet DIP ara stoğa alındı. DIP dizgi paketi yetkili yönetici tarafından açılacaktır.'
+                  : 'DIP dizgi tamamlandı ve kartlar EWATT Montaj Ekibine devredildi. Bu aşamadan sonraki ilerletme kilitlidir; son onay yalnızca yetkili yönetici tarafından yapılır.'}
             </p>
           </div>
         )}
@@ -235,11 +241,11 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
           </div>
         )}
 
-        {/* İş paketi özeti */}
+        {/* Üretim talebi özeti — dış linkte yalnızca takip bilgileri gösterilir. */}
         <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wide text-[#0090D9] break-words">
-              Elektronik Dizgi İş Paketi
+              EWATT | Kart Dizgi Üretim Talebi
             </span>
             <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-[#3A3A3A]">
               {dizgiDurumLabel(kayit.durum)}
@@ -248,15 +254,15 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
 
           <div className="space-y-2.5">
             <div>
-              <div className="text-[11px] text-[#6B7280]">İş Paketi No</div>
+              <div className="text-[11px] text-[#6B7280]">Takip No</div>
               <div className="font-mono font-black text-[#2B2B2B]">{kayit.takip_kodu}</div>
             </div>
             <div>
-              <div className="text-[11px] text-[#6B7280]">Ürün / Kart Kodu</div>
+              <div className="text-[11px] text-[#6B7280]">Kart Kodu</div>
               <div className="mt-0.5">
                 {kayit.part_kod ? (
                   <span
-                    title="Ürün / Kart Kodu"
+                    title="Kart Kodu"
                     className="inline-flex items-center rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 font-mono text-[11px] font-bold tracking-wide text-sky-800"
                   >
                     {kayit.part_kod}
@@ -267,7 +273,7 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-[#6B7280]">Ürün / Kart Adı</div>
+              <div className="text-[11px] text-[#6B7280]">Tam Model / Kart İsmi</div>
               <div className="font-black text-[#2B2B2B] break-words">{kayit.part_ad}</div>
             </div>
           </div>
@@ -278,38 +284,12 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
               <div className="font-black font-mono text-[#2B2B2B]">{kayit.adet} adet</div>
             </div>
             <div>
-              <div className="text-[11px] text-[#6B7280]">Dizgi Süreci</div>
-              <div className="font-black text-[#2B2B2B]">
-                {dizgiFirmaAdi(kayit.firma_sorumlu)}
+              <div className="text-[11px] text-[#6B7280]">Güncel Aşama</div>
+              <div className="font-black text-[#2B2B2B] break-words">
+                {dizgiDurumLabel(kayit.durum)}
               </div>
             </div>
           </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-100">
-            <div className="flex items-center gap-2 rounded-xl bg-slate-50 p-2.5">
-              <Truck className="w-4 h-4 text-[#0090D9] shrink-0" />
-              <div className="min-w-0">
-                <div className="text-[10px] text-[#6B7280]">Dizgi Süreci</div>
-                <div className="font-bold text-[#2B2B2B] truncate">
-                  {dizgiFirmaAdi(kayit.firma_sorumlu)}
-                </div>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 rounded-xl bg-slate-50 p-2.5">
-              <ShieldCheck className="w-4 h-4 text-[#5EBE2F] shrink-0" />
-              <div className="min-w-0">
-                <div className="text-[10px] text-[#6B7280]">Alıcı Birim</div>
-                <div className="font-bold text-[#2B2B2B] truncate">{DIZGI_ALICI_BIRIM}</div>
-              </div>
-            </div>
-          </div>
-
-          {kayit.firma_notu && (
-            <div className="text-xs text-[#6B7280]">
-              Dizgi Süreci notu:{' '}
-              <span className="italic text-[#3A3A3A]">“{kayit.firma_notu}”</span>
-            </div>
-          )}
         </section>
 
         {/* 3 aşamalı devir kartları */}
@@ -410,23 +390,16 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
                       className="w-full min-h-11 sm:min-h-0 rounded-xl bg-white border border-slate-200 px-3 py-2 text-base sm:text-xs text-[#2B2B2B] placeholder-slate-400 focus:outline-none focus:border-[#0090D9]"
                     />
                     {kayit.durum === 'smd_diziliyor' ? (
-                      <div className="grid grid-cols-1 gap-2">
-                        <button
-                          onClick={() => void smdTamamla('direkt')}
-                          disabled={islemYapiliyor}
-                          className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-[#5EBE2F] hover:bg-[#4fa327] active:bg-[#438e21] text-white font-black text-sm rounded-xl transition-colors cursor-pointer disabled:opacity-50"
-                        >
-                          <CheckCircle2 className="w-4 h-4" />
-                          Direkt DIP Dizgiye Geçir
-                        </button>
-                        <button
-                          onClick={() => void smdTamamla('ara_stok')}
-                          disabled={islemYapiliyor}
-                          className="w-full flex items-center justify-center gap-2 px-4 py-3 border-2 border-[#0090D9] bg-[#0090D9]/10 text-[#006b9f] font-black text-sm rounded-xl transition-colors cursor-pointer disabled:opacity-50"
-                        >
-                          DIP Ara Stoğa Al (Bekleme Stoğu)
-                        </button>
-                      </div>
+                      <button
+                        onClick={() => void smdTamamla('ara_stok')}
+                        disabled={islemYapiliyor}
+                        className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-[#5EBE2F] hover:bg-[#4fa327] active:bg-[#438e21] text-white font-black text-sm rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="w-4 h-4" />
+                        {islemYapiliyor
+                          ? 'Güncelleniyor...'
+                          : 'SMD Tamamlandı → DIP Ara Stoğa Aktar'}
+                      </button>
                     ) : (
                       <button
                         onClick={() => void ilerlet()}
@@ -434,7 +407,9 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
                         className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-[#5EBE2F] hover:bg-[#4fa327] active:bg-[#438e21] text-white font-black text-sm rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <CheckCircle2 className="w-4 h-4" />
-                        {islemYapiliyor ? 'Güncelleniyor...' : sonraki.label}
+                        {islemYapiliyor
+                          ? 'Güncelleniyor...'
+                          : dizgiAksiyonEtiketi(kayit.durum, sonraki.label)}
                       </button>
                     )}
                   </div>
@@ -444,36 +419,9 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
           })}
         </div>
 
-        {/* EWatt / Kalite Kontrol sonucu */}
-        {kayit.durum === 'stok_onaylandi' && (
-          <section className="bg-white rounded-2xl border border-[#5EBE2F]/50 p-4 space-y-2">
-            <div className="flex items-center gap-2 text-sm font-black text-[#2E7D32]">
-              <ShieldCheck className="w-5 h-5" /> Kalite Kontrol Onaylandı
-            </div>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <div>
-                <span className="text-[#6B7280]">Sağlam: </span>
-                <b className="font-mono text-[#2B2B2B]">{kayit.saglam_adet ?? 0}</b>
-              </div>
-              <div>
-                <span className="text-[#6B7280]">Hatalı: </span>
-                <b className="font-mono text-[#2B2B2B]">{kayit.hatali_adet}</b>
-              </div>
-            </div>
-            {kayit.qc_yapan && (
-              <div className="text-xs text-[#6B7280]">
-                Onaylayan: <b className="text-[#2B2B2B]">{kayit.qc_yapan}</b>
-              </div>
-            )}
-            {kayit.qc_notu && (
-              <div className="text-xs text-[#6B7280] italic">“{kayit.qc_notu}”</div>
-            )}
-          </section>
-        )}
-
-        {/* Zaman çizelgesi */}
+        {/* Aşama geçmişi — yalnızca aşama ve zaman; iç notlar dış linkte gösterilmez. */}
         <section className="bg-white rounded-2xl border border-slate-200 p-4">
-          <h2 className="text-sm font-black text-[#2B2B2B] mb-3">Zaman Çizelgesi</h2>
+          <h2 className="text-sm font-black text-[#2B2B2B] mb-3">Aşama Geçmişi</h2>
           {gecmis.length === 0 ? (
             <p className="text-xs text-[#6B7280]">Henüz kaydedilmiş bir adım yok.</p>
           ) : (
@@ -492,13 +440,7 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
                     </div>
                     <div className="text-[11px] text-[#6B7280]">
                       {formatDateTime(adim.zaman)}
-                      {adim.yapan ? ` · ${dizgiFirmaAdi(adim.yapan)}` : ''}
                     </div>
-                    {adim.not && (
-                      <div className="text-xs text-[#3A3A3A] italic mt-0.5">
-                        “{adim.not}”
-                      </div>
-                    )}
                   </div>
                 </div>
               ))}

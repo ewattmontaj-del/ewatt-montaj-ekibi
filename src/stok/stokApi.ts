@@ -14,6 +14,7 @@ import {
   BulkProductionResult,
   DizgiAraStokBakiyesi,
   DizgiAraStokCekSonucu,
+  DizgiAraStokEkleSonucu,
   DizgiAraStokHareketi,
   DizgiDurumu,
   DizgiKkDetay,
@@ -1187,7 +1188,7 @@ export function computeBottlenecks(
 function dizgiRpcError(error: { message?: string } | null, fallback: string): Error {
   if (/could not find the function|function .* does not exist/i.test(error?.message || '')) {
     return new Error(
-      'Dizgi takip fonksiyonları bulunamadı. Supabase SQL Editor üzerinde supabase/stok_schema_v17_kart_dizgi.sql, supabase/stok_schema_v20_dizgi_portal_ara_stok.sql ve supabase/stok_schema_v23_kk_kabul_red_ve_uretim_talebi.sql dosyalarını sırayla çalıştırın.'
+      'Dizgi takip fonksiyonları bulunamadı. Supabase SQL Editor üzerinde supabase/stok_schema_v17_kart_dizgi.sql, supabase/stok_schema_v20_dizgi_portal_ara_stok.sql, supabase/stok_schema_v23_kk_kabul_red_ve_uretim_talebi.sql ve supabase/stok_schema_v26_dizgi_ara_stok_ekle.sql dosyalarını sırayla çalıştırın.'
     );
   }
   return new Error(error?.message || fallback);
@@ -1400,6 +1401,37 @@ export async function cekDizgiAraStok(
   return data as DizgiAraStokCekSonucu;
 }
 
+export interface DizgiAraStokEkleInput {
+  partId: string;
+  adet: number;
+  /** Serbest açıklama; ara stok satırında saklanır. */
+  aciklama?: string | null;
+  /** Kaynak bilgisi (örn. tedarikçi, sayım); açıklamaya eklenir. */
+  kaynak?: string | null;
+  olusturan?: string | null;
+}
+
+/**
+ * Admin: DIP ara stoğa manuel adet ekler. Bakiye artırılır ve hareket
+ * geçmişine `duzeltme` kaydı yazılır (tek transaction).
+ */
+export async function ekleDizgiAraStok(
+  input: DizgiAraStokEkleInput
+): Promise<DizgiAraStokEkleSonucu> {
+  requireStokAdmin();
+  const adet = Math.trunc(Number(input.adet) || 0);
+  if (adet <= 0) throw new Error('Eklenecek adet 0’dan büyük olmalıdır.');
+  const { data, error } = await supabase.rpc('stok_dizgi_ara_stok_ekle', {
+    p_part_id: input.partId,
+    p_adet: adet,
+    p_aciklama: input.aciklama?.trim() || null,
+    p_kaynak: input.kaynak?.trim() || null,
+    p_olusturan: input.olusturan?.trim() || null,
+  });
+  if (error) throw dizgiRpcError(error, 'DIP ara stoğa adet eklenemedi.');
+  return data as DizgiAraStokEkleSonucu;
+}
+
 // --------------------------------------------------- AKILLI ÜRETİM TALEBİ / KK
 
 export interface DizgiUretimTalebiInput {
@@ -1574,6 +1606,11 @@ export async function getFisImzalar(
   const keys = [...new Set(belgeKeys.map((key) => String(key || '').trim()).filter(Boolean))];
   const sonuc = new Map<string, FisImzaVerisi>();
   if (!keys.length) return sonuc;
+
+  // Herkese açık müşteri ekranında oturum yoktur; fis_imzalar tablosuna
+  // `anon` rolüyle istek atıp 42501 üretmek yerine imzasız devam et.
+  const { data: authData } = await supabase.auth.getSession();
+  if (!authData?.session) return sonuc;
 
   const { data, error } = await supabase
     .from('fis_imzalar')

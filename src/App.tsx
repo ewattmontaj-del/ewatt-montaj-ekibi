@@ -136,6 +136,11 @@ export default function App() {
       }
 
       setIsOnline(true);
+
+      // Oturum yokken (veya oturum geri yüklenirken) devices tablosuna istek
+      // atma: Supabase isteği `anon` rolüyle gider ve 42501 üretir.
+      if (!user || isRestoringSession) return;
+
       try {
         // Hafif sağlık sorgusu: tabloyu okur, satır döndürmez.
         const { error } = await supabase.from('devices').select('id').limit(1);
@@ -162,7 +167,7 @@ export default function App() {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, [devicesError]);
+  }, [devicesError, user?.id, isRestoringSession]);
 
   // Oturum geri yükleme (Supabase Auth):
   // Sayfa yenilendiğinde geçerli oturum varsa rol / onay durumu profiles
@@ -447,16 +452,20 @@ export default function App() {
   }, [showToast]);
 
   useEffect(() => {
+    // Oturum hazır olmadan devices sorgusu anon rolüyle gider; bekle.
+    if (!user || isRestoringSession) return;
     reloadDevices(false);
     const interval = setInterval(() => {
       reloadDevices(true);
     }, 4000);
     return () => clearInterval(interval);
-  }, [reloadDevices]);
+  }, [reloadDevices, user?.id, isRestoringSession]);
 
   // Supabase Realtime: müşteri "Teslim Aldım" dediğinde admin paneli
   // sayfa yenilenmeden güncellensin. (4 sn'lik yenileme yedek olarak kalır.)
   useEffect(() => {
+    // Oturum yokken realtime kanalı da açılmaz; anon isteklerini önler.
+    if (!user || isRestoringSession) return;
     // Benzersiz kanal adı: StrictMode / yeniden bağlanmalarda çakışmayı önler.
     const channelName = `ewatt-devices-realtime-${Date.now()}-${Math.random()
       .toString(36)
@@ -485,7 +494,7 @@ export default function App() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [reloadDevices]);
+  }, [reloadDevices, user?.id, isRestoringSession]);
 
   // Handle Device Record Add / Edit -> Supabase
   const handleSaveRecord = async (savedRecord: DeviceRecord) => {
