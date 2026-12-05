@@ -235,8 +235,11 @@ begin
 end;
 $$;
 
-revoke all on function public.stok_dizgi_public_update(text, text, text) from public;
-grant execute on function public.stok_dizgi_public_update(text, text, text)
+-- Eski grant'i temizle (varsa)
+revoke all on function public.stok_dizgi_public_update(text, text, text) from public, anon, authenticated;
+
+-- Doğru imzayla yeniden grant et (p_adet integer eklendi)
+grant execute on function public.stok_dizgi_public_update(text, text, text, integer)
   to anon, authenticated, service_role;
 
 -- ------------------------------ 4) SMD TAMAMLAMA: YALNIZCA SMD KISMI ARA STOK
@@ -352,6 +355,9 @@ grant execute on function public.stok_dizgi_smd_tamamla(text, text, text)
   to anon, authenticated, service_role;
 
 -- ------------------------- 5) ÜRETİM TALEBİ: TEK KAYIT / TEK TAKİP NUMARASI
+
+-- Eski v23 versiyonu (iki INSERT'li) varsa temizle
+drop function if exists public.stok_dizgi_uretim_talebi(uuid, integer, text, text);
 
 create or replace function public.stok_dizgi_uretim_talebi(
   p_part_id uuid,
