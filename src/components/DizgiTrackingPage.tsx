@@ -73,6 +73,8 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
   const [hata, setHata] = useState<string | null>(null);
   const [not, setNot] = useState('');
   const [islemYapiliyor, setIslemYapiliyor] = useState(false);
+  // Kısmi DIP başlangıcı için adet girişi (smd_ara_stokta → dip_devredildi)
+  const [kismiAdet, setKismiAdet] = useState<number | null>(null);
 
   const yukle = useCallback(
     async (silent = false) => {
@@ -118,16 +120,17 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
     }
   };
 
-  const ilerlet = async () => {
+  const ilerlet = async (adet?: number) => {
     if (!kayit || islemYapiliyor) return;
     const sonraki = dizgiSonrakiAdim(kayit.durum);
     if (!sonraki) return;
     setIslemYapiliyor(true);
     setHata(null);
     try {
-      const guncel = await updateDizgiPublic(token, sonraki.durum, not);
+      const guncel = await updateDizgiPublic(token, sonraki.durum, not, adet);
       setKayit(guncel);
       setNot('');
+      setKismiAdet(null);
     } catch (err: any) {
       setHata(err?.message || 'Aşama güncellenemedi.');
     } finally {
@@ -387,6 +390,32 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
                       placeholder="Aşama notu (opsiyonel)"
                       className="w-full min-h-11 sm:min-h-0 rounded-xl bg-white border border-slate-200 px-3 py-2 text-base sm:text-xs text-[#2B2B2B] placeholder-slate-400 focus:outline-none focus:border-[#0090D9]"
                     />
+                    {/* Kısmi DIP başlangıcı: smd_ara_stokta → dip_devredildi */}
+                    {kayit.durum === 'smd_ara_stokta' && sonraki.durum === 'dip_devredildi' && (
+                      <div className="space-y-2">
+                        <label className="flex items-center gap-2 text-xs font-semibold text-[#2B2B2B]">
+                          <span className="w-7 h-7 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center font-black text-[10px]">i</span>
+                          DIP Dizgiye Alınacak Adet (varsayılan: tamamı)
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={kayit.adet}
+                          value={kismiAdet ?? kayit.adet}
+                          onChange={(e) => {
+                            const val = e.target.value === '' ? null : Math.min(Math.max(1, parseInt(e.target.value) || 1), kayit.adet);
+                            setKismiAdet(val);
+                          }}
+                          placeholder={`Varsayılan: ${kayit.adet} adet (tamamı)`}
+                          className="w-full min-h-11 sm:min-h-0 rounded-xl bg-white border border-slate-200 px-3 py-2 text-base sm:text-xs text-[#2B2B2B] placeholder-slate-400 focus:outline-none focus:border-[#0090D9]"
+                        />
+                        {kismiAdet !== null && kismiAdet < kayit.adet && (
+                          <p className="text-[11px] text-amber-700 bg-amber-50 rounded-lg px-3 py-2 border border-amber-200">
+                            Kısmi seçim: <b>{kismiAdet}</b> adet DIP'e gidecek, <b>{kayit.adet - kismiAdet}</b> adet DIP Ara Stokta beklemeye devam edecek.
+                          </p>
+                        )}
+                      </div>
+                    )}
                     {kayit.durum === 'smd_diziliyor' ? (
                       <button
                         onClick={() => void smdTamamla('ara_stok')}
@@ -400,7 +429,7 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
                       </button>
                     ) : (
                       <button
-                        onClick={() => void ilerlet()}
+                        onClick={() => void ilerlet(kayit.durum === 'smd_ara_stokta' && sonraki.durum === 'dip_devredildi' ? (kismiAdet ?? kayit.adet) : undefined)}
                         disabled={islemYapiliyor}
                         className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-[#5EBE2F] hover:bg-[#4fa327] active:bg-[#438e21] text-white font-black text-sm rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >

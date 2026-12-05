@@ -51,12 +51,13 @@ begin
 end;
 $$;
 
--- --------------------------------- 3) DIŞ LİNK: AYNI KAYIT İLE İLERLETME
+-- --------------------------------- 3) DIŞ LİNK: AYNI KAYIT İLE İLERLETME (KISMİ DIP BAŞLANGIÇ DESTEKLİ)
 
 create or replace function public.stok_dizgi_public_update(
   p_token text,
   p_durum text,
-  p_not text default null
+  p_not text default null,
+  p_adet integer default null
 )
 returns jsonb
 language plpgsql
@@ -71,6 +72,8 @@ declare
   v_not text := nullif(btrim(coalesce(p_not, '')), '');
   v_smd_adet integer;
   v_yapan text;
+  v_secilen_adet integer;
+  v_kalan_adet integer;
 begin
   if p_token is null or btrim(p_token) = '' then
     raise exception 'Takip linki geçersiz.';
@@ -112,9 +115,7 @@ begin
     raise exception 'SMD aşaması tamamlandı; SMD adımlarına geri dönülemez.';
   end if;
 
-  -- Tek akışta dış linkten izin verilen kesin geçişler. `dip_devredildi`
-  -- doğrudan "DIP Tamamlandı → Kalite Kontrole Gönder" ile `ewatt_devredildi`
-  -- aşamasına geçebilir; `dip_diziliyor` yalnızca eski/ara kayıtlar için korunur.
+  -- Tek akışta dış linkten izin verilen kesin geçişler.
   if not (
        (v_kayit.durum = 'gonderildi'       and p_durum = 'smd_teslim_alindi')
     or (v_kayit.durum = 'smd_teslim_alindi' and p_durum = 'smd_diziliyor')
@@ -128,14 +129,32 @@ begin
 
   v_yapan := coalesce(nullif(btrim(v_kayit.firma_sorumlu), ''), 'Dizgi Süreci');
 
-  -- DIP ara stokta bekleyen aynı kayıt DIP dizgiye başlarken, bu paketin
-  -- SMD'den gelen kısmı bakiyeden düşülür. Ara stoktan karşılanan kısım
-  -- talep oluşturulurken zaten düşülmüştür; ikinci kez düşülmez.
+  -- KISMİ DIP BAŞLANGIÇ MANTIĞI:
+  -- smd_ara_stokta → dip_devredildi geçişinde p_adet verilirse ve p_adet < mevcut adet ise:
+  -- * Mevcut kayıt seçilen adetle dip_devredildi aşamasına gider
+  -- * Kalan adet DIP Ara Stoğuna (stok_dizgi_ara_stok) eklenir
+  -- * Her iki hareket de hareket geçmişine işlenir
   if v_kayit.durum = 'smd_ara_stokta' and p_durum = 'dip_devredildi' then
     v_smd_adet := greatest(
       0,
       v_kayit.adet - coalesce(v_kayit.ara_stok_karsilanan_adet, 0)
     );
+
+    -- Seçilen adet: parametre verildiyse ve geçerliyse onu, yoksa tam adet kullan
+    if p_adet is not null and p_adet > 0 and p_adet <= v_kayit.adet then
+      v_secilen_adet := p_adet;
+    else
+      v_secilen_adet := v_kayit.adet;
+    end if;
+
+    v_kalan_adet := v_kayit.adet - v_secilen_adet;
+
+    -- Seçilen adetin SMD'den gelen kısmı bakiyeden düşülür
+    if v_secilen_adet > v_kayit.ara_stok_karsilanan_adet then
+      v_smd_adet := v_secilen_adet - v_kayit.ara_stok_karsilanan_adet;
+    else
+      v_smd_adet := 0;
+    end if;
 
     if v_smd_adet > 0 then
       select * into v_ara
@@ -163,6 +182,37 @@ begin
         v_kayit.part_id, -v_smd_adet, 'dipye_gonderildi',
         v_kayit.takip_kodu, v_kayit.id, v_yapan
       );
+    end if;
+
+    -- Kısmi başlangıç ise kalan adet ara stoğa geri döner
+    if v_kalan_adet > 0 then
+      insert into public.stok_dizgi_ara_stok (
+        part_id, adet, son_takip_kodu, son_dizgi_id, aciklama, olusturan, created_at, updated_at
+      ) values (
+        v_kayit.part_id, v_kalan_adet, v_kayit.takip_kodu, v_kayit.id,
+        format('Kısmi DIP başlangıcı: %s adet DIP''e alındı, %s adet DIP Ara Stokta bırakıldı.', v_secilen_adet, v_kalan_adet),
+        v_yapan, now(), now()
+      )
+      on conflict (part_id) do update set
+        adet = public.stok_dizgi_ara_stok.adet + excluded.adet,
+        son_takip_kodu = excluded.son_takip_kodu,
+        son_dizgi_id = excluded.son_dizgi_id,
+        aciklama = excluded.aciklama,
+        olusturan = excluded.olusturan,
+        updated_at = now();
+
+      insert into public.stok_dizgi_ara_stok_hareketler (
+        part_id, miktar, neden, takip_kodu, dizgi_id, olusturan
+      ) values (
+        v_kayit.part_id, v_kalan_adet, 'smd_tamamlandi',
+        v_kayit.takip_kodu, v_kayit.id, v_yapan
+      );
+
+      -- Mevcut kaydın adedini seçilen adete güncelle
+      update public.stok_kart_dizgi
+         set adet = v_secilen_adet,
+             updated_at = now()
+       where id = v_kayit.id;
     end if;
   end if;
 

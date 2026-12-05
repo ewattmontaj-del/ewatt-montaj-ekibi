@@ -1265,17 +1265,20 @@ export async function getDizgiPublic(token: string): Promise<DizgiPublicKayit> {
   return normalizeDizgiPublic(data);
 }
 
-/** Dış link: yalnızca sıradaki aşamaya geçiş (sunucu tarafı kilitli). */
+/** Dış link: yalnızca sıradaki aşamaya geçiş (sunucu tarafı kilitli).
+ *  `smd_ara_stokta` → `dip_devredildi` geçişinde opsiyonel `adet` ile kısmi DIP başlangıcı desteklenir. */
 export async function updateDizgiPublic(
   token: string,
   durum: DizgiDurumu,
-  not?: string | null
+  not?: string | null,
+  adet?: number | null
 ): Promise<DizgiPublicKayit> {
   requireDizgiStepAccess();
   const { data, error } = await supabase.rpc('stok_dizgi_public_update', {
     p_token: token.trim(),
     p_durum: durum,
     p_not: not?.trim() || null,
+    p_adet: adet ?? null,
   });
   if (error) throw dizgiRpcError(error, 'Aşama güncellenemedi.');
   return normalizeDizgiPublic(data);
