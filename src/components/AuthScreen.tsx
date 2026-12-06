@@ -510,42 +510,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
 
                   <button
                     type="button"
-                    onClick={() => setRole('smd')}
-                    className={`min-w-0 rounded-xl border p-2 text-left transition-all cursor-pointer sm:p-3 ${
-                      role === 'smd'
-                        ? 'border-sky-400 bg-[#1a3158] text-sky-300'
-                        : 'border-gray-700 bg-[#0e1b33] text-gray-300 hover:bg-[#13233F]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1 font-bold text-[10px] sm:text-xs">
-                      <span className="flex min-w-0 items-center gap-1 sm:gap-1.5">
-                        <CircuitBoard className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate">SMD Atölyesi</span>
-                      </span>
-                      {role === 'smd' && <Check className="h-4 w-4 shrink-0 stroke-[3]" />}
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setRole('dip')}
-                    className={`min-w-0 rounded-xl border p-2 text-left transition-all cursor-pointer sm:p-3 ${
-                      role === 'dip'
-                        ? 'border-violet-400 bg-[#1a3158] text-violet-300'
-                        : 'border-gray-700 bg-[#0e1b33] text-gray-300 hover:bg-[#13233F]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1 font-bold text-[10px] sm:text-xs">
-                      <span className="flex min-w-0 items-center gap-1 sm:gap-1.5">
-                        <Layers3 className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate">DIP Dizgi</span>
-                      </span>
-                      {role === 'dip' && <Check className="h-4 w-4 shrink-0 stroke-[3]" />}
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
                     onClick={() => setRole('dizgi')}
                     className={`min-w-0 rounded-xl border p-2 text-left transition-all cursor-pointer sm:p-3 ${
                       role === 'dizgi'
@@ -556,7 +520,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
                     <div className="flex items-center justify-between gap-1 font-bold text-[10px] sm:text-xs">
                       <span className="flex min-w-0 items-center gap-1 sm:gap-1.5">
                         <CircuitBoard className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate">Dizgi Atölyesi (Genel)</span>
+                        <span className="truncate">Dizgi Atölyesi</span>
                       </span>
                       {role === 'dizgi' && <Check className="h-4 w-4 shrink-0 stroke-[3]" />}
                     </div>
