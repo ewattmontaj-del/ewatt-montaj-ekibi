@@ -4,9 +4,7 @@ export type UserRole = 'admin' | 'montaj' | 'dizgi' | 'smd' | 'dip';
 export const ROLE_OPTIONS = [
   { value: 'Montaj Ekibi', label: 'Montaj Ekibi' },
   { value: 'Müdür', label: 'Müdür / Yönetici' },
-  { value: 'smd', label: 'SMD Atölyesi' },
-  { value: 'dip', label: 'DIP Dizgi' },
-  { value: 'dizgi', label: 'Dizgi Atölyesi (Genel)' },
+  { value: 'dizgi', label: 'Dizgi Atölyesi' },
 ] as const;
 
 /** Bildirim hedeflemesinde kullanılan birim etiketi. */
@@ -93,7 +91,7 @@ export function roleLabel(role?: string | null): string {
   const normalized = normalizeRole(role);
   if (normalized === 'smd') return 'SMD Atölyesi';
   if (normalized === 'dip') return 'DIP Dizgi';
-  if (normalized === 'dizgi' || normalized === 'dizgi atölyesi') return 'Dizgi Atölyesi (Genel)';
+  if (normalized === 'dizgi' || normalized === 'dizgi atölyesi') return 'Dizgi Atölyesi';
   if (normalized === 'montaj') return 'Montaj Ekibi';
   if (normalized === 'admin' || normalized === 'yönetici') return 'Müdür / Yönetici';
   if (normalized === 'müdür') return 'Müdür / Yönetici';
