@@ -113,14 +113,20 @@ function portalAdimIndex(durum: string | null | undefined): number {
   }
 }
 
-/** Profesyonel adım kutucukları: geçmiş yeşil, aktif mavi, gelecek pasif. */
+/** Profesyonel adım kutucukları: geçmiş yeşil, aktif mavi, teslim bekleyen amber. */
 function PortalAdimKutulari({ durum, koyu }: { durum: string | null | undefined; koyu: boolean }) {
   const aktifIndex = portalAdimIndex(durum);
+  /**
+   * Yönetici DIP'e devrettiğinde paket doğrudan "DIP Diziliyor" olmaz; atölye
+   * paketi teslim alana kadar DIP adımı "Teslim Bekliyor" olarak işaretlenir.
+   */
+  const teslimBekliyor = durum === 'dip_devredildi';
   return (
     <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-5">
       {PORTAL_ADIMLAR.map((baslik, index) => {
         const tamamlandi = aktifIndex > index;
-        const aktif = aktifIndex === index;
+        const sirada = aktifIndex === index && teslimBekliyor;
+        const aktif = aktifIndex === index && !teslimBekliyor;
         return (
           <div
             key={baslik}
@@ -134,9 +140,13 @@ function PortalAdimKutulari({ durum, koyu }: { durum: string | null | undefined;
                   ? koyu
                     ? 'border-sky-400/70 bg-sky-400/10 ring-2 ring-sky-400/30'
                     : 'border-sky-400 bg-sky-50 ring-2 ring-sky-400/30'
-                  : koyu
-                    ? 'border-slate-700 bg-slate-800/40 opacity-70'
-                    : 'border-slate-200 bg-slate-50 opacity-70'
+                  : sirada
+                    ? koyu
+                      ? 'border-amber-400/70 bg-amber-400/10 ring-2 ring-amber-400/30'
+                      : 'border-amber-400 bg-amber-50 ring-2 ring-amber-400/30'
+                    : koyu
+                      ? 'border-slate-700 bg-slate-800/40 opacity-70'
+                      : 'border-slate-200 bg-slate-50 opacity-70'
             }`}
           >
             <div className="flex items-center gap-1.5">
@@ -146,9 +156,11 @@ function PortalAdimKutulari({ durum, koyu }: { durum: string | null | undefined;
                     ? 'bg-emerald-500 text-white'
                     : aktif
                       ? 'bg-sky-500 text-white'
-                      : koyu
-                        ? 'bg-slate-700 text-slate-300'
-                        : 'bg-slate-200 text-slate-600'
+                      : sirada
+                        ? 'bg-amber-500 text-white'
+                        : koyu
+                          ? 'bg-slate-700 text-slate-300'
+                          : 'bg-slate-200 text-slate-600'
                 }`}
               >
                 {tamamlandi ? <CheckCircle2 className="h-3.5 w-3.5" /> : index + 1}
@@ -163,9 +175,13 @@ function PortalAdimKutulari({ durum, koyu }: { durum: string | null | undefined;
                       ? koyu
                         ? 'text-sky-200'
                         : 'text-sky-800'
-                      : koyu
-                        ? 'text-slate-400'
-                        : 'text-slate-500'
+                      : sirada
+                        ? koyu
+                          ? 'text-amber-200'
+                          : 'text-amber-800'
+                        : koyu
+                          ? 'text-slate-400'
+                          : 'text-slate-500'
                 }`}
               >
                 {baslik}
@@ -181,12 +197,16 @@ function PortalAdimKutulari({ durum, koyu }: { durum: string | null | undefined;
                     ? koyu
                       ? 'text-sky-300'
                       : 'text-sky-700'
-                    : koyu
-                      ? 'text-slate-500'
-                      : 'text-slate-400'
+                    : sirada
+                      ? koyu
+                        ? 'text-amber-300'
+                        : 'text-amber-700'
+                      : koyu
+                        ? 'text-slate-500'
+                        : 'text-slate-400'
               }`}
             >
-              {tamamlandi ? 'TAMAMLANDI' : aktif ? 'ŞU AN' : 'BEKLİYOR'}
+              {tamamlandi ? 'TAMAMLANDI' : aktif ? 'ŞU AN' : sirada ? 'TESLİM BEKLİYOR' : 'BEKLİYOR'}
             </div>
           </div>
         );
@@ -204,7 +224,12 @@ function temaBaslat(): Tema {
 }
 
 function durumRengi(durum: string | null | undefined, koyu: boolean): string {
-  if (durum === 'dip_devredildi' || durum === 'dip_diziliyor') {
+  if (durum === 'dip_devredildi') {
+    return koyu
+      ? 'border-amber-400/40 bg-amber-400/10 text-amber-200'
+      : 'border-amber-200 bg-amber-50 text-amber-700';
+  }
+  if (durum === 'dip_diziliyor') {
     return koyu
       ? 'border-violet-400/40 bg-violet-400/10 text-violet-200'
       : 'border-violet-200 bg-violet-50 text-violet-700';
@@ -237,7 +262,8 @@ const PORTAL_FILTRE_ETIKET: Record<PortalHizliFiltre, string> = {
 const kisaDurumLabel = (durum: string | null | undefined): string => {
   if (durum === 'smd_ara_stokta') return 'DIP Ara Stokta';
   if (['gonderildi', 'smd_teslim_alindi', 'smd_diziliyor'].includes(durum || '')) return 'SMD İşlemde';
-  if (['dip_devredildi', 'dip_diziliyor'].includes(durum || '')) return 'DIP İşlemde';
+  if (durum === 'dip_devredildi') return 'DIP Teslim Bekliyor';
+  if (durum === 'dip_diziliyor') return 'DIP İşlemde';
   if (durum === 'ewatt_devredildi') return 'KK Bekliyor';
   if (durum === 'stok_onaylandi') return 'Tamamlandı';
   return durum || '—';
@@ -317,6 +343,12 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
   const [arama, setArama] = useState('');
   const [detayTarget, setDetayTarget] = useState<{ tur: 'paket' | 'araStok'; id: string } | null>(null);
   const [etiketTarget, setEtiketTarget] = useState<{ tur: 'paket' | 'araStok'; id: string } | null>(null);
+  /** DIP tamamlama gibi geri alınamaz adımlar için tek satırlık onay. */
+  const [onayTarget, setOnayTarget] = useState<{
+    baslik: string;
+    aciklama: string;
+    onayla: () => void;
+  } | null>(null);
 
   const koyu = tema === 'dark';
   /** Bu oturumun bildirim birimi (smd / dip / dizgi / montaj / yonetici). */
@@ -723,23 +755,22 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
               onClick={() => void calistir(
                 anahtar,
                 () => updateDizgiPublic(token, 'dip_devredildi', not, secilen),
-                `${p.takip_kodu}: ${secilen} adet DIP dizgiye alındı.`,
+                `${p.takip_kodu}: ${secilen} adet DIP dizgiye devredildi.`,
                 {
                   target: 'dip',
-                  title: 'DIP Dizgi Başladı',
-                  body: `${ozet} · ${secilen} adet DIP dizgiye alındı${
+                  title: 'DIP Dizgiye Devredildi — Teslim Bekliyor',
+                  body: `${ozet} · ${secilen} adet DIP dizgiye devredildi${
                     secilen < p.adet ? `, ${p.adet - secilen} adet ara stokta bekliyor` : ''
-                  }.`,
+                  }. Atölye paketi teslim alınca DIP dizgi başlayacak.`,
                 }
               )}
             >
-              <Layers3 className="h-4 w-4" /> DIP Dizgiyi Başlat
+              <Layers3 className="h-4 w-4" /> DIP'e Devir (Teslim Bekliyor)
             </button>
           </div>
         );
       }
       case 'dip_devredildi':
-      case 'dip_diziliyor':
         return (
           <button
             type="button"
@@ -747,14 +778,40 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
             disabled={devreDisi}
             onClick={() => void calistir(
               anahtar,
-              () => updateDizgiPublic(token, 'ewatt_devredildi', not),
-              `${p.takip_kodu} kalite kontrole gönderildi.`,
+              () => updateDizgiPublic(token, 'dip_diziliyor', not),
+              `${p.takip_kodu}: DIP paketi teslim alındı, dizgi başladı.`,
               {
-                target: 'kk',
-                title: 'DIP Tamamlandı — Kalite Kontrol Bekliyor',
-                body: `${ozet} · DIP tamamlandı, EWATT Montaj Ekibi kalite kontrolü bekleniyor.`,
+                target: 'dip',
+                title: 'DIP Paketi Teslim Alındı — Dizgi Başladı',
+                body: `${ozet} · DIP paketi teslim alındı, DIP dizgi işlemine başlandı.`,
               }
             )}
+          >
+            <Layers3 className="h-4 w-4" /> DIP Paketi Teslim Al ve Dizgiyi Başlat
+          </button>
+        );
+      case 'dip_diziliyor':
+        return (
+          <button
+            type="button"
+            className={btn}
+            disabled={devreDisi}
+            onClick={() => setOnayTarget({
+              baslik: 'DIP Tamamlandı — Kalite Kontrol',
+              aciklama: `${p.adet} adet DIP dizgi tamamlandı, EWATT Montaj Ekibi Kalite Kontrole gönderilsin mi?`,
+              onayla: () => {
+                void calistir(
+                  anahtar,
+                  () => updateDizgiPublic(token, 'ewatt_devredildi', not),
+                  `${p.takip_kodu} kalite kontrole gönderildi.`,
+                  {
+                    target: 'kk',
+                    title: 'DIP Tamamlandı — Kalite Kontrol Bekliyor',
+                    body: `${ozet} · DIP tamamlandı, EWATT Montaj Ekibi kalite kontrolü bekleniyor.`,
+                  }
+                );
+              },
+            })}
           >
             <ShieldCheck className="h-4 w-4" /> DIP Tamamlandı → Kalite Kontrole Gönder
           </button>
@@ -1116,23 +1173,39 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
                   }}
                   className={`cursor-pointer rounded-xl border p-4 transition-colors hover:border-emerald-400/50 ${koyu ? 'border-slate-700 bg-slate-800/50 hover:bg-slate-800' : 'border-slate-200 bg-slate-50/70 hover:bg-slate-100'}`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className={`truncate text-sm font-bold ${metin}`} title={row.part_ad}>{row.part_ad}</div>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                        <KisaDurumRozeti durum="smd_ara_stokta" koyu={koyu} />
-                        {row.part_kod && (
-                          <span className={`inline-flex max-w-full truncate rounded-md border px-1.5 py-0.5 font-mono tabular-nums text-[10px] font-bold ${
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className={`text-[10px] font-black uppercase tracking-wide ${altMetin}`}>
+                        Tam Model / Kart İsmi
+                      </div>
+                      <div
+                        className={`mt-0.5 break-words text-sm font-black leading-snug ${metin}`}
+                        title={row.part_ad || 'Parça'}
+                      >
+                        {row.part_ad?.trim() || 'Parça'}
+                      </div>
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <span className={`text-[10px] font-bold ${altMetin}`}>Kart Kodu:</span>
+                        {row.part_kod?.trim() ? (
+                          <span className={`inline-flex max-w-full break-all rounded-md border px-1.5 py-0.5 font-mono tabular-nums text-[10px] font-bold ${
                             koyu ? 'border-amber-400/30 bg-amber-400/10 text-amber-200' : 'border-amber-200 bg-amber-50 text-amber-700'
                           }`}>
                             {row.part_kod}
                           </span>
+                        ) : (
+                          <span className={`font-mono text-[10px] font-bold ${altMetin}`}>—</span>
                         )}
                       </div>
+                      <div className="mt-1.5">
+                        <KisaDurumRozeti durum="smd_ara_stokta" koyu={koyu} />
+                      </div>
                     </div>
-                    <div className="shrink-0 text-right">
-                      <div className="text-xl font-black tabular-nums text-amber-500">{row.adet}</div>
-                      <div className={`text-[10px] ${altMetin}`}>adet</div>
+                    <div className={`shrink-0 rounded-xl border px-3 py-2 text-right ${
+                      koyu ? 'border-amber-400/30 bg-amber-400/10' : 'border-amber-200 bg-amber-50'
+                    }`}>
+                      <div className={`text-[10px] font-black uppercase tracking-wide ${altMetin}`}>Kalan Adet</div>
+                      <div className="mt-0.5 text-xl font-black tabular-nums text-amber-500">{row.adet}</div>
+                      <div className={`text-[10px] font-bold ${altMetin}`}>adet</div>
                     </div>
                   </div>
                   <div className={`mt-3 h-1.5 overflow-hidden rounded-full ${koyu ? 'bg-slate-700' : 'bg-slate-200'}`}>
@@ -1477,6 +1550,46 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
           </div>
         )}
       </div>
+
+      {onayTarget && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4"
+          role="alertdialog"
+          aria-modal="true"
+          aria-label={onayTarget.baslik}
+        >
+          <button
+            type="button"
+            aria-label="Vazgeç"
+            onClick={() => setOnayTarget(null)}
+            className="absolute inset-0 h-full w-full cursor-default bg-black/60 backdrop-blur-sm"
+          />
+          <div
+            className={`relative w-full max-w-sm rounded-2xl border p-4 shadow-2xl ${
+              koyu ? 'border-slate-700 bg-[#0B132B]' : 'border-slate-200 bg-white'
+            }`}
+          >
+            <h3 className={`text-sm font-black ${metin}`}>{onayTarget.baslik}</h3>
+            <p className={`mt-2 text-xs leading-relaxed ${altMetin}`}>{onayTarget.aciklama}</p>
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
+              <button type="button" className={btnYardimci} onClick={() => setOnayTarget(null)}>
+                Vazgeç
+              </button>
+              <button
+                type="button"
+                className={btn}
+                onClick={() => {
+                  const onayla = onayTarget.onayla;
+                  setOnayTarget(null);
+                  onayla();
+                }}
+              >
+                <ShieldCheck className="h-4 w-4" /> Kalite Kontrole Gönder
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

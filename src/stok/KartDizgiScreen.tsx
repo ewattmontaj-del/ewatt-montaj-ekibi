@@ -1078,24 +1078,50 @@ export const KartDizgiScreen: React.FC<Props> = ({
                 }}
                 className="flex cursor-pointer flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-700/60 bg-gray-900/40 p-3 transition-colors hover:border-[#2ED9A0]/50 hover:bg-[#0e1b33]/60"
               >
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <div className="truncate text-xs font-bold text-white" title={row.part_ad}>
-                      {row.part_ad}{row.part_kod ? ` · ${row.part_kod}` : ''}
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-bold uppercase tracking-wide text-gray-500">
+                        Tam Model / Kart İsmi
+                      </div>
+                      <div className="break-words text-xs font-black text-white" title={row.part_ad || 'Parça'}>
+                        {row.part_ad?.trim() || 'Parça'}
+                      </div>
                     </div>
                     <KisaDurumRozeti durum="smd_ara_stokta" />
                   </div>
-                  <div className="mt-0.5 font-mono text-[10px] tabular-nums text-gray-500">
-                    Son SMD paketi: {row.son_takip_kodu || '—'}
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-gray-500">
+                    <span>Kart Kodu:</span>
+                    {row.part_kod?.trim() ? (
+                      <span className="break-all font-mono font-bold text-amber-300">{row.part_kod}</span>
+                    ) : (
+                      <span className="font-mono font-bold">—</span>
+                    )}
+                    <span className="font-mono tabular-nums text-gray-500">
+                      Son SMD paketi: {row.son_takip_kodu || '—'}
+                    </span>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}>
-                  <span className="rounded-lg bg-amber-500/10 px-2 py-1 text-xs font-black tabular-nums text-amber-400">
-                    {row.adet} adet bekliyor
-                  </span>
+                  <div className="text-right">
+                    <div className="text-[10px] font-bold uppercase tracking-wide text-gray-500">Kalan Adet</div>
+                    <span className="rounded-lg bg-amber-500/10 px-2 py-1 text-xs font-black tabular-nums text-amber-400">
+                      {row.adet} adet
+                    </span>
+                  </div>
                   {isStokAdmin && (
-                    <button type="button" onClick={() => openAraStok(row)} className={btnPrimary}>
-                      <Truck className="h-3.5 w-3.5" /> DIP Dizgiye Gönder
+                    <button
+                      type="button"
+                      onClick={() => openAraStok(row)}
+                      disabled={Number(row.adet) <= 0}
+                      title={
+                        Number(row.adet) <= 0
+                          ? 'Ara stok bakiyesi 0 adet; DIP başlatılamaz.'
+                          : 'Ara stoktan DIP\'e devir — paket "Teslim Bekliyor" durumunda açılır'
+                      }
+                      className={`${btnPrimary} disabled:bg-gray-700 disabled:text-gray-400`}
+                    >
+                      <Truck className="h-3.5 w-3.5" /> DIP\'e Devir (Teslim Bekliyor)
                     </button>
                   )}
                   <ChevronRight className="h-4 w-4 shrink-0 text-gray-500" aria-hidden="true" />
@@ -1206,22 +1232,50 @@ export const KartDizgiScreen: React.FC<Props> = ({
                     }}
                     className="flex cursor-pointer flex-wrap items-center justify-between gap-2 p-3 transition-colors hover:bg-[#0e1b33]/50 sm:p-4"
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <b className="break-words text-xs text-white" title={row.part_ad}>{row.part_ad}</b>
+                        <div className="min-w-0">
+                          <div className="text-[10px] font-bold uppercase tracking-wide text-gray-500">
+                            Tam Model / Kart İsmi
+                          </div>
+                          <b className="break-words text-xs text-white" title={row.part_ad || 'Parça'}>
+                            {row.part_ad?.trim() || 'Parça'}
+                          </b>
+                        </div>
                         <KisaDurumRozeti durum="smd_ara_stokta" />
                       </div>
-                      <div className="mt-0.5 font-mono text-[10px] tabular-nums text-gray-500">
-                        Son SMD paketi: {row.son_takip_kodu || '—'}
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-gray-500">
+                        <span>Kart Kodu:</span>
+                        {row.part_kod?.trim() ? (
+                          <span className="break-all font-mono font-bold text-amber-300">{row.part_kod}</span>
+                        ) : (
+                          <span className="font-mono font-bold">—</span>
+                        )}
+                        <span className="font-mono tabular-nums text-gray-500">
+                          Son SMD paketi: {row.son_takip_kodu || '—'}
+                        </span>
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}>
-                      <span className="rounded-lg bg-amber-500/10 px-2 py-1 text-xs font-black tabular-nums text-amber-400">
-                        {row.adet} adet
-                      </span>
+                      <div className="text-right">
+                        <div className="text-[10px] font-bold uppercase tracking-wide text-gray-500">Kalan Adet</div>
+                        <span className="rounded-lg bg-amber-500/10 px-2 py-1 text-xs font-black tabular-nums text-amber-400">
+                          {row.adet} adet
+                        </span>
+                      </div>
                       {isStokAdmin && (
-                        <button type="button" onClick={() => openAraStok(row)} className={btnPrimary}>
-                          <Truck className="h-3.5 w-3.5" /> DIP Başlat
+                        <button
+                          type="button"
+                          onClick={() => openAraStok(row)}
+                          disabled={Number(row.adet) <= 0}
+                          title={
+                            Number(row.adet) <= 0
+                              ? 'Ara stok bakiyesi 0 adet; DIP başlatılamaz.'
+                              : 'Ara stoktan DIP\'e devir — paket "Teslim Bekliyor" durumunda açılır'
+                          }
+                          className={`${btnPrimary} disabled:bg-gray-700 disabled:text-gray-400`}
+                        >
+                          <Truck className="h-3.5 w-3.5" /> DIP\'e Devir (Teslim Bekliyor)
                         </button>
                       )}
                       <ChevronRight className="h-4 w-4 shrink-0 text-gray-500" aria-hidden="true" />
@@ -1843,7 +1897,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
                     }}
                     className={btnPrimary}
                   >
-                    <ArrowRight className="h-3.5 w-3.5" /> Aşamayı İlerlet — DIP
+                    <ArrowRight className="h-3.5 w-3.5" /> DIP\'e Devir (Teslim Bekliyor)
                   </button>
                 )}
               </div>
@@ -2098,7 +2152,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
       <Modal
         open={isStokAdmin && !!araStokTarget}
         onClose={() => setAraStokTarget(null)}
-        title="DIP Ara Stoktan DIP Dizgiye Gönder"
+        title="DIP Ara Stoktan DIP\'e Devir (Teslim Bekliyor)"
         subtitle={araStokTarget ? `${araStokTarget.part_ad} · mevcut bakiye ${araStokTarget.adet} adet` : ''}
         footer={
           <>
@@ -2106,15 +2160,15 @@ export const KartDizgiScreen: React.FC<Props> = ({
               Kapat
             </button>
             <button onClick={() => void handleAraStokCek()} className={btnPrimary} disabled={araStokSaving}>
-              {araStokSaving ? 'Gönderiliyor...' : 'Adedi Çek ve DIP Başlat'}
+              {araStokSaving ? 'Gönderiliyor...' : 'Adedi Çek ve DIP\'e Devir Et'}
             </button>
           </>
         }
       >
         <div className="space-y-3">
           <div className="rounded-xl border border-[#2D9CDB]/25 bg-[#0e1b33]/60 p-3 text-[11px] text-gray-300">
-            Girilen adet ara stok bakiyesinden otomatik düşülür ve yeni DIP dizgi paketi
-            <b className="text-white"> Dizgi Atölyesi </b> ekranına canlı düşer. Atölyeye sesli/push bildirim gider.
+            Girilen adet ara stok bakiyesinden düşülür ve yeni DIP dizgi paketi <b className="text-white">Teslim Bekliyor (dip_devredildi)</b> durumunda oluşturulur.
+            Atölye paketi teslim alıp "DIP Paketi Teslim Al ve Dizgiyi Başlat" butonuyla <b>DIP İşlemde</b> aşamasına ilerletir.
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Çekilecek Adet" required hint="Mevcut bakiyeyi aşamazsınız.">
