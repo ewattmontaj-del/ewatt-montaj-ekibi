@@ -93,8 +93,17 @@ export interface StockMovementRecord {
   createdAt: string;
 }
 
-// E-posta tabanlı eski roller korunur; dizgi atölyesi ayrı bir görevdir.
-export type UserRole = 'Müdür' | 'Yönetici' | 'Montaj Ekibi' | 'admin' | 'montaj' | 'dizgi';
+// E-posta tabanlı eski roller korunur; dizgi atölyesi alt birimleri ayrı görevlerdir.
+// 'dizgi' eski/general atölye hesabıdır; 'smd' ve 'dip' hedefli bildirim birimleridir.
+export type UserRole =
+  | 'Müdür'
+  | 'Yönetici'
+  | 'Montaj Ekibi'
+  | 'admin'
+  | 'montaj'
+  | 'dizgi'
+  | 'smd'
+  | 'dip';
 export type UserApprovalStatus = 'approved' | 'pending' | 'rejected';
 export type UserTheme = 'dark' | 'light';
 

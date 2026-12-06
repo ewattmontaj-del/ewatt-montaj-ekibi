@@ -1222,40 +1222,6 @@ export async function fetchDizgiEmirleri(): Promise<StokDizgi[]> {
   }));
 }
 
-export interface DizgiEmriInput {
-  partId: string;
-  adet: number;
-  firmaSorumlu: string;
-}
-
-/** Yeni dizgi iş paketi: takip kodu ve public_token veritabanında üretilir. */
-export async function createDizgiEmri(input: DizgiEmriInput): Promise<StokDizgi> {
-  requireStokAdmin();
-  const adet = Math.trunc(Number(input.adet) || 0);
-  if (adet <= 0) throw new Error('Adet 0’dan büyük olmalıdır.');
-
-  const { data, error } = await supabase
-    .from('stok_kart_dizgi')
-    .insert({
-      part_id: input.partId,
-      adet,
-      firma_sorumlu: input.firmaSorumlu.trim() || DIZGI_FASON_VARSAYILAN,
-      durum: 'gonderildi',
-      durum_gecmisi: [
-        {
-          zaman: new Date().toISOString(),
-          asama: 'gonderildi',
-          not: 'Dizgi iş paketi oluşturuldu.',
-          yapan: 'EWatt',
-        },
-      ],
-    })
-    .select('*, stok_parts(ad, kod)')
-    .single();
-  if (error) fail(error, 'Dizgi iş paketi oluşturulamadı.');
-  return data as StokDizgi;
-}
-
 /** Dış link: giriş yapmadan iş paketini okur. */
 export async function getDizgiPublic(token: string): Promise<DizgiPublicKayit> {
   const { data, error } = await supabase.rpc('stok_dizgi_public_get', {

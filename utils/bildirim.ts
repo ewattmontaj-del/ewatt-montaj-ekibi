@@ -52,8 +52,12 @@ async function post(body: Record<string, unknown>): Promise<BildirimSonucu> {
   }
 }
 
-export async function bildirimGonder(tip: string, detay: string) {
-  return post({ tip, detay });
+export async function bildirimGonder(
+  tip: string,
+  detay: string,
+  ek?: Record<string, unknown>
+) {
+  return post({ tip, detay, ...(ek || {}) });
 }
 
 /**

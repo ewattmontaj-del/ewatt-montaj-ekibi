@@ -333,6 +333,8 @@ export const ApprovalManagement: React.FC<ApprovalManagementProps> = ({
 
   const roleValueForSelect = (role?: string): UserRole => {
     const normalized = normalizeRole(role);
+    if (normalized === 'smd') return 'smd';
+    if (normalized === 'dip') return 'dip';
     if (normalized === 'dizgi' || normalized === 'dizgi atölyesi') return 'dizgi';
     if (normalized === 'montaj' || normalized === 'montaj ekibi') return 'Montaj Ekibi';
     return 'Müdür';

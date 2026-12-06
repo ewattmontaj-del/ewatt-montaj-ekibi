@@ -33,7 +33,7 @@ import { ShippingModal } from './components/ShippingModal';
 import { CustomerTrackingPage } from './components/CustomerTrackingPage';
 import { DizgiTrackingPage } from './components/DizgiTrackingPage';
 import { DizgiPortalPage } from './stok/DizgiPortalPage';
-import { isDizgiRole } from './lib/roles';
+import { isDizgiRole, notificationUnit } from './lib/roles';
 import { ServiceReceiptModal } from './components/ServiceReceiptModal';
 import { Siparisler } from './components/Siparisler';
 import { AuthScreen } from './components/AuthScreen';
@@ -266,15 +266,12 @@ export default function App() {
   // Bildirim izni ve Web Push aboneliği girişten sonra istenir.
   // İzin verilmezse yalnızca uygulama içi bildirimler kullanılır.
   useEffect(() => {
-    // Bildirim kapsamı tek noktada belirlenir: Dizgi Atölyesi yalnızca dizgi
-    // bildirimlerini görür/ses alır; diğer rollerde liste olduğu gibi kalır.
-    setNotificationAudience(user && isDizgiRole(user.role) ? 'dizgi' : 'all');
+    // Bildirim kapsamı tek noktada belirlenir: her rol yalnızca kendi birimine
+    // hedeflenen dizgi bildirimlerini görür/ses alır; genel bildirimler herkese
+    // görünür. Eski `dizgi` hesabı hem SMD hem DIP akışını izler.
+    setNotificationAudience(user ? notificationUnit(user.role) : 'all');
     if (user) {
-      void enablePushForUser(
-        user.id,
-        user.email,
-        isDizgiRole(user.role) ? 'dizgi' : user.role || ''
-      );
+      void enablePushForUser(user.id, user.email, user.role || '');
     } else {
       void disablePushForUser();
     }

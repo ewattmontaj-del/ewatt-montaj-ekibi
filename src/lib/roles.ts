@@ -1,11 +1,16 @@
-export type UserRole = 'admin' | 'montaj' | 'dizgi';
+export type UserRole = 'admin' | 'montaj' | 'dizgi' | 'smd' | 'dip';
 
 /** Kayıt / Onay Yönetimi'nde kullanılan tek görev listesi. */
 export const ROLE_OPTIONS = [
   { value: 'Montaj Ekibi', label: 'Montaj Ekibi' },
   { value: 'Müdür', label: 'Müdür / Yönetici' },
-  { value: 'dizgi', label: 'Dizgi Atölyesi' },
+  { value: 'smd', label: 'SMD Atölyesi' },
+  { value: 'dip', label: 'DIP Dizgi' },
+  { value: 'dizgi', label: 'Dizgi Atölyesi (Genel)' },
 ] as const;
+
+/** Bildirim hedeflemesinde kullanılan birim etiketi. */
+export type BildirimBirimi = 'smd' | 'dip' | 'dizgi' | 'montaj' | 'yonetici';
 
 /** Değiştirilemez kalıcı yönetici hesabı. DB'den farklı rol gelse bile istemci admin olarak çözümler. */
 export const PERMANENT_ADMIN_EMAIL = 'ewattmontaj@gmail.com';
@@ -51,13 +56,44 @@ export function normalizeRole(role?: string | null): string {
 
 /** Dizgi atölyesi hesabı: uygulama içinde yalnızca dizgi ekranına erişir. */
 export function isDizgiRole(role?: string | null): boolean {
-  return normalizeRole(role) === 'dizgi' || normalizeRole(role) === 'dizgi atölyesi';
+  const normalized = normalizeRole(role);
+  return (
+    normalized === 'dizgi' ||
+    normalized === 'dizgi atölyesi' ||
+    normalized === 'smd' ||
+    normalized === 'dip'
+  );
+}
+
+/** SMD Atölyesi alt birimi. */
+export function isSmdRole(role?: string | null): boolean {
+  return normalizeRole(role) === 'smd';
+}
+
+/** DIP Dizgi alt birimi. */
+export function isDipRole(role?: string | null): boolean {
+  return normalizeRole(role) === 'dip';
+}
+
+/**
+ * Rolü bildirim birimine çevirir.
+ * Eski `dizgi` hesabı genel atölyedir; hem SMD hem DIP bildirimlerini görür.
+ */
+export function notificationUnit(role?: string | null): BildirimBirimi {
+  const normalized = normalizeRole(role);
+  if (normalized === 'smd' || normalized.includes('smd')) return 'smd';
+  if (normalized === 'dip' || normalized.includes('dip')) return 'dip';
+  if (normalized === 'dizgi' || normalized.includes('dizgi')) return 'dizgi';
+  if (normalized === 'montaj' || normalized.includes('montaj')) return 'montaj';
+  return 'yonetici';
 }
 
 /** Kullanıcıya gösterilen görev etiketi; veritabanındaki ham değer asla sızmaz. */
 export function roleLabel(role?: string | null): string {
   const normalized = normalizeRole(role);
-  if (normalized === 'dizgi' || normalized === 'dizgi atölyesi') return 'Dizgi Atölyesi';
+  if (normalized === 'smd') return 'SMD Atölyesi';
+  if (normalized === 'dip') return 'DIP Dizgi';
+  if (normalized === 'dizgi' || normalized === 'dizgi atölyesi') return 'Dizgi Atölyesi (Genel)';
   if (normalized === 'montaj') return 'Montaj Ekibi';
   if (normalized === 'admin' || normalized === 'yönetici') return 'Müdür / Yönetici';
   if (normalized === 'müdür') return 'Müdür / Yönetici';

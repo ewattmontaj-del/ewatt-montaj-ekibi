@@ -19,7 +19,7 @@
  * durur. İstemciye asla gönderilmez.
  * ============================================================================
  */
-import { isDizgiRole } from './lib/roles';
+import { isDizgiRole, notificationUnit } from './lib/roles';
 
 export interface PushResult {
   ok: boolean;
@@ -497,6 +497,13 @@ export async function initPushForUser(
     hamRol === 'Müdür' ||
     hamRol === 'admin';
   const role = isDizgi ? 'dizgi' : isAdmin ? 'admin' : 'technician';
+  // Hedefli bildirimler için ayrıntılı birim etiketi: smd / dip / dizgi /
+  // montaj / yonetici. Eski `role` etiketi geriye dönük uyumluluk için kalır.
+  const birim = notificationUnit(hamRol);
+  const kaliteKontrolHedefi = birim === 'montaj' || birim === 'yonetici';
+  // Eski genel `dizgi` hesabı hem SMD hem DIP akışını izler.
+  const smdAkisi = birim === 'smd' || birim === 'dizgi';
+  const dipAkisi = birim === 'dip' || birim === 'dizgi';
   try {
     // Sunucu filtreleriyle BİREBİR eşleşen etiketler. Bunlar olmadan
     // `approved = true` / `user_id != actor` / `role != dizgi` filtreleri
@@ -505,9 +512,16 @@ export async function initPushForUser(
       user_id: userId,
       email: String(tags?.email || '').trim(),
       role,
+      birim,
+      // Hedefli akış etiketleri: yalnız ilgili atölye cihazı eşleşir.
+      smd: smdAkisi ? 'true' : 'false',
+      dip: dipAkisi ? 'true' : 'false',
+      // Kalite kontrol beklemesi yalnız Montaj Ekibi + Müdür/Yönetici'ye gider.
+      kk: kaliteKontrolHedefi ? 'true' : 'false',
       approved: String(tags?.approvalStatus || '') === 'approved' ? 'true' : 'false',
       // Geriye dönük uyumluluk: eski cihazlarda bu anahtarlar kullanılıyordu.
       ewatt_role: role,
+      ewatt_birim: birim,
       ewatt_user_id: userId,
       ewatt_name: String(tags?.fullName || '').slice(0, 60),
     });

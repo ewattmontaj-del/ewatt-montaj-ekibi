@@ -3,8 +3,10 @@
  *
  * - Yalnızca giriş yapmış VE onaylanmış kullanıcı bildirim gönderebilir.
  * - REST API anahtarı process.env içinde kalır; istemciye hiç gönderilmez.
- * - `category === 'dizgi'` ise yalnızca `role = dizgi`, aksi halde
- *   `role != dizgi` etiketli onaylı cihazlara gönderilir.
+ * - `category === 'dizgi'` ise hedef birim etiketine göre gönderilir:
+ *   `target = smd | dip` → ilgili atölye (+ eski genel `dizgi`),
+ *   `target = kk` → Montaj Ekibi + Müdür/Yönetici. Hedef yoksa eski davranış
+ *   (`role = dizgi`) korunur.
  * - İşlemi yapan kişinin kendi cihazı dışlanır; test isteğinde dışlanmaz.
  * - OneSignal App ayarındaki `chrome_web_origin` gerekiyorsa REST API ile
  *   otomatik olarak canlı site adresine çekilir (panel ayarı gerekmez).
@@ -137,6 +139,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   const title = test ? 'EWATT Test Bildirimi' : String(payload.title || baslik).slice(0, 120);
   const message = (detay || `Bildirim sistemi testi · ${new Date().toLocaleString('tr-TR')}`).slice(0, 500);
   const dizgiBildirimi = tip === 'dizgi' || payload.category === 'dizgi';
+  const hamHedef = String(payload.target || payload.hedef || '').trim().toLowerCase();
+  const hedef: '' | 'smd' | 'dip' | 'kk' =
+    hamHedef === 'smd' || hamHedef === 'dip' || hamHedef === 'kk' ? hamHedef : '';
 
   // İstemci (Test Bildirimi butonu) bu cihazın OneSignal Subscription ID'sini
   // gönderir. Geçerliyse filtre yerine doğrudan bu abonelik hedeflenir; bu,
@@ -152,10 +157,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
   // Onaylı kullanıcılar + rol hedeflemesi. İşlemi yapanın kendi cihazı
   // dışlanır; test isteğinde kullanıcı kendi cihazını görmek ister.
+  // OneSignal filtreleri düz (parantezsiz) değerlendirildiği için her hedef
+  // tek bir eşleşme koşuluyla kurulur; istemci `birim` / `kk` etiketlerini
+  // girişte yazar.
   const filters: Array<Record<string, string>> = [
     { field: 'tag', key: 'approved', relation: '=', value: 'true' },
-    { field: 'tag', key: 'role', relation: dizgiBildirimi ? '=' : '!=', value: 'dizgi' },
   ];
+  if (hedef === 'smd' || hedef === 'dip') {
+    // Yalnız ilgili atölye. Eski genel `dizgi` hesabı cihaz etiketinde
+    // `smd` / `dip` akış etiketlerinin ikisini de taşır.
+    filters.push({ field: 'tag', key: hedef, relation: '=', value: 'true' });
+  } else if (hedef === 'kk') {
+    // Kalite kontrol beklemesi yalnız Montaj Ekibi + Müdür/Yönetici'ye gider.
+    filters.push({ field: 'tag', key: 'kk', relation: '=', value: 'true' });
+  } else {
+    filters.push({
+      field: 'tag',
+      key: 'role',
+      relation: dizgiBildirimi ? '=' : '!=',
+      value: 'dizgi',
+    });
+  }
   if (!test) {
     filters.push({ field: 'tag', key: 'user_id', relation: '!=', value: user.id });
   }
@@ -201,6 +223,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       source: 'ewatt',
       tip,
       category: dizgiBildirimi ? 'dizgi' : 'genel',
+      target: hedef || null,
       tab: sekme,
       sound: 'default',
       vibration: [200, 100, 200],

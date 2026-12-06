@@ -21,7 +21,6 @@ import {
   Search,
   ShieldCheck,
   Sun,
-  Truck,
   X,
   Zap,
 } from 'lucide-react';
@@ -39,23 +38,23 @@ import {
   getAppNotifications,
   getUnreadCount,
   markAllRead,
+  notifyApp,
   onAppNotificationsChange,
   setNotificationAudience,
   startNotificationSync,
+  type NotificationAudience,
 } from '../lib/appNotifications';
+import { notificationUnit } from '../lib/roles';
 import { formatDateTimeTR } from '../utils/dateFormat';
 import { normalizeSerialSearch } from '../utils/serialNormalize';
 import { testBildirimGonder } from '../../utils/bildirim';
 import { formatDateTime } from './ui';
 import {
-  dizgiAksiyonEtiketi,
-  dizgiAsamaSirasi,
   dizgiBolumGrubu,
   dizgiDurumLabel,
   dizgiFirmaAdi,
   dizgiOzetHesapla,
   dizgiPortalAktifMi,
-  dizgiSonrakiAdim,
 } from './dizgi';
 import {
   aboneDizgiPortal,
@@ -78,24 +77,123 @@ interface DizgiPortalPageProps {
 
 const THEME_KEY = 'ewatt_dizgi_theme';
 const TAMAMLANAN_DURUMLAR = ['ewatt_devredildi', 'stok_onaylandi'];
+
+/**
+ * Portal adım kutuları. Tek akış: SMD → DIP Ara Stok → DIP → KK.
+ * `smd_teslim_alindi`/`smd_diziliyor` aynı SMD adımında, `smd_ara_stokta`
+ * DIP ara stok adımında gösterilir.
+ */
 const PORTAL_ADIMLAR = [
-  'gonderildi',
-  'smd_teslim_alindi',
-  'smd_diziliyor',
-  'smd_ara_stokta',
-  'dip_devredildi',
-  'dip_diziliyor',
-  'ewatt_devredildi',
+  'Kartlar Teslim Alındı',
+  'SMD Diziliyor',
+  'DIP Ara Stokta',
+  'DIP Diziliyor',
+  'Kalite Kontrol (EWATT Montaj Ekibi)',
 ] as const;
-const ADIM_DOLU_RENK = [
-  'bg-sky-500',
-  'bg-sky-500',
-  'bg-sky-500',
-  'bg-amber-500',
-  'bg-violet-500',
-  'bg-violet-500',
-  'bg-emerald-500',
-];
+
+/** Durum → aktif adım indeksi. 5 = tüm adımlar tamamlandı. */
+function portalAdimIndex(durum: string | null | undefined): number {
+  switch (durum) {
+    case 'gonderildi':
+      return 0;
+    case 'smd_teslim_alindi':
+    case 'smd_diziliyor':
+      return 1;
+    case 'smd_ara_stokta':
+      return 2;
+    case 'dip_devredildi':
+    case 'dip_diziliyor':
+      return 3;
+    case 'ewatt_devredildi':
+      return 4;
+    case 'stok_onaylandi':
+      return 5;
+    default:
+      return 0;
+  }
+}
+
+/** Profesyonel adım kutucukları: geçmiş yeşil, aktif mavi, gelecek pasif. */
+function PortalAdimKutulari({ durum, koyu }: { durum: string | null | undefined; koyu: boolean }) {
+  const aktifIndex = portalAdimIndex(durum);
+  return (
+    <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-5">
+      {PORTAL_ADIMLAR.map((baslik, index) => {
+        const tamamlandi = aktifIndex > index;
+        const aktif = aktifIndex === index;
+        return (
+          <div
+            key={baslik}
+            title={baslik}
+            className={`min-w-0 rounded-xl border p-2.5 transition-colors ${
+              tamamlandi
+                ? koyu
+                  ? 'border-emerald-400/50 bg-emerald-400/10'
+                  : 'border-emerald-300 bg-emerald-50'
+                : aktif
+                  ? koyu
+                    ? 'border-sky-400/70 bg-sky-400/10 ring-2 ring-sky-400/30'
+                    : 'border-sky-400 bg-sky-50 ring-2 ring-sky-400/30'
+                  : koyu
+                    ? 'border-slate-700 bg-slate-800/40 opacity-70'
+                    : 'border-slate-200 bg-slate-50 opacity-70'
+            }`}
+          >
+            <div className="flex items-center gap-1.5">
+              <span
+                className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-[10px] font-black ${
+                  tamamlandi
+                    ? 'bg-emerald-500 text-white'
+                    : aktif
+                      ? 'bg-sky-500 text-white'
+                      : koyu
+                        ? 'bg-slate-700 text-slate-300'
+                        : 'bg-slate-200 text-slate-600'
+                }`}
+              >
+                {tamamlandi ? <CheckCircle2 className="h-3.5 w-3.5" /> : index + 1}
+              </span>
+              <span
+                className={`min-w-0 text-[10px] font-bold leading-tight ${
+                  tamamlandi
+                    ? koyu
+                      ? 'text-emerald-200'
+                      : 'text-emerald-800'
+                    : aktif
+                      ? koyu
+                        ? 'text-sky-200'
+                        : 'text-sky-800'
+                      : koyu
+                        ? 'text-slate-400'
+                        : 'text-slate-500'
+                }`}
+              >
+                {baslik}
+              </span>
+            </div>
+            <div
+              className={`mt-1.5 text-[9px] font-black tracking-[0.08em] ${
+                tamamlandi
+                  ? koyu
+                    ? 'text-emerald-300'
+                    : 'text-emerald-700'
+                  : aktif
+                    ? koyu
+                      ? 'text-sky-300'
+                      : 'text-sky-700'
+                    : koyu
+                      ? 'text-slate-500'
+                      : 'text-slate-400'
+              }`}
+            >
+              {tamamlandi ? 'TAMAMLANDI' : aktif ? 'ŞU AN' : 'BEKLİYOR'}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 function temaBaslat(): Tema {
   try {
@@ -203,6 +301,8 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
   const [hata, setHata] = useState<string | null>(null);
   const [islemYapiliyor, setIslemYapiliyor] = useState<string | null>(null);
   const [notlar, setNotlar] = useState<Record<string, string>>({});
+  /** `smd_ara_stokta` paketlerinde DIP'e alınacak kısmi adet. */
+  const [dipAdetler, setDipAdetler] = useState<Record<string, string>>({});
   const [izinDurumu, setIzinDurumu] = useState('');
   const [bildirimPanel, setBildirimPanel] = useState(false);
   const [bildirimVersion, setBildirimVersion] = useState(0);
@@ -217,13 +317,10 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
   const [arama, setArama] = useState('');
   const [detayTarget, setDetayTarget] = useState<{ tur: 'paket' | 'araStok'; id: string } | null>(null);
   const [etiketTarget, setEtiketTarget] = useState<{ tur: 'paket' | 'araStok'; id: string } | null>(null);
-  const [onayTarget, setOnayTarget] = useState<{
-    baslik: string;
-    aciklama: string;
-    onayla: () => void;
-  } | null>(null);
 
   const koyu = tema === 'dark';
+  /** Bu oturumun bildirim birimi (smd / dip / dizgi / montaj / yonetici). */
+  const bildirimKapsami: NotificationAudience = user ? notificationUnit(user.role) : 'dizgi';
 
   useEffect(() => {
     if (theme) {
@@ -241,14 +338,14 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
   // Tek bildirim merkezi: kapsam yalnızca dizgi, canlı akış ve yerel geçmiş
   // bu portalda abone edilir (üst zil dizgi hesabında zaten gizli).
   useEffect(() => {
-    setNotificationAudience('dizgi');
+    setNotificationAudience(bildirimKapsami);
     const off = onAppNotificationsChange(() => setBildirimVersion((v) => v + 1));
     const stop = startNotificationSync();
     return () => {
       off();
       stop();
     };
-  }, []);
+  }, [bildirimKapsami]);
 
   useEffect(() => {
     if (!bildirimPanel) return;
@@ -301,11 +398,20 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
           ? `DIP Ara Stoğa yeni bakiye: ${kayit.part_ad} · ${kayit.adet} adet`
           : `${kayit.takip_kodu || 'Yeni iş'} · ${kayit.adet} adet · ${dizgiDurumLabel(kayit.durum || '')}`;
         const baslik = 'EWATT | STK • MFG • SRV — Dizgi Atölyesi — Yeni Talimat';
+        const hedef: 'smd' | 'dip' | 'kk' =
+          kayit.kayit_turu === 'ara_stok'
+            ? 'dip'
+            : ['gonderildi', 'smd_teslim_alindi', 'smd_diziliyor'].includes(kayit.durum || '')
+              ? 'smd'
+              : kayit.durum === 'ewatt_devredildi'
+                ? 'kk'
+                : 'dip';
         uyar(baslik, yeni);
         // Ses + tarayıcı uyarısının yanında tek bildirim geçmişine de yazılır.
         addLocalAppNotification({
           type: 'order',
           category: 'dizgi',
+          target: hedef,
           title: baslik,
           body: yeni,
           actor: 'Dizgi Atölyesi',
@@ -435,13 +541,30 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
       : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
   }`;
 
-  const calistir = async (id: string, islem: () => Promise<unknown>, mesaj: string) => {
+  const calistir = async (
+    id: string,
+    islem: () => Promise<unknown>,
+    mesaj: string,
+    bildirim?: { target: 'smd' | 'dip' | 'kk'; title: string; body: string }
+  ) => {
     setIslemYapiliyor(id);
     setHata(null);
     try {
       await islem();
       await yukle(true);
-      uyar('EWATT | STK • MFG • SRV — Dizgi Atölyesi', mesaj);
+      if (bildirim) {
+        // Hedefli birim bildirimi: yalnız ilgili atölye/ekip listesi ve push'u.
+        notifyApp({
+          type: 'status',
+          category: 'dizgi',
+          target: bildirim.target,
+          title: bildirim.title,
+          body: bildirim.body,
+          actor: user?.fullName || 'Dizgi Atölyesi',
+        });
+      } else {
+        uyar('EWATT | STK • MFG • SRV — Dizgi Atölyesi', mesaj);
+      }
     } catch (err: any) {
       setHata(err?.message || 'İşlem tamamlanamadı.');
     } finally {
@@ -457,13 +580,13 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
     const izin = await requestPushPermission();
     if (izin) {
       await initPushForUser(user?.id || 'ewatt-dizgi-atolye', {
-        role: 'dizgi',
+        role: user?.role || 'dizgi',
         email: user?.email || '',
         fullName: user?.fullName || 'Dizgi Atölyesi',
-        isFounder: false,
+        isFounder: !!user?.isFounder,
         approvalStatus: user?.approvalStatus || 'approved',
       });
-      setIzinDurumu('Bildirimler açık. Yalnızca dizgi talimatlarında uyarı alacaksınız.');
+      setIzinDurumu('Bildirimler açık. Yalnızca biriminize gelen dizgi talimatlarında uyarı alacaksınız.');
     } else {
       setIzinDurumu(`Bildirim izni: ${getPushPermissionState()}`);
     }
@@ -485,14 +608,179 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
 
   const dizgiBildirimleri = useMemo(() => {
     void bildirimVersion;
-    return getAppNotifications('dizgi').slice(0, 20);
-  }, [bildirimVersion]);
+    return getAppNotifications(bildirimKapsami).slice(0, 20);
+  }, [bildirimVersion, bildirimKapsami]);
   const okunmamisDizgi = useMemo(() => {
     void bildirimVersion;
-    return getUnreadCount('dizgi');
-  }, [bildirimVersion]);
+    return getUnreadCount(bildirimKapsami);
+  }, [bildirimVersion, bildirimKapsami]);
 
   const notunuAl = (id: string) => (notlar[id] || '').trim() || null;
+
+  /**
+   * Aktif adıma uygun TEK net aksiyon. Listede ve detay çekmecesinde aynı
+   * bileşen kullanılır; her geçiş ilgili birime hedefli bildirim üretir.
+   */
+  const portalAksiyonAlani = (p: DizgiPortalKayit) => {
+    const anahtar = p.id;
+    const token = p.public_token || '';
+    const mesgul = islemYapiliyor === anahtar;
+    const not = notunuAl(anahtar);
+    const devreDisi = mesgul || !token;
+    const ozet = `${p.takip_kodu || '—'} · ${p.part_ad}`;
+
+    switch (p.durum) {
+      case 'gonderildi':
+        return (
+          <button
+            type="button"
+            className={btn}
+            disabled={devreDisi}
+            onClick={() => void calistir(
+              anahtar,
+              () => updateDizgiPublic(token, 'smd_teslim_alindi', not),
+              `${p.takip_kodu}: Kartlar teslim alındı.`,
+              {
+                target: 'smd',
+                title: 'Kartlar Teslim Alındı',
+                body: `${ozet} · SMD atölyesine teslim edildi.`,
+              }
+            )}
+          >
+            <CheckCircle2 className="h-4 w-4" /> Kartları Teslim Al
+          </button>
+        );
+      case 'smd_teslim_alindi':
+        return (
+          <button
+            type="button"
+            className={btn}
+            disabled={devreDisi}
+            onClick={() => void calistir(
+              anahtar,
+              () => updateDizgiPublic(token, 'smd_diziliyor', not),
+              `${p.takip_kodu}: SMD dizgi başladı.`,
+              {
+                target: 'smd',
+                title: 'SMD Dizgi Başladı',
+                body: `${ozet} · SMD dizgi işlemine alındı.`,
+              }
+            )}
+          >
+            <CheckCircle2 className="h-4 w-4" /> SMD Dizgiyi Başlat
+          </button>
+        );
+      case 'smd_diziliyor':
+        return (
+          <button
+            type="button"
+            className={btn}
+            disabled={devreDisi}
+            onClick={() => void calistir(
+              anahtar,
+              () => tamamlaDizgiSmd(token, 'ara_stok', not),
+              `${p.takip_kodu} DIP ara stoğa alındı.`,
+              {
+                target: 'dip',
+                title: 'SMD Tamamlandı — DIP Ara Stoğa Aktarıldı',
+                body: `${ozet} · SMD tamamlandı, DIP dizgi bekliyor.`,
+              }
+            )}
+          >
+            <Layers3 className="h-4 w-4" /> SMD Tamamlandı → DIP Ara Stoğa Aktar
+          </button>
+        );
+      case 'smd_ara_stokta': {
+        const ham = dipAdetler[anahtar];
+        const secilen = ham === undefined || ham === '' ? p.adet : Math.trunc(Number(ham) || 0);
+        const gecerli = secilen >= 1 && secilen <= p.adet;
+        return (
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <label
+              className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-3 text-xs font-bold ${
+                koyu ? 'border-slate-600 bg-slate-800 text-slate-200' : 'border-slate-300 bg-white text-slate-700'
+              }`}
+            >
+              <span className="whitespace-nowrap text-[10px] uppercase tracking-wide opacity-80">DIP adedi</span>
+              <input
+                type="number"
+                min={1}
+                max={p.adet}
+                inputMode="numeric"
+                value={ham ?? String(p.adet)}
+                onChange={(event) => setDipAdetler((prev) => ({ ...prev, [anahtar]: event.target.value }))}
+                aria-label={`${p.takip_kodu} için DIP'e alınacak adet`}
+                className={`w-16 min-w-0 rounded-lg border px-2 py-1 text-center font-mono text-sm font-black tabular-nums outline-none ${
+                  koyu ? 'border-slate-600 bg-slate-900 text-white' : 'border-slate-300 bg-slate-50 text-slate-900'
+                }`}
+              />
+              <span className="whitespace-nowrap text-[10px] opacity-70">/ {p.adet}</span>
+            </label>
+            <button
+              type="button"
+              className={btn}
+              disabled={devreDisi || !gecerli}
+              onClick={() => void calistir(
+                anahtar,
+                () => updateDizgiPublic(token, 'dip_devredildi', not, secilen),
+                `${p.takip_kodu}: ${secilen} adet DIP dizgiye alındı.`,
+                {
+                  target: 'dip',
+                  title: 'DIP Dizgi Başladı',
+                  body: `${ozet} · ${secilen} adet DIP dizgiye alındı${
+                    secilen < p.adet ? `, ${p.adet - secilen} adet ara stokta bekliyor` : ''
+                  }.`,
+                }
+              )}
+            >
+              <Layers3 className="h-4 w-4" /> DIP Dizgiyi Başlat
+            </button>
+          </div>
+        );
+      }
+      case 'dip_devredildi':
+      case 'dip_diziliyor':
+        return (
+          <button
+            type="button"
+            className={btn}
+            disabled={devreDisi}
+            onClick={() => void calistir(
+              anahtar,
+              () => updateDizgiPublic(token, 'ewatt_devredildi', not),
+              `${p.takip_kodu} kalite kontrole gönderildi.`,
+              {
+                target: 'kk',
+                title: 'DIP Tamamlandı — Kalite Kontrol Bekliyor',
+                body: `${ozet} · DIP tamamlandı, EWATT Montaj Ekibi kalite kontrolü bekleniyor.`,
+              }
+            )}
+          >
+            <ShieldCheck className="h-4 w-4" /> DIP Tamamlandı → Kalite Kontrole Gönder
+          </button>
+        );
+      case 'ewatt_devredildi':
+        return (
+          <button type="button" className={btnYardimci} disabled>
+            <ShieldCheck className="h-4 w-4" /> EWATT Montaj Ekibi — Kalite Kontrol Onayı Bekleniyor
+          </button>
+        );
+      case 'stok_onaylandi':
+        return (
+          <span
+            className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-3 py-2 text-xs font-black ${
+              koyu
+                ? 'border-emerald-400/40 bg-emerald-400/10 text-emerald-200'
+                : 'border-emerald-300 bg-emerald-50 text-emerald-800'
+            }`}
+          >
+            <CheckCircle2 className="h-4 w-4" /> Kalite Kontrol Tamamlandı — Hazır Kart Stoğuna Alındı
+          </span>
+        );
+      default:
+        return <span className={`text-xs font-semibold ${altMetin}`}>Bu paket için atölye adımı yok.</span>;
+    }
+  };
 
   const canliRozet = (
     <span className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-black tracking-wide ${
@@ -541,7 +829,7 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
             {okunmamisDizgi > 0 && (
               <button
                 type="button"
-                onClick={() => markAllRead('dizgi')}
+                onClick={() => markAllRead(bildirimKapsami)}
                 className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold ${
                   koyu ? 'text-emerald-300 hover:bg-emerald-400/10' : 'text-emerald-700 hover:bg-emerald-50'
                 }`}
@@ -882,12 +1170,7 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
           ) : (
             <div className={`divide-y ${koyu ? 'divide-slate-700/70' : 'divide-slate-200'}`}>
               {paketler.map((p) => {
-                const sonraki = dizgiSonrakiAdim(p.durum || '');
-                const smdAsamasinda = p.durum === 'smd_diziliyor';
-                const token = p.public_token || '';
                 const anahtar = p.id;
-                const meşgul = islemYapiliyor === anahtar;
-                const adim = Math.max(0, Math.min(PORTAL_ADIMLAR.length - 1, dizgiAsamaSirasi(p.durum || '')));
                 return (
                   <article
                     key={p.id}
@@ -931,75 +1214,10 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
                       </div>
                     </div>
 
-                    <div className="mt-4">
-                      <div className={`mb-1.5 flex items-center justify-between text-[10px] font-bold ${altMetin}`}>
-                        <span>Süreç ilerlemesi</span>
-                        <span className="tabular-nums">{adim + 1}/{PORTAL_ADIMLAR.length} · {dizgiDurumLabel(PORTAL_ADIMLAR[adim])}</span>
-                      </div>
-                      <div className="flex gap-1">
-                        {PORTAL_ADIMLAR.map((adimDurum, index) => (
-                          <div
-                            key={adimDurum}
-                            title={dizgiDurumLabel(adimDurum)}
-                            className={`h-1.5 flex-1 rounded-full ${
-                              index <= adim
-                                ? ADIM_DOLU_RENK[index]
-                                : koyu ? 'bg-slate-700' : 'bg-slate-200'
-                            }`}
-                          />
-                        ))}
-                      </div>
-                    </div>
+                    <PortalAdimKutulari durum={p.durum} koyu={koyu} />
 
                     <div className="mt-4 flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}>
-                      {smdAsamasinda ? (
-                        <>
-                          <button
-                            type="button"
-                            className={btn}
-                            disabled={meşgul || !token}
-                            onClick={() => void calistir(
-                              anahtar,
-                              () => tamamlaDizgiSmd(token, 'ara_stok', notunuAl(anahtar)),
-                              `${p.takip_kodu} DIP ara stoğa alındı.`
-                            )}
-                          >
-                            <Layers3 className="h-4 w-4" /> SMD Tamamlandı → DIP Ara Stoğa Aktar
-                          </button>
-                          <button
-                            type="button"
-                            className={btnYardimci}
-                            disabled={meşgul || !token}
-                            onClick={() => setOnayTarget({
-                              baslik: 'Emin misiniz?',
-                              aciklama: `${p.takip_kodu || '—'} doğrudan DIP dizgiye devredilecek; DIP ara stok bakiyesine eklenmeyecek.`,
-                              onayla: () => void calistir(
-                                anahtar,
-                                () => tamamlaDizgiSmd(token, 'direkt', notunuAl(anahtar)),
-                                `${p.takip_kodu} doğrudan DIP dizgiye devredildi.`
-                              ),
-                            })}
-                          >
-                            <Truck className="h-4 w-4" /> Direkt DIP Dizgiye Geçir
-                          </button>
-                        </>
-                      ) : sonraki ? (
-                        <button
-                          type="button"
-                          className={btn}
-                          disabled={meşgul || !token}
-                          onClick={() => void calistir(
-                            anahtar,
-                            () => updateDizgiPublic(token, sonraki.durum, notunuAl(anahtar)),
-                            `${p.takip_kodu}: ${dizgiAksiyonEtiketi(p.durum || '', sonraki.label)}`
-                          )}
-                        >
-                          <CheckCircle2 className="h-4 w-4" />{' '}
-                          {dizgiAksiyonEtiketi(p.durum || '', sonraki.label)}
-                        </button>
-                      ) : (
-                        <span className={`text-xs font-semibold ${altMetin}`}>Bu paket için atölye adımı yok.</span>
-                      )}
+                      {portalAksiyonAlani(p)}
                       <button
                         type="button"
                         className={btnYardimci}
@@ -1210,70 +1428,33 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
             </div>
 
             <div className={`shrink-0 space-y-2 border-t p-3 ${koyu ? 'border-slate-700' : 'border-slate-200'}`}>
-              <div className="flex flex-wrap gap-2">
+              {detayKayit.kayit_turu === 'paket' && (
+                <PortalAdimKutulari durum={detayKayit.durum} koyu={koyu} />
+              )}
+              <div className="flex flex-wrap items-center gap-2">
                 <button type="button" className={btnYardimci} onClick={() => etiketYazdir(detayKayit.kayit_turu === 'ara_stok' ? 'araStok' : 'paket', detayKayit.id)}>
                   <Printer className="h-3.5 w-3.5" /> Etiket Yazdır
                 </button>
-                {detayKayit.kayit_turu === 'paket' && (() => {
-                  const sonrakiAdim = dizgiSonrakiAdim(detayKayit.durum || '');
-                  const token = detayKayit.public_token || '';
-                  if (!sonrakiAdim) return null;
-                  if (detayKayit.durum === 'smd_diziliyor') {
-                    return (
-                      <>
-                        <button
-                          type="button"
-                          className={btn}
-                          disabled={islemYapiliyor === detayKayit.id || !token}
-                          onClick={() => void calistir(
-                            detayKayit.id,
-                            () => tamamlaDizgiSmd(token, 'ara_stok', notunuAl(detayKayit.id)),
-                            `${detayKayit.takip_kodu} DIP ara stoğa alındı.`
-                          )}
-                        >
-                          <Layers3 className="h-3.5 w-3.5" /> SMD Tamamlandı → DIP Ara Stoğa Aktar
-                        </button>
-                        <button
-                          type="button"
-                          className={btnYardimci}
-                          disabled={islemYapiliyor === detayKayit.id || !token}
-                          onClick={() => setOnayTarget({
-                            baslik: 'Emin misiniz?',
-                            aciklama: `${detayKayit.takip_kodu || '—'} doğrudan DIP dizgiye devredilecek; DIP ara stok bakiyesine eklenmeyecek.`,
-                            onayla: () => void calistir(
-                              detayKayit.id,
-                              () => tamamlaDizgiSmd(token, 'direkt', notunuAl(detayKayit.id)),
-                              `${detayKayit.takip_kodu} doğrudan DIP dizgiye devredildi.`
-                            ),
-                          })}
-                        >
-                          <Truck className="h-3.5 w-3.5" /> Direkt DIP
-                        </button>
-                      </>
-                    );
-                  }
-                  return (
-                    <button
-                      type="button"
-                      className={btn}
-                      disabled={islemYapiliyor === detayKayit.id || !token}
-                      onClick={() => void calistir(
-                        detayKayit.id,
-                        () => updateDizgiPublic(token, sonrakiAdim.durum, notunuAl(detayKayit.id)),
-                        `${detayKayit.takip_kodu}: ${dizgiAksiyonEtiketi(detayKayit.durum || '', sonrakiAdim.label)}`
-                      )}
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" />{' '}
-                      {dizgiAksiyonEtiketi(detayKayit.durum || '', sonrakiAdim.label)}
-                    </button>
-                  );
-                })()}
+                {detayKayit.kayit_turu === 'paket' && portalAksiyonAlani(detayKayit)}
                 {detayKayit.kayit_turu === 'ara_stok' && (
                   <span className={`self-center text-[10px] ${altMetin}`}>
                     Bu kayıt DIP ara stok bakiyesidir; işlem Kart Dizgi ekranından yapılır.
                   </span>
                 )}
               </div>
+              {detayKayit.kayit_turu === 'paket' && (
+                <input
+                  type="text"
+                  value={notlar[detayKayit.id] || ''}
+                  onChange={(e) => setNotlar((prev) => ({ ...prev, [detayKayit.id]: e.target.value }))}
+                  placeholder="Opsiyonel not"
+                  className={`min-h-[44px] w-full min-w-0 rounded-xl border px-3 py-2 text-xs outline-none ${
+                    koyu
+                      ? 'border-slate-600 bg-slate-800 text-slate-100 placeholder:text-slate-500'
+                      : 'border-slate-300 bg-white text-slate-700 placeholder:text-slate-400'
+                  }`}
+                />
+              )}
             </div>
           </aside>
         </div>
@@ -1296,30 +1477,6 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
           </div>
         )}
       </div>
-
-      {onayTarget && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4" role="alertdialog" aria-modal="true" aria-label={onayTarget.baslik}>
-          <button type="button" aria-label="Vazgeç" onClick={() => setOnayTarget(null)} className="absolute inset-0 h-full w-full cursor-default bg-black/60 backdrop-blur-sm" />
-          <div className={`relative w-full max-w-sm rounded-2xl border p-4 shadow-2xl ${koyu ? 'border-slate-700 bg-[#0B132B]' : 'border-slate-200 bg-white'}`}>
-            <h3 className={`text-sm font-black ${metin}`}>{onayTarget.baslik}</h3>
-            <p className={`mt-2 text-xs leading-relaxed ${altMetin}`}>{onayTarget.aciklama}</p>
-            <div className="mt-4 flex flex-wrap justify-end gap-2">
-              <button type="button" className={btnYardimci} onClick={() => setOnayTarget(null)}>Vazgeç</button>
-              <button
-                type="button"
-                className={btn}
-                onClick={() => {
-                  const onayla = onayTarget.onayla;
-                  setOnayTarget(null);
-                  onayla();
-                }}
-              >
-                Evet, devam et
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

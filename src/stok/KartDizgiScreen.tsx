@@ -9,7 +9,6 @@ import {
   Download,
   History,
   Layers3,
-  MessageCircle,
   PackageCheck,
   Plus,
   Printer,
@@ -61,10 +60,8 @@ import {
   dizgiOzetHesapla,
   dizgiRaporCsv,
   dizgiRaporHesapla,
-  dizgiTakipUrl,
   dizgiUrunEtiketi,
   dizgiUrunuMu,
-  dizgiWhatsappUrl,
 } from './dizgi';
 import { parcaGorunenAd, parcaKodu } from './parcaKodu';
 import {
@@ -198,23 +195,6 @@ const KompaktArama: React.FC<{ value: string; onChange: (value: string) => void 
   </div>
 );
 
-/** Liste satırlarından tek tıkla açılan WhatsApp paylaşım bağlantısı. */
-const WhatsappLinkButonu: React.FC<{ url: string; label?: string }> = ({
-  url,
-  label = 'WhatsApp',
-}) => (
-  <a
-    href={url}
-    target="_blank"
-    rel="noopener noreferrer"
-    onClick={(event) => event.stopPropagation()}
-    className={btnSecondary}
-    title="Takip No, kart kodu, model ve güncel aşamayı WhatsApp'ta paylaş"
-  >
-    <MessageCircle className="h-3.5 w-3.5" /> {label}
-  </a>
-);
-
 export const KartDizgiScreen: React.FC<Props> = ({
   orders,
   parts,
@@ -303,6 +283,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
         notifyApp({
           type: 'status',
           category: 'dizgi',
+          target: 'dip',
           title: 'SMD Tamamlandı — DIP Ara Stoğa Alındı',
           body: `${kayit.takip_kodu || 'Dizgi paketi'} · ${kayit.part_ad} · ${kayit.adet} adet`,
           actor: 'Dizgi Atölyesi',
@@ -384,17 +365,6 @@ export const KartDizgiScreen: React.FC<Props> = ({
         : null,
     [araStok, seciliAraStokKart]
   );
-
-  /** WhatsApp metni; tüm listelerde aynı kart kodu / model / aşama kaynağı. */
-  const whatsappUrl = (order: StokDizgi) =>
-    dizgiWhatsappUrl({
-      takipNo: order.takip_kodu,
-      kartKodu: parcaKodu(order.stok_parts),
-      tamModelVeKartAdi: order.stok_parts ? parcaGorunenAd(order.stok_parts) : 'Parça',
-      adet: order.adet,
-      guncelAsama: dizgiDurumLabel(order.durum),
-      takipLinki: dizgiTakipUrl(order.public_token),
-    });
 
   const talepAdet = Math.max(0, Math.trunc(Number(talep.adet) || 0));
   const talepAraStok = useMemo(
@@ -652,7 +622,6 @@ export const KartDizgiScreen: React.FC<Props> = ({
                     <ShieldCheck className="h-3.5 w-3.5" /> Kalite Kontrol Yap
                   </button>
                 )}
-                <WhatsappLinkButonu url={whatsappUrl(order)} />
                 <ChevronRight className="h-4 w-4 shrink-0 text-gray-500" aria-hidden="true" />
               </div>
             </div>
@@ -702,6 +671,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
       notifyApp({
         type: 'stock',
         category: 'dizgi',
+        target: 'dip',
         title: 'DIP Ara Stoğa Manuel Ekleme',
         body: `${sonuc.part_ad}${sonuc.part_kod ? ` · ${sonuc.part_kod}` : ''} · +${adet} adet · Yeni bakiye: ${sonuc.yeni_bakiye}`,
         actor: currentUser.fullName || currentUser.email,
@@ -751,6 +721,8 @@ export const KartDizgiScreen: React.FC<Props> = ({
         notifyApp({
           type: 'order',
           category: 'dizgi',
+          // İlk adım SMD ise yalnız SMD atölyesi, tamamı ara stoktan ise DIP uyarılır.
+          target: sonuc.smd_adet > 0 ? 'smd' : 'dip',
           title: 'Yeni Üretim Talebi — Tek Takip Numarası',
           body: `${sonuc.takip_kodu} · ${sonuc.part_ad} · ${sonuc.adet} adet · ${
             sonuc.smd_adet > 0 ? `${sonuc.smd_adet} adet SMD'de` : 'SMD yok'
@@ -813,6 +785,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
       notifyApp({
         type: 'stock',
         category: 'dizgi',
+        target: 'kk',
         title: 'KK Tamamlanma — Ana Stoğa Alındı',
         body: `${sonuc.takip_kodu} · ${sonuc.part_ad} · ${kabul} kabul / ${red} red${redNot ? ` · Red notu: ${redNot}` : ''} · Ana stoğa ${kabul} adet girişi yapıldı.`,
         actor: currentUser.fullName || currentUser.email,
@@ -843,6 +816,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
       notifyApp({
         type: 'order',
         category: 'dizgi',
+        target: 'dip',
         title: secenek === 'direkt' ? 'SMD Tamamlandı — DIP Devri' : 'SMD Tamamlandı — DIP Ara Stoğa Alındı',
         body: `${order.takip_kodu} · ${smdAdet} adet · ${secenek === 'direkt' ? 'Doğrudan DIP dizgiye devredildi.' : 'DIP ara stok bakiyesine eklendi.'}`,
         actor: currentUser.fullName || currentUser.email,
@@ -885,6 +859,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
       notifyApp({
         type: 'order',
         category: 'dizgi',
+        target: 'dip',
         title: 'DIP Ara Stoktan DIP Dizgiye Gönderildi',
         body: `${sonuc.takip_kodu} · ${sonuc.part_ad} · ${adet} adet · Kalan ara stok: ${sonuc.kalan_bakiye}`,
         actor: currentUser.fullName || currentUser.email,
@@ -1034,7 +1009,6 @@ export const KartDizgiScreen: React.FC<Props> = ({
                     <th className="py-2 pr-3 text-right">Adet</th>
                     <th className="py-2 pr-3">Durum</th>
                     <th className="py-2 pr-3">Sorumlu</th>
-                    <th className="py-2 text-right whitespace-nowrap">WhatsApp</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-800/70 text-gray-300">
@@ -1059,9 +1033,6 @@ export const KartDizgiScreen: React.FC<Props> = ({
                           <td className="py-2 pr-3"><KisaDurumRozeti durum={order.durum} /></td>
                           <td className="py-2 max-w-[10rem] truncate" title={dizgiFirmaAdi(order.firma_sorumlu)}>
                             {dizgiFirmaAdi(order.firma_sorumlu)}
-                          </td>
-                          <td className="py-2 text-right">
-                            <WhatsappLinkButonu url={whatsappUrl(order)} />
                           </td>
                         </tr>
                       );
@@ -1357,7 +1328,6 @@ export const KartDizgiScreen: React.FC<Props> = ({
                           </button>
                         </>
                       )}
-                      <WhatsappLinkButonu url={whatsappUrl(order)} />
                       <ChevronRight className="h-4 w-4 shrink-0 text-gray-500" aria-hidden="true" />
                     </div>
                   </div>
@@ -1826,7 +1796,6 @@ export const KartDizgiScreen: React.FC<Props> = ({
                 >
                   <Printer className="h-3.5 w-3.5" /> Etiket Yazdır
                 </button>
-                {detayOrder && <WhatsappLinkButonu url={whatsappUrl(detayOrder)} />}
                 {detayOrder && canExecuteSteps && detayOrder.durum === 'smd_diziliyor' && (
                   <>
                     <button

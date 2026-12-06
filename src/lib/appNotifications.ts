@@ -19,7 +19,10 @@ import { bildirimGonder } from '../../utils/bildirim';
 
 export type AppNotificationType = 'record' | 'status' | 'stock' | 'correction' | 'order';
 export type AppNotificationCategory = 'dizgi';
-export type NotificationAudience = 'all' | 'dizgi';
+/** Bildirimin hedef birimi. `kk` = Montaj Ekibi + Müdür/Yönetici. */
+export type NotificationTarget = 'all' | 'smd' | 'dip' | 'kk';
+/** Açık oturumun birimi; hedefli bildirimler bu değere göre süzülür. */
+export type NotificationAudience = 'all' | 'smd' | 'dip' | 'dizgi' | 'montaj' | 'yonetici';
 
 /**
  * Telegram'a gidecek olaylar. Üretim ekranı mevcutta 'stock' tipiyle bildirim
@@ -41,6 +44,7 @@ export interface AppNotification {
   id: string;
   type: AppNotificationType;
   category?: AppNotificationCategory;
+  target?: NotificationTarget;
   title: string;
   body: string;
   actor?: string;
@@ -67,8 +71,21 @@ export function getNotificationAudience(): NotificationAudience {
   return audience;
 }
 
-function visible(n: AppNotification): boolean {
-  return audience !== 'dizgi' || isDizgiNotification(n);
+function visible(n: AppNotification, scope: NotificationAudience = audience): boolean {
+  // Eski genel dizgi hesabı yalnız dizgi akışını görür: SMD + DIP hedefli
+  // bildirimler ve hedefsiz dizgi kayıtları. Kalite kontrol / servis / stok
+  // bildirimleri bu hesaba düşmez.
+  if (scope === 'dizgi') {
+    if (!isDizgiNotification(n)) return false;
+    const hedef = n.target || 'all';
+    return hedef === 'all' || hedef === 'smd' || hedef === 'dip';
+  }
+  const target = n.target || 'all';
+  if (target === 'all') return true;
+  // Birim bilinmiyorsa filtre uygulanmaz (ör. eski oturum).
+  if (scope === 'all') return true;
+  if (target === 'kk') return scope === 'montaj' || scope === 'yonetici';
+  return target === scope;
 }
 
 const STORE_KEY = 'ewatt_app_notifications_v1';
@@ -112,8 +129,7 @@ function insertIfMissing(entry: AppNotification): void {
 
 /** `scope` verilmezse aktif oturumun kapsamı kullanılır. */
 export function getAppNotifications(scope: NotificationAudience = audience): AppNotification[] {
-  const list = readAll();
-  return scope === 'dizgi' ? list.filter(isDizgiNotification) : list;
+  return readAll().filter((n) => visible(n, scope));
 }
 
 export function getUnreadCount(scope: NotificationAudience = audience): number {
@@ -124,7 +140,7 @@ export function markAllRead(scope: NotificationAudience = audience): void {
   writeAll(
     readAll().map((n) => {
       if (n.read) return n;
-      if (scope === 'dizgi' && !isDizgiNotification(n)) return n;
+      if (!visible(n, scope)) return n;
       return { ...n, read: true };
     })
   );
@@ -138,6 +154,8 @@ export function onAppNotificationsChange(callback: () => void): () => void {
 export interface NotifyInput {
   type: AppNotificationType;
   category?: AppNotificationCategory;
+  /** Hedef birim; verilmezse tüm onaylı kullanıcılara gider. */
+  target?: NotificationTarget;
   title: string;
   body: string;
   actor?: string;
@@ -148,6 +166,7 @@ function makeEntry(input: NotifyInput): AppNotification {
     id: uid(),
     type: input.type,
     category: input.category,
+    target: input.target,
     title: input.title.trim(),
     body: input.body.trim(),
     actor: input.actor?.trim() || undefined,
@@ -180,6 +199,7 @@ export function notifyApp(input: NotifyInput): void {
       id: entry.id,
       type: entry.type,
       category: entry.category || null,
+      target: entry.target || null,
       title: entry.title,
       body: entry.body,
       actor: entry.actor || null,
@@ -196,12 +216,19 @@ export function notifyApp(input: NotifyInput): void {
   // kısa dedupe penceresi aynı olayın iki kez çalmasını engeller.
   playNotificationSound();
   showBrowserNotification(entry.title, entry.body);
-  void sendPush({ title: entry.title, body: entry.body, category: entry.category });
+  void sendPush({
+    title: entry.title,
+    body: entry.body,
+    category: entry.category,
+    target: entry.target,
+  });
 
-  // Dizgi iş paketi / DIP ara stok bildirimleri OneSignal'da yalnızca
-  // `role = 'dizgi'` etiketli cihazlara gider (api/notify.ts).
+  // Dizgi iş paketi / DIP ara stok bildirimleri OneSignal'da hedef birime gider
+  // (`smd`, `dip`, `kk`); hedef yoksa eski davranış korunur (api/notify.ts).
   if (entry.category === 'dizgi') {
-    void bildirimGonder('dizgi', entry.body);
+    void bildirimGonder('dizgi', entry.body, {
+      ...(entry.target && entry.target !== 'all' ? { target: entry.target } : {}),
+    });
   }
 
   // Telegram yalnızca bu akıştan (işlemi yapan istemciden) gönderilir;
@@ -232,14 +259,18 @@ export function startNotificationSync(): () => void {
             id: String(row.id),
             type: (row.type as AppNotificationType) || 'record',
             category: row.category === 'dizgi' ? 'dizgi' : undefined,
+            target:
+              row.target === 'smd' || row.target === 'dip' || row.target === 'kk'
+                ? (row.target as NotificationTarget)
+                : undefined,
             title: String(row.title || 'Bildirim'),
             body: String(row.body || ''),
             actor: row.actor ? String(row.actor) : undefined,
             createdAt: String(row.created_at || new Date().toISOString()),
             read: false,
           };
-          // Dizgi hesabına teknik servis / sipariş / stok / onay bildirimi
-          // hiç düşmez; sesli uyarı da tetiklenmez.
+          // Hedef birim dışındaki bildirimler bu oturuma düşmez; sesli uyarı
+          // da tetiklenmez. Genel bildirimler herkese görünür.
           if (!visible(aday)) return;
           insertIfMissing(aday);
 

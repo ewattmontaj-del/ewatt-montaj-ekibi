@@ -228,6 +228,8 @@ export async function sendPush(input: {
   title: string;
   body: string;
   category?: 'dizgi';
+  /** Hedef atölye birimi; verilirse yalnız o birim cihazlarına gider. */
+  target?: 'all' | 'smd' | 'dip' | 'kk';
 }): Promise<void> {
   let token: string | undefined;
   try {
@@ -253,6 +255,7 @@ export async function sendPush(input: {
           title: input.title,
           body: input.body,
           category: input.category || null,
+          target: input.target && input.target !== 'all' ? input.target : null,
           url: '/',
         }),
       });
