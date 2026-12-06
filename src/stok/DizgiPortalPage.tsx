@@ -119,6 +119,7 @@ function PortalAdimKutulari({ durum, koyu }: { durum: string | null | undefined;
   /**
    * Yönetici DIP'e devrettiğinde paket doğrudan "DIP Diziliyor" olmaz; atölye
    * paketi teslim alana kadar DIP adımı "Teslim Bekliyor" olarak işaretlenir.
+   * (Not: buton metni "DIP Dizgiye Gönder" — arka planda dip_devredildi durumunda açılır)
    */
   const teslimBekliyor = durum === 'dip_devredildi';
   return (
@@ -765,7 +766,7 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
                 }
               )}
             >
-              <Layers3 className="h-4 w-4" /> DIP'e Devir (Teslim Bekliyor)
+              <Layers3 className="h-4 w-4" /> DIP Dizgiye Gönder
             </button>
           </div>
         );

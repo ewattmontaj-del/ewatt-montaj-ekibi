@@ -842,6 +842,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
       onShowToast(`Adet 1 ile ${araStokTarget.adet} arasında olmalıdır.`, 'error');
       return;
     }
+    // Çift basmayı önlemek için anında loading=true
     setAraStokSaving(true);
     try {
       const sonuc = await cekDizgiAraStok({
@@ -850,9 +851,14 @@ export const KartDizgiScreen: React.FC<Props> = ({
         firmaSorumlu: araStokForm.firma,
         not: araStokForm.not,
       });
-      setSonDipPaketi(sonuc);
+      // Başarılı: liste ve bakiyeleri yeniden yükle
+      await onReload();
+      // Modal'ı otomatik kapat
+      setAraStokTarget(null);
+      setSonDipPaketi(null);
+      // Yeşil başarı toast'u
       onShowToast(
-        `${adet} adet ara stoktan çekildi. ${sonuc.takip_kodu} DIP dizgi paketi açıldı; kalan bakiye ${sonuc.kalan_bakiye}.`,
+        `${sonuc.takip_kodu} oluşturuldu · ${adet} adet DIP Dizgiye gönderildi`,
         'success'
       );
       playNotificationSound();
@@ -864,7 +870,6 @@ export const KartDizgiScreen: React.FC<Props> = ({
         body: `${sonuc.takip_kodu} · ${sonuc.part_ad} · ${adet} adet · Kalan ara stok: ${sonuc.kalan_bakiye}`,
         actor: currentUser.fullName || currentUser.email,
       });
-      await onReload();
     } catch (err: any) {
       onShowToast(err?.message || 'DIP ara stoktan adet çekilemedi.', 'error');
     } finally {
@@ -1117,11 +1122,11 @@ export const KartDizgiScreen: React.FC<Props> = ({
                       title={
                         Number(row.adet) <= 0
                           ? 'Ara stok bakiyesi 0 adet; DIP başlatılamaz.'
-                          : 'Ara stoktan DIP\'e devir — paket "Teslim Bekliyor" durumunda açılır'
+                          : 'Ara stoktan DIP Dizgiye gönder — paket "Teslim Bekliyor" durumunda açılır'
                       }
                       className={`${btnPrimary} disabled:bg-gray-700 disabled:text-gray-400`}
                     >
-                      <Truck className="h-3.5 w-3.5" /> DIP\'e Devir (Teslim Bekliyor)
+                      <Truck className="h-3.5 w-3.5" /> DIP Dizgiye Gönder
                     </button>
                   )}
                   <ChevronRight className="h-4 w-4 shrink-0 text-gray-500" aria-hidden="true" />
@@ -1271,11 +1276,11 @@ export const KartDizgiScreen: React.FC<Props> = ({
                           title={
                             Number(row.adet) <= 0
                               ? 'Ara stok bakiyesi 0 adet; DIP başlatılamaz.'
-                              : 'Ara stoktan DIP\'e devir — paket "Teslim Bekliyor" durumunda açılır'
+                              : 'Ara stoktan DIP Dizgiye gönder — paket "Teslim Bekliyor" durumunda açılır'
                           }
                           className={`${btnPrimary} disabled:bg-gray-700 disabled:text-gray-400`}
                         >
-                          <Truck className="h-3.5 w-3.5" /> DIP\'e Devir (Teslim Bekliyor)
+                          <Truck className="h-3.5 w-3.5" /> DIP Dizgiye Gönder
                         </button>
                       )}
                       <ChevronRight className="h-4 w-4 shrink-0 text-gray-500" aria-hidden="true" />
@@ -1897,7 +1902,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
                     }}
                     className={btnPrimary}
                   >
-                    <ArrowRight className="h-3.5 w-3.5" /> DIP\'e Devir (Teslim Bekliyor)
+                    <ArrowRight className="h-3.5 w-3.5" /> DIP Dizgiye Gönder
                   </button>
                 )}
               </div>
@@ -2152,7 +2157,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
       <Modal
         open={isStokAdmin && !!araStokTarget}
         onClose={() => setAraStokTarget(null)}
-        title="DIP Ara Stoktan DIP\'e Devir (Teslim Bekliyor)"
+        title="DIP Ara Stoktan DIP Dizgiye Gönder"
         subtitle={araStokTarget ? `${araStokTarget.part_ad} · mevcut bakiye ${araStokTarget.adet} adet` : ''}
         footer={
           <>
@@ -2160,7 +2165,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
               Kapat
             </button>
             <button onClick={() => void handleAraStokCek()} className={btnPrimary} disabled={araStokSaving}>
-              {araStokSaving ? 'Gönderiliyor...' : 'Adedi Çek ve DIP\'e Devir Et'}
+              {araStokSaving ? 'Gönderiliyor...' : 'Adedi Çek ve DIP Dizgiye Gönder'}
             </button>
           </>
         }
