@@ -222,6 +222,8 @@ export const KartDizgiScreen: React.FC<Props> = ({
   const [araStokTarget, setAraStokTarget] = useState<DizgiAraStokBakiyesi | null>(null);
   const [araStokForm, setAraStokForm] = useState({ adet: '10', firma: DIZGI_FASON_VARSAYILAN, not: '' });
   const [araStokSaving, setAraStokSaving] = useState(false);
+  /** Çift tıklama koruması: state güncellenmeden gelen ikinci tıklamayı engeller. */
+  const araStokSubmittingRef = useRef(false);
   const [smdBusyId, setSmdBusyId] = useState<string | null>(null);
   const [sonDipPaketi, setSonDipPaketi] = useState<DizgiAraStokCekSonucu | null>(null);
 
@@ -836,13 +838,14 @@ export const KartDizgiScreen: React.FC<Props> = ({
   };
 
   const handleAraStokCek = async () => {
-    if (!araStokTarget) return;
+    if (!araStokTarget || araStokSubmittingRef.current) return;
     const adet = Math.trunc(Number(araStokForm.adet) || 0);
     if (adet <= 0 || adet > araStokTarget.adet) {
       onShowToast(`Adet 1 ile ${araStokTarget.adet} arasında olmalıdır.`, 'error');
       return;
     }
     // Çift basmayı önlemek için anında loading=true
+    araStokSubmittingRef.current = true;
     setAraStokSaving(true);
     try {
       const sonuc = await cekDizgiAraStok({
@@ -873,6 +876,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
     } catch (err: any) {
       onShowToast(err?.message || 'DIP ara stoktan adet çekilemedi.', 'error');
     } finally {
+      araStokSubmittingRef.current = false;
       setAraStokSaving(false);
     }
   };
@@ -1081,12 +1085,12 @@ export const KartDizgiScreen: React.FC<Props> = ({
                     setDetayTarget({ tur: 'araStok', id: row.id });
                   }
                 }}
-                className="flex cursor-pointer flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-700/60 bg-gray-900/40 p-3 transition-colors hover:border-[#2ED9A0]/50 hover:bg-[#0e1b33]/60"
+                className="flex cursor-pointer flex-col gap-3 rounded-xl border border-gray-700/60 bg-gray-900/40 p-3 transition-colors hover:border-[#2ED9A0]/50 hover:bg-[#0e1b33]/60 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <div className="min-w-0">
-                      <div className="text-[10px] font-bold uppercase tracking-wide text-gray-500">
+                    <div className="min-w-0 flex-1 sm:flex-none">
+                      <div className="whitespace-nowrap text-[10px] font-bold uppercase tracking-wide text-gray-500">
                         Tam Model / Kart İsmi
                       </div>
                       <div className="break-words text-xs font-black text-white" title={row.part_ad || 'Parça'}>
@@ -1095,21 +1099,34 @@ export const KartDizgiScreen: React.FC<Props> = ({
                     </div>
                     <KisaDurumRozeti durum="smd_ara_stokta" />
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-gray-500">
-                    <span>Kart Kodu:</span>
-                    {row.part_kod?.trim() ? (
-                      <span className="break-all font-mono font-bold text-amber-300">{row.part_kod}</span>
-                    ) : (
-                      <span className="font-mono font-bold">—</span>
-                    )}
-                    <span className="font-mono tabular-nums text-gray-500">
-                      Son SMD paketi: {row.son_takip_kodu || '—'}
-                    </span>
+                  <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[10px] text-gray-500 sm:mt-1 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
+                    <div className="flex min-w-0 items-baseline gap-1">
+                      <span className="whitespace-nowrap">Kart Kodu:</span>
+                      {row.part_kod?.trim() ? (
+                        <span
+                          className="truncate font-mono font-bold text-amber-300"
+                          title={row.part_kod}
+                        >
+                          {row.part_kod}
+                        </span>
+                      ) : (
+                        <span className="font-mono font-bold">—</span>
+                      )}
+                    </div>
+                    <div className="flex min-w-0 items-baseline gap-1">
+                      <span className="whitespace-nowrap font-mono tabular-nums text-gray-500">Son SMD paketi:</span>
+                      <span className="truncate font-mono tabular-nums text-gray-400" title={row.son_takip_kodu || '—'}>
+                        {row.son_takip_kodu || '—'}
+                      </span>
+                    </div>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}>
-                  <div className="text-right">
-                    <div className="text-[10px] font-bold uppercase tracking-wide text-gray-500">Kalan Adet</div>
+                <div
+                  className="flex w-full flex-col gap-2 border-t border-gray-800/60 pt-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:border-0 sm:pt-0"
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <div className="flex items-center justify-between gap-2 sm:block sm:text-right">
+                    <div className="whitespace-nowrap text-[10px] font-bold uppercase tracking-wide text-gray-500">Kalan Adet</div>
                     <span className="rounded-lg bg-amber-500/10 px-2 py-1 text-xs font-black tabular-nums text-amber-400">
                       {row.adet} adet
                     </span>
@@ -1124,12 +1141,12 @@ export const KartDizgiScreen: React.FC<Props> = ({
                           ? 'Ara stok bakiyesi 0 adet; DIP başlatılamaz.'
                           : 'Ara stoktan DIP Dizgiye gönder — paket "Teslim Bekliyor" durumunda açılır'
                       }
-                      className={`${btnPrimary} disabled:bg-gray-700 disabled:text-gray-400`}
+                      className={`${btnPrimary} w-full justify-center disabled:bg-gray-700 disabled:text-gray-400 sm:w-auto`}
                     >
                       <Truck className="h-3.5 w-3.5" /> DIP Dizgiye Gönder
                     </button>
                   )}
-                  <ChevronRight className="h-4 w-4 shrink-0 text-gray-500" aria-hidden="true" />
+                  <ChevronRight className="hidden h-4 w-4 shrink-0 text-gray-500 sm:block" aria-hidden="true" />
                 </div>
               </div>
             ))}
@@ -1235,12 +1252,12 @@ export const KartDizgiScreen: React.FC<Props> = ({
                         setDetayTarget({ tur: 'araStok', id: row.id });
                       }
                     }}
-                    className="flex cursor-pointer flex-wrap items-center justify-between gap-2 p-3 transition-colors hover:bg-[#0e1b33]/50 sm:p-4"
+                    className="flex cursor-pointer flex-col gap-3 p-3 transition-colors hover:bg-[#0e1b33]/50 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:p-4"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <div className="min-w-0">
-                          <div className="text-[10px] font-bold uppercase tracking-wide text-gray-500">
+                        <div className="min-w-0 flex-1 sm:flex-none">
+                          <div className="whitespace-nowrap text-[10px] font-bold uppercase tracking-wide text-gray-500">
                             Tam Model / Kart İsmi
                           </div>
                           <b className="break-words text-xs text-white" title={row.part_ad || 'Parça'}>
@@ -1249,21 +1266,31 @@ export const KartDizgiScreen: React.FC<Props> = ({
                         </div>
                         <KisaDurumRozeti durum="smd_ara_stokta" />
                       </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-gray-500">
-                        <span>Kart Kodu:</span>
-                        {row.part_kod?.trim() ? (
-                          <span className="break-all font-mono font-bold text-amber-300">{row.part_kod}</span>
-                        ) : (
-                          <span className="font-mono font-bold">—</span>
-                        )}
-                        <span className="font-mono tabular-nums text-gray-500">
-                          Son SMD paketi: {row.son_takip_kodu || '—'}
-                        </span>
+                      <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[10px] text-gray-500 sm:mt-1 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
+                        <div className="flex min-w-0 items-baseline gap-1">
+                          <span className="whitespace-nowrap">Kart Kodu:</span>
+                          {row.part_kod?.trim() ? (
+                            <span className="truncate font-mono font-bold text-amber-300" title={row.part_kod}>
+                              {row.part_kod}
+                            </span>
+                          ) : (
+                            <span className="font-mono font-bold">—</span>
+                          )}
+                        </div>
+                        <div className="flex min-w-0 items-baseline gap-1">
+                          <span className="whitespace-nowrap font-mono tabular-nums text-gray-500">Son SMD paketi:</span>
+                          <span className="truncate font-mono tabular-nums text-gray-400" title={row.son_takip_kodu || '—'}>
+                            {row.son_takip_kodu || '—'}
+                          </span>
+                        </div>
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}>
-                      <div className="text-right">
-                        <div className="text-[10px] font-bold uppercase tracking-wide text-gray-500">Kalan Adet</div>
+                    <div
+                      className="flex w-full flex-col gap-2 border-t border-gray-800/60 pt-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:border-0 sm:pt-0"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <div className="flex items-center justify-between gap-2 sm:block sm:text-right">
+                        <div className="whitespace-nowrap text-[10px] font-bold uppercase tracking-wide text-gray-500">Kalan Adet</div>
                         <span className="rounded-lg bg-amber-500/10 px-2 py-1 text-xs font-black tabular-nums text-amber-400">
                           {row.adet} adet
                         </span>
@@ -1278,12 +1305,12 @@ export const KartDizgiScreen: React.FC<Props> = ({
                               ? 'Ara stok bakiyesi 0 adet; DIP başlatılamaz.'
                               : 'Ara stoktan DIP Dizgiye gönder — paket "Teslim Bekliyor" durumunda açılır'
                           }
-                          className={`${btnPrimary} disabled:bg-gray-700 disabled:text-gray-400`}
+                          className={`${btnPrimary} w-full justify-center disabled:bg-gray-700 disabled:text-gray-400 sm:w-auto`}
                         >
                           <Truck className="h-3.5 w-3.5" /> DIP Dizgiye Gönder
                         </button>
                       )}
-                      <ChevronRight className="h-4 w-4 shrink-0 text-gray-500" aria-hidden="true" />
+                      <ChevronRight className="hidden h-4 w-4 shrink-0 text-gray-500 sm:block" aria-hidden="true" />
                     </div>
                   </div>
                 ))
