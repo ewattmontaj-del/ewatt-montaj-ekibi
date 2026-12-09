@@ -36,6 +36,7 @@ import { DizgiPortalPage } from './stok/DizgiPortalPage';
 import { isDizgiRole, notificationUnit } from './lib/roles';
 import { ServiceReceiptModal } from './components/ServiceReceiptModal';
 import { Siparisler } from './components/Siparisler';
+import { SatisPerformansi } from './components/SatisPerformansi';
 import { AuthScreen } from './components/AuthScreen';
 import { PasswordRecoveryModal } from './components/PasswordRecoveryModal';
 import { PendingApprovalScreen } from './components/PendingApprovalScreen';
@@ -1031,6 +1032,8 @@ export default function App() {
             onOrderCountChange={setNewOrdersCount}
           />
         )}
+
+        {visibleTab === 'satis' && <SatisPerformansi />}
 
         {visibleTab === 'onaylar' && (
           <ApprovalManagement

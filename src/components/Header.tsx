@@ -3,7 +3,7 @@ import { ActiveTab, AppUser, UserTheme } from '../types';
 import { BrandLogo } from './BrandLogo';
 import { UserAvatar } from './UserAvatar';
 import { NotificationBell } from './NotificationBell';
-import { Wrench, Plus, Package, ShieldCheck, Sun, Moon, History, Boxes, Bell, CircuitBoard } from 'lucide-react';
+import { Wrench, Plus, Package, ShieldCheck, Sun, Moon, History, Boxes, Bell, CircuitBoard, TrendingUp } from 'lucide-react';
 import { isDizgiRole, roleLabel } from '../lib/roles';
 
 interface HeaderProps {
@@ -69,6 +69,11 @@ export const Header: React.FC<HeaderProps> = ({
       label: 'SİPARİŞLER',
       icon: <Package className="w-5 h-5" />,
       badge: newOrdersCount > 0 ? newOrdersCount : undefined,
+    },
+    {
+      id: 'satis',
+      label: 'SATIŞ PERFORMANSI',
+      icon: <TrendingUp className="w-5 h-5" />,
     },
     {
       id: 'gecmis',

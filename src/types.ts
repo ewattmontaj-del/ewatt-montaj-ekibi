@@ -51,7 +51,7 @@ export interface DeviceRecord {
 // Backward compatibility alias
 export type Customer = DeviceRecord;
 
-export type ActiveTab = 'panel' | 'musteriler' | 'cihaz_takip' | 'siparisler' | 'onaylar' | 'stok' | 'gecmis' | 'dizgi';
+export type ActiveTab = 'panel' | 'musteriler' | 'cihaz_takip' | 'siparisler' | 'satis' | 'onaylar' | 'stok' | 'gecmis' | 'dizgi';
 
 export type DeviceStockStatus = 'Var' | 'Yok' | 'Siparişle';
 
