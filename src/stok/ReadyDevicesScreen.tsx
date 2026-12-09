@@ -793,14 +793,10 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
     });
   };
 
-  const printProductionLabels60 = (koliDahil: boolean) => {
+  const printProductionLabels60 = () => {
     const printable = productionPrintableDevices();
     if (printable.length === 0) return;
-    const ok = printDeviceLabels60x40(
-      printable,
-      koliDahil ? ['cihaz', 'koli'] : ['cihaz']
-    );
-    if (!ok) {
+    if (!printDeviceLabels60x40(printable)) {
       onShowToast('Yazdırma penceresi engellendi. Popup iznini kontrol edin.', 'error');
     }
   };
@@ -1008,14 +1004,11 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[11px] font-bold text-gray-400">Etiketleri yazdır:</span>
-                  <button onClick={() => printProductionLabels60(false)} className={btnSecondary}>
-                    <Printer className="w-3.5 h-3.5" /> 60x40 mm (1x Tekli)
-                  </button>
-                  <button onClick={() => printProductionLabels60(true)} className={btnSecondary}>
-                    <Printer className="w-3.5 h-3.5" /> 60x40 mm (2x Cihaz + Koli)
+                  <button onClick={printProductionLabels60} className={btnSecondary}>
+                    <Printer className="w-3.5 h-3.5" /> Koli Etiketleri (60x40 mm)
                   </button>
                   <button onClick={() => void printProductionLabels30()} className={btnSecondary}>
-                    <Printer className="w-3.5 h-3.5" /> 30x10 mm Ürün Etiketi (1x)
+                    <Printer className="w-3.5 h-3.5" /> Ürün Etiketleri (30x10 mm)
                   </button>
                 </div>
               </div>

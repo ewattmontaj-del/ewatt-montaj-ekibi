@@ -320,11 +320,9 @@ export function printDeviceLabels(devices: PrintableDevice[]): boolean {
   return true;
 }
 
-/** 60×40 mm EWatt cihaz / koli etiketi sayfa ölçüleri. */
+/** 60×40 mm EWatt koli etiketi sayfa ölçüleri. */
 const CIHAZ_ETIKET_GENISLIGI = '60mm';
 const CIHAZ_ETIKET_YUKSEKLIGI = '40mm';
-
-export type DeviceLabelTuru = 'cihaz' | 'koli';
 
 /** 60×40 mm etiketler için ortak yazdırma CSS'i. Her etiket tek sayfadır. */
 function deviceLabel60Css(): string {
@@ -361,18 +359,18 @@ function deviceLabel60Css(): string {
     .brand-row {
       width: 100%;
       display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 1.5mm;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.3mm;
       line-height: 1;
     }
-    .brand { font-size: 15pt; font-weight: 900; letter-spacing: 0.4px; line-height: 1; }
-    .tur {
-      font-size: 6.2pt;
-      font-weight: 800;
-      letter-spacing: 0.5px;
-      color: #334155;
-      text-align: right;
+    .brand { margin: 0; font-size: 13.5pt; font-weight: 900; letter-spacing: 0.5px; line-height: 1; }
+    .sub {
+      margin: 0;
+      font-size: 6.5pt;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: #475569;
       line-height: 1.05;
       text-transform: uppercase;
     }
@@ -390,25 +388,24 @@ function deviceLabel60Css(): string {
     }
     .meta { margin: 0; font-size: 6.5pt; color: #334155; line-height: 1.05; }
     .barcode { width: 100%; margin: 0.4mm 0 0; }
-    .barcode svg { width: 100%; height: auto; max-height: 12mm; display: block; }
+    .barcode svg { width: 100%; height: auto; max-height: 10.5mm; display: block; }
     .serial {
       font-family: Consolas, 'Courier New', monospace;
-      font-size: 11pt;
+      font-size: 10.5pt;
       font-weight: 800;
       letter-spacing: 0.4px;
       line-height: 1;
     }`;
 }
 
-/** 60×40 mm etiketin içeriği. Koli etiketi, cihaz etiketinden yalnızca tür etiketiyle ayrılır. */
-function deviceLabel60Icerik(device: PrintableDevice, tur: DeviceLabelTuru): string {
+/** 60×40 mm koli etiketinin içeriği; üst başlık yalnızca "ŞARJ CİHAZI"dır. */
+function deviceLabel60Icerik(device: PrintableDevice): string {
   const barcode = barcode128Svg(device.seri_no, { height: 110, showText: false });
   const date = device.uretim_tarihi ? formatDateTR(device.uretim_tarihi, '') : '';
-  const turEtiketi = tur === 'koli' ? 'ŞARJ CİHAZI · KOLİ' : 'ŞARJ CİHAZI';
 
   return `<div class="brand-row">
-      <span class="brand">EWatt</span>
-      <span class="tur">${turEtiketi}</span>
+      <p class="brand">EWatt</p>
+      <p class="sub">ŞARJ CİHAZI</p>
     </div>
     <p class="model">${escapeHtml(device.model || '—')}</p>
     <p class="meta">Üretim Tarihi: ${escapeHtml(date || '—')}</p>
@@ -417,32 +414,25 @@ function deviceLabel60Icerik(device: PrintableDevice, tur: DeviceLabelTuru): str
 }
 
 /**
- * 60×40 mm EWatt cihaz/koli etiketlerini yeni pencerede yazdırır.
- * `turler` sırası korunur; `['cihaz','koli']` her seri için sırayla iki sayfa üretir.
+ * 60×40 mm EWatt koli etiketlerini yeni pencerede yazdırır.
+ * Her seri numarası için tam olarak bir sayfa üretilir.
  */
-export function printDeviceLabels60x40(
-  devices: PrintableDevice[],
-  turler: DeviceLabelTuru[] = ['cihaz']
-): boolean {
+export function printDeviceLabels60x40(devices: PrintableDevice[]): boolean {
   const list = devices.filter((device) => device.seri_no);
-  const siraliTurler: DeviceLabelTuru[] = turler.length > 0 ? turler : ['cihaz'];
   if (list.length === 0) return false;
 
   const win = window.open('', '_blank', 'width=720,height=560');
   if (!win) return false;
 
   const labels = list
-    .flatMap((device) =>
-      siraliTurler.map((tur) => `<div class="label">${deviceLabel60Icerik(device, tur)}</div>`)
-    )
+    .map((device) => `<div class="label">${deviceLabel60Icerik(device)}</div>`)
     .join('');
-  const etiketSayisi = list.length * siraliTurler.length;
 
   win.document.write(`<!doctype html>
 <html lang="tr">
 <head>
   <meta charset="utf-8" />
-  <title>EWatt · 60x40 Cihaz Etiketleri (${etiketSayisi})</title>
+  <title>EWatt · Koli Etiketleri 60x40 mm (${list.length})</title>
   <style>${deviceLabel60Css()}</style>
 </head>
 <body>
