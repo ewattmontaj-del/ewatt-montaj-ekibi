@@ -40,7 +40,13 @@ interface Props {
   onReload: () => Promise<void> | void;
   onShowToast: (message: string, type?: 'success' | 'error' | 'info') => void;
   /** Başarılı kayıt sonrası sonucu gösterip pencereyi kapatmak için çağrılır. */
-  onSaved: (result: BulkProductionResult) => void;
+  onSaved: (result: BulkProductionResult, info?: ProductionLabelInfo) => void;
+}
+
+/** Üretim sonrası etiketlerde kullanılacak model ve üretim tarihi bilgisi. */
+export interface ProductionLabelInfo {
+  model: string;
+  uretimTarihi: string;
 }
 
 interface Line {
@@ -257,7 +263,10 @@ export const ProductionEntryPanel: React.FC<Props> = ({
 
       setNotMetni('');
       // Sonuç üst ekranda gösterilir ve üretim penceresi kapatılır.
-      onSaved(saved);
+      onSaved(saved, {
+        model: selectedModel.kisa_ad,
+        uretimTarihi: new Date().toISOString(),
+      });
       await onReload();
     } catch (err: any) {
       onShowToast(err?.message || 'Üretim kaydı oluşturulamadı.', 'error');

@@ -41,9 +41,11 @@ import { normalizeSerialText } from '../utils/serialNormalize';
 import { FisData, printFis } from './fisYazdir';
 import type { FisImzaBelgeTuru, FisImzaVerisi } from './fisImza';
 import { SignatureCaptureSheet } from './SignatureCaptureSheet';
-import { printDeviceLabels, printSmallDeviceLabels } from './Barcode128';
+import { printDeviceLabels, printDeviceLabels60x40, printSmallDeviceLabels } from './Barcode128';
+import type { PrintableDevice } from './Barcode128';
 import { downloadEwattLabelPdf, downloadEwattLabelPng } from './ewattLabel';
 import { ProductionEntryPanel } from './ProductionScreen';
+import type { ProductionLabelInfo } from './ProductionScreen';
 import {
   Badge,
   btnGhost,
@@ -122,6 +124,8 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
   const [exitOpen, setExitOpen] = useState(false);
   const [productionOpen, setProductionOpen] = useState(false);
   const [productionResult, setProductionResult] = useState<BulkProductionResult | null>(null);
+  /** Üretim kaydından etiketlere taşınan model ve üretim tarihi. */
+  const [productionLabelInfo, setProductionLabelInfo] = useState<ProductionLabelInfo | null>(null);
 
   const [seriTakip, setSeriTakip] = useState(true);
   /** Cihaz çıkışında büyük ve küçük etiket basımı varsayılan olarak kapalıdır. */
@@ -770,7 +774,38 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
     await onReload();
   };
 
-  const printProductionLabels = async () => {
+  /** Üretim serilerini etiket şablonunun beklediği cihaz bilgisiyle eşler. */
+  const productionPrintableDevices = (): PrintableDevice[] => {
+    const seriler = (productionResult?.seri_nolar || []).filter(Boolean);
+    return seriler.map((seri_no) => {
+      const cihaz = devices.find((device) => device.seri_no === seri_no);
+      return {
+        seri_no,
+        model:
+          cihaz?.stok_models?.kisa_ad ||
+          cihaz?.stok_models?.tam_ad ||
+          productionLabelInfo?.model ||
+          null,
+        renk: cihaz?.renk || null,
+        uretim_tarihi:
+          cihaz?.uretim_tarihi || productionLabelInfo?.uretimTarihi || null,
+      };
+    });
+  };
+
+  const printProductionLabels60 = (koliDahil: boolean) => {
+    const printable = productionPrintableDevices();
+    if (printable.length === 0) return;
+    const ok = printDeviceLabels60x40(
+      printable,
+      koliDahil ? ['cihaz', 'koli'] : ['cihaz']
+    );
+    if (!ok) {
+      onShowToast('Yazdırma penceresi engellendi. Popup iznini kontrol edin.', 'error');
+    }
+  };
+
+  const printProductionLabels30 = async () => {
     const seriler = (productionResult?.seri_nolar || []).filter(Boolean);
     if (seriler.length === 0) return;
     if (!(await printSmallDeviceLabels(seriler))) {
@@ -931,6 +966,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
               <button
                 onClick={() => {
                   setProductionResult(null);
+                  setProductionLabelInfo(null);
                   setProductionOpen(true);
                 }}
                 className={btnPrimary}
@@ -970,9 +1006,18 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
                 <div className="text-xs text-gray-400">
                   Üretilen seri numaraları ({productionResult.seri_nolar.length})
                 </div>
-                <button onClick={printProductionLabels} className={btnSecondary}>
-                  <Printer className="w-3.5 h-3.5" /> Etiketleri yazdır
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-bold text-gray-400">Etiketleri yazdır:</span>
+                  <button onClick={() => printProductionLabels60(false)} className={btnSecondary}>
+                    <Printer className="w-3.5 h-3.5" /> 60x40 mm (1x Tekli)
+                  </button>
+                  <button onClick={() => printProductionLabels60(true)} className={btnSecondary}>
+                    <Printer className="w-3.5 h-3.5" /> 60x40 mm (2x Cihaz + Koli)
+                  </button>
+                  <button onClick={() => void printProductionLabels30()} className={btnSecondary}>
+                    <Printer className="w-3.5 h-3.5" /> 30x10 mm Ürün Etiketi (1x)
+                  </button>
+                </div>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {productionResult.seri_nolar.map((seri) => (
@@ -1092,8 +1137,9 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
           currentUser={currentUser}
           onReload={onReload}
           onShowToast={onShowToast}
-          onSaved={(saved) => {
+          onSaved={(saved, info) => {
             setProductionResult(saved);
+            setProductionLabelInfo(info || null);
             setProductionOpen(false);
           }}
         />

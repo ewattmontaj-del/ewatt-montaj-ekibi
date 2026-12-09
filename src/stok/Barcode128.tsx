@@ -320,6 +320,141 @@ export function printDeviceLabels(devices: PrintableDevice[]): boolean {
   return true;
 }
 
+/** 60×40 mm EWatt cihaz / koli etiketi sayfa ölçüleri. */
+const CIHAZ_ETIKET_GENISLIGI = '60mm';
+const CIHAZ_ETIKET_YUKSEKLIGI = '40mm';
+
+export type DeviceLabelTuru = 'cihaz' | 'koli';
+
+/** 60×40 mm etiketler için ortak yazdırma CSS'i. Her etiket tek sayfadır. */
+function deviceLabel60Css(): string {
+  return `
+    *, *::before, *::after { box-sizing: border-box; }
+    @page { size: ${CIHAZ_ETIKET_GENISLIGI} ${CIHAZ_ETIKET_YUKSEKLIGI}; margin: 0; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: ${CIHAZ_ETIKET_GENISLIGI};
+      background: #fff;
+    }
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      color: #0f172a;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .label {
+      width: ${CIHAZ_ETIKET_GENISLIGI};
+      height: ${CIHAZ_ETIKET_YUKSEKLIGI};
+      padding: 2mm 2.5mm 1.8mm;
+      border: 1.2pt solid #0f172a;
+      border-radius: 2mm;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      overflow: hidden;
+      break-after: page;
+      page-break-after: always;
+    }
+    .label:last-child { break-after: auto; page-break-after: auto; }
+    .brand-row {
+      width: 100%;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 1.5mm;
+      line-height: 1;
+    }
+    .brand { font-size: 15pt; font-weight: 900; letter-spacing: 0.4px; line-height: 1; }
+    .tur {
+      font-size: 6.2pt;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      color: #334155;
+      text-align: right;
+      line-height: 1.05;
+      text-transform: uppercase;
+    }
+    .model {
+      width: 100%;
+      margin: 0;
+      font-size: 9pt;
+      font-weight: 800;
+      line-height: 1.1;
+      text-align: center;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
+    .meta { margin: 0; font-size: 6.5pt; color: #334155; line-height: 1.05; }
+    .barcode { width: 100%; margin: 0.4mm 0 0; }
+    .barcode svg { width: 100%; height: auto; max-height: 12mm; display: block; }
+    .serial {
+      font-family: Consolas, 'Courier New', monospace;
+      font-size: 11pt;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      line-height: 1;
+    }`;
+}
+
+/** 60×40 mm etiketin içeriği. Koli etiketi, cihaz etiketinden yalnızca tür etiketiyle ayrılır. */
+function deviceLabel60Icerik(device: PrintableDevice, tur: DeviceLabelTuru): string {
+  const barcode = barcode128Svg(device.seri_no, { height: 110, showText: false });
+  const date = device.uretim_tarihi ? formatDateTR(device.uretim_tarihi, '') : '';
+  const turEtiketi = tur === 'koli' ? 'ŞARJ CİHAZI · KOLİ' : 'ŞARJ CİHAZI';
+
+  return `<div class="brand-row">
+      <span class="brand">EWatt</span>
+      <span class="tur">${turEtiketi}</span>
+    </div>
+    <p class="model">${escapeHtml(device.model || '—')}</p>
+    <p class="meta">Üretim Tarihi: ${escapeHtml(date || '—')}</p>
+    <div class="barcode">${barcode}</div>
+    <div class="serial">${escapeHtml(device.seri_no)}</div>`;
+}
+
+/**
+ * 60×40 mm EWatt cihaz/koli etiketlerini yeni pencerede yazdırır.
+ * `turler` sırası korunur; `['cihaz','koli']` her seri için sırayla iki sayfa üretir.
+ */
+export function printDeviceLabels60x40(
+  devices: PrintableDevice[],
+  turler: DeviceLabelTuru[] = ['cihaz']
+): boolean {
+  const list = devices.filter((device) => device.seri_no);
+  const siraliTurler: DeviceLabelTuru[] = turler.length > 0 ? turler : ['cihaz'];
+  if (list.length === 0) return false;
+
+  const win = window.open('', '_blank', 'width=720,height=560');
+  if (!win) return false;
+
+  const labels = list
+    .flatMap((device) =>
+      siraliTurler.map((tur) => `<div class="label">${deviceLabel60Icerik(device, tur)}</div>`)
+    )
+    .join('');
+  const etiketSayisi = list.length * siraliTurler.length;
+
+  win.document.write(`<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <title>EWatt · 60x40 Cihaz Etiketleri (${etiketSayisi})</title>
+  <style>${deviceLabel60Css()}</style>
+</head>
+<body>
+  ${labels}
+  <script>window.onload = function () { window.print(); };</script>
+</body>
+</html>`);
+  win.document.close();
+  win.focus();
+  return true;
+}
+
 /** Yazdırmadan önce popup içindeki tüm görsellerin decode edilmesini bekler. */
 async function waitForPrintAssets(win: Window): Promise<void> {
   const kaynaklar = Array.from(win.document.querySelectorAll('img, image'))
