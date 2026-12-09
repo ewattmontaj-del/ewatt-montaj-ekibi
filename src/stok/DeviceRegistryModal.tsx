@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, FileText, History } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ClipboardCheck, FileText, History, Printer } from 'lucide-react';
 import { getCurrentUser } from '../authService';
-import { StokCihaz } from './types';
+import { StokCihaz, StokTestRaporu, TestSonucu } from './types';
 import {
+  fetchStokTestRaporlari,
   getFisImzalar,
   lookupServiceDeviceBySerial,
   type SerialLookupResult,
@@ -13,8 +14,23 @@ import {
   type CihazSiciliRapor,
 } from './cihazSiciliPdf';
 import { CihazSiciliOnizlemeModal } from './CihazSiciliOnizlemeModal';
+import { printTestRaporu } from './testRaporu';
 import { formatStokDurumu } from './stokDurumu';
-import { Badge, btnSecondary, formatDate, Modal, Spinner } from './ui';
+import { Badge, btnSecondary, formatDate, formatDateTime, Modal, Spinner } from './ui';
+
+function testSonucEtiketi(sonuc: TestSonucu): string {
+  return sonuc === 'GECTI' ? 'GEÇTİ (PASS)' : 'KALDI (FAIL)';
+}
+
+function testOlcumDegeri(value: number | null, birim: string): string {
+  if (value === null || value === undefined) return '—';
+  const sayi = Number(value);
+  if (Number.isNaN(sayi)) return '—';
+  const metin = Number.isInteger(sayi)
+    ? String(sayi)
+    : sayi.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
+  return `${metin} ${birim}`;
+}
 
 const OzetAlani: React.FC<{
   label: string;
@@ -114,6 +130,8 @@ export const DeviceRegistryModal: React.FC<Props> = ({
   const [history, setHistory] = useState<ServiceHistorySummary | null>(null);
   const [loading, setLoading] = useState(false);
   const [historyError, setHistoryError] = useState(false);
+  const [testRaporlari, setTestRaporlari] = useState<StokTestRaporu[]>([]);
+  const [testRaporuError, setTestRaporuError] = useState('');
   const [raporBusy, setRaporBusy] = useState(false);
   const [raporError, setRaporError] = useState('');
   const [rapor, setRapor] = useState<CihazSiciliRapor | null>(null);
@@ -127,6 +145,8 @@ export const DeviceRegistryModal: React.FC<Props> = ({
       setHistory(null);
       setLoading(false);
       setHistoryError(false);
+      setTestRaporlari([]);
+      setTestRaporuError('');
       setRaporError('');
       setRapor(null);
       setOnizlemeAcik(false);
@@ -137,6 +157,8 @@ export const DeviceRegistryModal: React.FC<Props> = ({
     setInfo(null);
     setHistory(null);
     setHistoryError(false);
+    setTestRaporlari([]);
+    setTestRaporuError('');
     setRaporError('');
     setRapor(null);
     setOnizlemeAcik(false);
@@ -145,13 +167,21 @@ export const DeviceRegistryModal: React.FC<Props> = ({
     void Promise.allSettled([
       lookupServiceDeviceBySerial(seriNo),
       lookupServiceHistoryBySerial(seriNo),
-    ]).then(([infoResult, historyResult]) => {
+      fetchStokTestRaporlari(seriNo),
+    ]).then(([infoResult, historyResult, testResult]) => {
       if (istek !== requestRef.current) return;
       if (infoResult.status === 'fulfilled') setInfo(infoResult.value);
       if (historyResult.status === 'fulfilled') {
         setHistory(historyResult.value);
       } else {
         setHistoryError(true);
+      }
+      if (testResult.status === 'fulfilled') {
+        setTestRaporlari(testResult.value);
+      } else {
+        setTestRaporuError(
+          testResult.reason?.message || 'Test raporları yüklenemedi.'
+        );
       }
       setLoading(false);
     });
@@ -255,6 +285,103 @@ export const DeviceRegistryModal: React.FC<Props> = ({
             </section>
 
             <SicilDurumu history={history} loading={loading} error={historyError} />
+
+            <section className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="flex items-center gap-1.5 text-xs font-black text-white">
+                  <ClipboardCheck className="w-4 h-4 text-[#2ED9A0]" /> Test Raporları
+                  {testRaporlari.length > 0 ? ` (${testRaporlari.length})` : ''}
+                </h4>
+                {testRaporlari.length > 0 && (
+                  <span className="text-[11px] text-gray-400">Yeniden eskiye</span>
+                )}
+              </div>
+
+              {loading && testRaporlari.length === 0 && !testRaporuError && (
+                <div className="rounded-xl border border-[#2D9CDB]/30 bg-[#0e1b33] px-3.5 py-2">
+                  <Spinner label="Test raporları yükleniyor..." />
+                </div>
+              )}
+
+              {testRaporuError && (
+                <div className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-950/40 px-3.5 py-2.5 text-xs text-amber-300">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <p className="font-bold">Test raporları okunamadı.</p>
+                    <p className="mt-0.5 break-words text-amber-200/90">{testRaporuError}</p>
+                  </div>
+                </div>
+              )}
+
+              {!loading && !testRaporuError && testRaporlari.length === 0 && (
+                <p className="rounded-xl border border-[#2D9CDB]/30 bg-[#0e1b33] px-3.5 py-2.5 text-xs text-gray-400">
+                  Bu cihaz için henüz test raporu yok. “Barkodla Test Raporu” ekranından
+                  ekleyebilirsiniz.
+                </p>
+              )}
+
+              {testRaporlari.map((rapor) => {
+                const gecti = rapor.sonuc === 'GECTI';
+                return (
+                  <article
+                    key={rapor.id}
+                    className="min-w-0 rounded-xl border border-[#2D9CDB]/30 bg-[#0e1b33] p-3.5"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge tone={gecti ? 'green' : 'red'}>{testSonucEtiketi(rapor.sonuc)}</Badge>
+                      <span className="text-[11px] font-bold text-gray-300">
+                        {formatDateTime(rapor.test_tarihi)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!printTestRaporu(rapor, device)) {
+                            setRaporError(
+                              'Yazdırma penceresi engellendi. Popup iznini kontrol edin.'
+                            );
+                          }
+                        }}
+                        className={`${btnSecondary} ml-auto`}
+                      >
+                        <Printer className="w-3.5 h-3.5" /> Test Raporu Yazdır (PDF)
+                      </button>
+                    </div>
+                    <dl className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2 text-[11px]">
+                      <div className="min-w-0">
+                        <dt className="text-gray-400">Test Standı / Türü</dt>
+                        <dd className="break-words font-semibold text-white">{rapor.test_standi}</dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-gray-400">Operatör</dt>
+                        <dd className="break-words font-semibold text-white">
+                          {rapor.operator || '—'}
+                        </dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-gray-400">Ölçülen Voltaj</dt>
+                        <dd className="font-semibold text-white">
+                          {testOlcumDegeri(rapor.voltaj, 'V')}
+                        </dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-gray-400">Test Süresi</dt>
+                        <dd className="font-semibold text-white">
+                          {testOlcumDegeri(rapor.sure_dk, 'dk')}
+                        </dd>
+                      </div>
+                      {rapor.aciklama && (
+                        <div className="min-w-0 sm:col-span-2">
+                          <dt className="text-gray-400">Açıklama / Not</dt>
+                          <dd className="whitespace-pre-wrap break-words text-gray-200">
+                            {rapor.aciklama}
+                          </dd>
+                        </div>
+                      )}
+                    </dl>
+                  </article>
+                );
+              })}
+            </section>
 
             {history && history.kayitlar.length > 0 && (
               <section className="space-y-2.5">

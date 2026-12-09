@@ -3,6 +3,7 @@ import {
   ArrowDownCircle,
   ArrowUpCircle,
   Barcode,
+  ClipboardCheck,
   History,
   PackageCheck,
   Printer,
@@ -11,6 +12,7 @@ import {
 import { DEVICE_STATUS_LABELS, StokCihaz, StokHareket, StokIslem } from './types';
 import { Barcode128, printDeviceLabel, printSmallDeviceLabels } from './Barcode128';
 import { DeviceRegistryModal } from './DeviceRegistryModal';
+import { TestRaporuScreen } from './TestRaporuScreen';
 import { parcaKodu } from './parcaKodu';
 import { normalizeSerialSearch } from '../utils/serialNormalize';
 import {
@@ -38,7 +40,7 @@ interface Props {
   onShowToast: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
-type View = 'cihazlar' | 'hareketler' | 'islemler';
+type View = 'cihazlar' | 'hareketler' | 'islemler' | 'test';
 
 const REASON_LABELS: Record<string, string> = {
   uretim: 'Üretim',
@@ -124,6 +126,16 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
           }
         >
           <ArrowDownCircle className="w-3.5 h-3.5 inline mr-1" /> Üretim / Çıkış ({transactions.length})
+        </button>
+        <button
+          onClick={() => setView('test')}
+          className={
+            view === 'test'
+              ? 'px-3 py-2 rounded-xl bg-[#2ED9A0] text-slate-950 text-xs font-black cursor-pointer'
+              : btnGhost
+          }
+        >
+          <ClipboardCheck className="w-3.5 h-3.5 inline mr-1" /> Barkodla Test Raporu
         </button>
       </div>
 
@@ -383,6 +395,8 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
           )}
         </div>
       )}
+
+      {view === 'test' && <TestRaporuScreen onShowToast={onShowToast} />}
 
       <DeviceRegistryModal
         open={!!registry}

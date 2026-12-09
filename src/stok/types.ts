@@ -53,6 +53,38 @@ export interface StokCihaz {
   stok_models?: { kisa_ad: string; tam_ad: string | null } | null;
 }
 
+/** Barkodla test raporunun sonucu. */
+export type TestSonucu = 'GECTI' | 'KALDI';
+
+/** Seri numarasına bağlı, cihaz sicilinde görüntülenen test raporu. */
+export interface StokTestRaporu {
+  id: string;
+  seri_no: string;
+  cihaz_id: string | null;
+  /** Test anındaki model adı; cihaz silinse de rapor okunabilir. */
+  model: string | null;
+  test_standi: string;
+  voltaj: number | null;
+  sure_dk: number | null;
+  sonuc: TestSonucu;
+  aciklama: string | null;
+  operator: string | null;
+  test_tarihi: string;
+  created_at?: string;
+}
+
+export interface StokTestRaporuInput {
+  seri_no: string;
+  cihaz_id?: string | null;
+  model?: string | null;
+  test_standi: string;
+  voltaj?: number | null;
+  sure_dk?: number | null;
+  sonuc: TestSonucu;
+  aciklama?: string | null;
+  operator?: string | null;
+}
+
 export interface StokIslemKalemi {
   id: string;
   islem_id: string;

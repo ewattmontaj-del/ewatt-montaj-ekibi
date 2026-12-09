@@ -31,6 +31,8 @@ import {
   StokKoliTipi,
   StokModel,
   StokPart,
+  StokTestRaporu,
+  StokTestRaporuInput,
   StockCorrectionResult,
   SerialAssignExitPayload,
   SerialGeneratePayload,
@@ -875,6 +877,65 @@ export async function findDeviceBySerial(seriNoInput: string): Promise<StokCihaz
   const kayitlar = (data || []) as StokCihaz[];
   const eslesen = adaylar.map((aday) => kayitlar.find((kayit) => kayit.seri_no === aday)).find(Boolean);
   return eslesen || kayitlar[0] || null;
+}
+
+// ---------------------------------------------------------------- TEST RAPORLARI
+
+const TEST_RAPORU_TABLO_MESAJI =
+  'Test raporu tablosu bulunamadı. Supabase SQL Editor üzerinde supabase/stok_schema_v31_test_raporu.sql dosyasını çalıştırın.';
+
+/** Yeni tablo henüz oluşturulmadıysa anlaşılır mesaj vermek için. */
+function testRaporuTablosuYok(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  return (
+    error.code === '42P01' ||
+    error.code === 'PGRST205' ||
+    /could not find the table|relation .* does not exist|schema cache/i.test(error.message || '')
+  );
+}
+
+/** Barkod okutulan cihazın test raporunu seri numarasına bağlı olarak kaydeder. */
+export async function saveStokTestRaporu(input: StokTestRaporuInput): Promise<StokTestRaporu> {
+  requireStokAdmin();
+  const { data, error } = await supabase
+    .from('stok_test_raporlari')
+    .insert({
+      seri_no: input.seri_no.trim(),
+      cihaz_id: input.cihaz_id || null,
+      model: input.model?.trim() || null,
+      test_standi: input.test_standi.trim(),
+      voltaj: input.voltaj ?? null,
+      sure_dk: input.sure_dk ?? null,
+      sonuc: input.sonuc,
+      aciklama: input.aciklama?.trim() || null,
+      operator: input.operator?.trim() || null,
+    })
+    .select('*')
+    .single();
+
+  if (error) {
+    if (testRaporuTablosuYok(error)) throw new Error(TEST_RAPORU_TABLO_MESAJI);
+    fail(error, 'Test raporu kaydedilemedi.');
+  }
+  return data as StokTestRaporu;
+}
+
+/** Bir seri numarasına ait test raporlarını (yeniden eskiye) döndürür. */
+export async function fetchStokTestRaporlari(seriNoInput: string): Promise<StokTestRaporu[]> {
+  const adaylar = serialLookupCandidates(seriNoInput);
+  if (adaylar.length === 0) return [];
+
+  const { data, error } = await supabase
+    .from('stok_test_raporlari')
+    .select('*')
+    .in('seri_no', adaylar)
+    .order('test_tarihi', { ascending: false });
+
+  if (error) {
+    if (testRaporuTablosuYok(error)) throw new Error(TEST_RAPORU_TABLO_MESAJI);
+    fail(error, 'Test raporları yüklenemedi.');
+  }
+  return (data || []) as StokTestRaporu[];
 }
 
 /** Teknik servis formunu seri numarasına göre doldurmak için kullanılan bilgiler. */
