@@ -34,7 +34,7 @@ export async function compressProductImage(file: File): Promise<string> {
 
 export const ImageFieldControl: React.FC<{
   label: string; value: string | null; onChange: (v: string | null) => void; onError: (m: string) => void;
-}> => ({ label, value, onChange, onError }) => {
+}> = ({ label, value, onChange, onError }) => {
   const ref = React.useRef<HTMLInputElement | null>(null);
   const [busy, setBusy] = React.useState(false);
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
