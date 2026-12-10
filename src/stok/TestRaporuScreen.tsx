@@ -1,16 +1,22 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Camera,
   CheckCircle2,
   ClipboardCheck,
   History,
+  Loader2,
   Printer,
   ScanLine,
+  X,
   XCircle,
 } from 'lucide-react';
 import { getCurrentUser } from '../authService';
+import { isPermissionDenied, zxingBarcodeScanner } from '../lib/barcodeScanner';
+import { normalizeSerialText } from '../utils/serialNormalize';
 import { isStokAdminUser } from './permissions';
 import { findDeviceBySerial, saveStokTestRaporu } from './stokApi';
+import { normalizeEwattSerial } from './serial';
 import type { StokCihaz, StokTestRaporu, TestSonucu } from './types';
 import { DeviceRegistryModal } from './DeviceRegistryModal';
 import { printTestRaporu } from './testRaporu';
@@ -75,6 +81,14 @@ export const TestRaporuScreen: React.FC<Props> = ({ onShowToast }) => {
   const [registry, setRegistry] = useState<StokCihaz | null>(null);
   const girisRef = useRef<HTMLInputElement>(null);
 
+  // Kamera ile barkod / QR okuma durumu.
+  const [kameraAcik, setKameraAcik] = useState(false);
+  const [kameraBaslatiliyor, setKameraBaslatiliyor] = useState(false);
+  const [kameraHata, setKameraHata] = useState('');
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const stopScannerRef = useRef<(() => void) | null>(null);
+  const kameraOpenRef = useRef(false);
+
   const ozet = useMemo(() => {
     const gecen = liste.filter((kayit) => kayit.rapor.sonuc === 'GECTI').length;
     return { toplam: liste.length, gecen, kalan: liste.length - gecen };
@@ -85,11 +99,42 @@ export const TestRaporuScreen: React.FC<Props> = ({ onShowToast }) => {
     window.setTimeout(() => girisRef.current?.focus(), 0);
   };
 
-  const handleScan = async (event: React.FormEvent) => {
-    event.preventDefault();
+  // Kamera akışını ve ZXing taramasını kesin olarak kapatır.
+  const closeCamera = useCallback(() => {
+    kameraOpenRef.current = false;
+    stopScannerRef.current?.();
+    stopScannerRef.current = null;
+  }, []);
+
+  const closeKameraModal = useCallback(() => {
+    closeCamera();
+    setKameraAcik(false);
+    setKameraBaslatiliyor(false);
+    setKameraHata('');
+    window.setTimeout(() => girisRef.current?.focus(), 0);
+  }, [closeCamera]);
+
+  useEffect(() => () => closeCamera(), [closeCamera]);
+
+  // Escape tuşu kamera modalını kapatır.
+  useEffect(() => {
+    if (!kameraAcik) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeKameraModal();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [kameraAcik, closeKameraModal]);
+
+  /**
+   * USB okuyucu / klavye ve kamera aynı kayıt yolunu kullanır.
+   * Gelen ham değer `EWA-000123` standardına normalize edilir; ardından
+   * üstteki test ayarlarıyla birlikte cihaz siciline kaydedilir.
+   */
+  const testRaporuKaydet = async (rawKod: string) => {
     if (!adminMi || kaydediliyor) return;
 
-    const kod = giris.trim().toUpperCase();
+    const kod = normalizeEwattSerial(normalizeSerialText(rawKod));
     if (!kod) {
       odakla();
       return;
@@ -133,6 +178,58 @@ export const TestRaporuScreen: React.FC<Props> = ({ onShowToast }) => {
     }
   };
 
+  const handleScan = async (event: React.FormEvent) => {
+    event.preventDefault();
+    await testRaporuKaydet(giris);
+  };
+
+  const startCamera = async () => {
+    kameraOpenRef.current = true;
+    setKameraHata('');
+    setKameraBaslatiliyor(true);
+
+    try {
+      // Video elementinin mount olmasını bekle (React state güncellemesi sonrası).
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+      const video = videoRef.current;
+      if (!video) throw new Error('Kamera görüntüsü başlatılamadı.');
+
+      const stop = await zxingBarcodeScanner.start(video, (value) => {
+        const seri = normalizeEwattSerial(normalizeSerialText(value));
+        if (!seri) return;
+        // Okunan seri numarası doğrudan kayıt akışına gider (klavyeden Enter gibi).
+        closeKameraModal();
+        void testRaporuKaydet(seri);
+      });
+
+      // Okuma callback'i start() dönmeden çalışırsa kamera hemen kapatılır.
+      if (!kameraOpenRef.current) {
+        stop();
+        setKameraBaslatiliyor(false);
+      } else {
+        stopScannerRef.current = stop;
+        setKameraBaslatiliyor(false);
+      }
+    } catch (err: any) {
+      console.error('[TestRaporuScreen] Kamera ile barkod okuma başlatılamadı:', err);
+      closeCamera();
+      setKameraBaslatiliyor(false);
+      setKameraHata(
+        isPermissionDenied(err)
+          ? 'Kamera izni verilmedi. Tarayıcı ayarlarından izin verip tekrar deneyin veya seri numarasını klavyeyle okutun.'
+          : err?.message || 'Kamera açılamadı; seri numarasını elle yazabilirsiniz.'
+      );
+    }
+  };
+
+  const openKamera = () => {
+    if (!adminMi || kaydediliyor) return;
+    setHata('');
+    setKameraHata('');
+    setKameraAcik(true);
+    void startCamera();
+  };
+
   const handlePdf = (kayit: KaydedilenTest) => {
     if (!printTestRaporu(kayit.rapor, kayit.device)) {
       onShowToast('Yazdırma penceresi engellendi. Popup iznini kontrol edin.', 'error');
@@ -149,8 +246,8 @@ export const TestRaporuScreen: React.FC<Props> = ({ onShowToast }) => {
             <ClipboardCheck className="w-5 h-5 text-[#2ED9A0]" /> Barkodla Test Raporu İşle
           </h3>
           <p className="text-xs text-gray-400 mt-0.5">
-            Test ayarlarını bir kez seçin; barkod okuyucuyla okuttuğunuz her seri numarası doğrudan
-            cihazın sicil kaydına işlenir.
+            Test ayarlarını bir kez seçin; barkod okuyucuyla okuttuğunuz veya kamera ile
+            taradığınız her seri numarası doğrudan cihazın sicil kaydına işlenir.
           </p>
         </div>
         <Badge tone={adminMi ? 'green' : 'amber'}>
@@ -229,31 +326,43 @@ export const TestRaporuScreen: React.FC<Props> = ({ onShowToast }) => {
           >
             Barkod / Seri No Okutun (örn. EWA-000020)
           </label>
-          <div className="relative">
-            <ScanLine className="w-6 h-6 text-[#2ED9A0] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              id="test-barkod"
-              ref={girisRef}
-              value={giris}
-              onChange={(e) => {
-                setGiris(e.target.value);
-                if (hata) setHata('');
-                if (basari) setBasari('');
-              }}
-              autoFocus
-              autoComplete="off"
-              autoCorrect="off"
-              spellCheck={false}
-              enterKeyHint="done"
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+            <div className="relative flex-1 min-w-0">
+              <ScanLine className="w-6 h-6 text-[#2ED9A0] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                id="test-barkod"
+                ref={girisRef}
+                value={giris}
+                onChange={(e) => {
+                  setGiris(e.target.value);
+                  if (hata) setHata('');
+                  if (basari) setBasari('');
+                }}
+                autoFocus
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
+                enterKeyHint="done"
+                disabled={!adminMi || kaydediliyor}
+                placeholder="EWA-000020"
+                className="w-full min-h-16 rounded-2xl bg-white border-2 border-[#2ED9A0] pl-14 pr-4 py-3 text-2xl sm:text-3xl font-mono font-black tracking-widest text-slate-950 placeholder:text-slate-400 placeholder:text-xl focus:outline-none focus:ring-4 focus:ring-[#2ED9A0]/30 disabled:opacity-60 disabled:cursor-not-allowed"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={openKamera}
               disabled={!adminMi || kaydediliyor}
-              placeholder="EWA-000020"
-              className="w-full min-h-16 rounded-2xl bg-white border-2 border-[#2ED9A0] pl-14 pr-4 py-3 text-2xl sm:text-3xl font-mono font-black tracking-widest text-slate-950 placeholder:text-slate-400 placeholder:text-xl focus:outline-none focus:ring-4 focus:ring-[#2ED9A0]/30 disabled:opacity-60 disabled:cursor-not-allowed"
-            />
+              className="inline-flex min-h-16 shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#2D9CDB] hover:bg-[#2487c0] active:bg-[#1f76aa] px-4 py-3 text-sm font-black text-white transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed sm:w-auto"
+              title={adminMi ? 'Kamera ile barkod veya QR okut' : 'Kamera için admin yetkisi gerekir'}
+            >
+              <Camera className="w-5 h-5 shrink-0" />
+              <span className="whitespace-nowrap">Kamera ile Okut</span>
+            </button>
           </div>
           <p className="text-[11px] text-gray-500">
             {kaydediliyor
               ? 'Kaydediliyor...'
-              : 'Barkod okuyucu Enter gönderdiğinde kayıt otomatik oluşur ve kutu yeniden odaklanır.'}
+              : 'Barkod okuyucu Enter gönderdiğinde kayıt otomatik oluşur ve kutu yeniden odaklanır. Kamera ile Okut ile QR kod veya barkodu telefon kamerasından tarayabilirsiniz.'}
           </p>
         </form>
 
@@ -352,6 +461,74 @@ export const TestRaporuScreen: React.FC<Props> = ({ onShowToast }) => {
           </div>
         )}
       </section>
+
+      {kameraAcik && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 p-3 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Kamera ile barkod veya QR okut"
+        >
+          <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-[#2D9CDB]/40 bg-[#0e1b33]">
+            <div className="flex items-center justify-between border-b border-[#2D9CDB]/30 px-4 py-3">
+              <h3 className="flex items-center gap-2 text-sm font-black text-white">
+                <ScanLine className="w-4 h-4 text-[#2ED9A0]" /> Barkod / QR Okut
+              </h3>
+              <button
+                type="button"
+                onClick={closeKameraModal}
+                className="rounded-lg p-1.5 text-gray-400 hover:text-white cursor-pointer"
+                aria-label="Kamerayı kapat"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="relative aspect-square w-full bg-black">
+              <video
+                ref={videoRef}
+                className="absolute inset-0 h-full w-full bg-black object-cover"
+                autoPlay
+                muted
+                playsInline
+              />
+
+              {/* Kare QR kodları ve 1D barkodları hizalamak için tarama çerçevesi. */}
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <div className="aspect-square w-[72%] max-w-[20rem] rounded-2xl border-2 border-[#2ED9A0]/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
+              </div>
+
+              {kameraBaslatiliyor && !kameraHata && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/60 text-xs font-bold text-[#F1F5F9]">
+                  <Loader2 className="h-6 w-6 animate-spin text-[#2ED9A0]" />
+                  Kamera açılıyor...
+                </div>
+              )}
+            </div>
+
+            {kameraHata ? (
+              <div className="space-y-3 px-4 py-3">
+                <p className="flex items-start gap-2 rounded-xl border border-red-500/40 bg-red-950/40 px-3 py-2 text-[11px] font-bold text-red-300">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{kameraHata}</span>
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void startCamera()}
+                  className={btnSecondary}
+                >
+                  <Camera className="h-4 w-4" /> Tekrar Dene
+                </button>
+              </div>
+            ) : (
+              <p className="px-4 py-3 text-[11px] text-gray-300">
+                QR kodu veya barkodu yeşil karenin içine hizalayın. Okunduğunda kamera kapanır ve
+                seri numarası üstteki test ayarlarıyla otomatik kaydedilir.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
 
       <DeviceRegistryModal
         open={!!registry}
