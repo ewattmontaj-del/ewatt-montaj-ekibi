@@ -356,6 +356,7 @@ export async function createModel(input: ModelInput): Promise<StokModel> {
       tam_ad: input.tam_ad.trim() || null,
       kategori: input.kategori,
       hedef_stok: input.hedef_stok,
+      image_url: input.image_url ?? null,
       hazir_stok: 0,
     })
     .select('*')
@@ -378,6 +379,7 @@ export async function updateModel(id: string, input: ModelInput): Promise<StokMo
       tam_ad: input.tam_ad.trim() || null,
       kategori: input.kategori,
       hedef_stok: input.hedef_stok,
+      image_url: input.image_url ?? null,
     })
     .eq('id', id)
     .select('*')
