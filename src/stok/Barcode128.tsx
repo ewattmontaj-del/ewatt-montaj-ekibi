@@ -1,4 +1,4 @@
-// Büyük etiketler ve detay görünümü için dahili Code 128-B çizici.
+// Cihaz detayındaki barkod görünümü için dahili Code 128-B çizici.
 // 30x15 mm ürün ve 60x40 mm koli etiketleri etiketSablonlari.ts üzerinden üretilir.
 import React from 'react';
 import { buildLabelPrintHtml } from './ewattLabel';
@@ -8,7 +8,6 @@ import {
   buildKoliEtiketiSvg,
   ewattLogoUrl,
 } from './etiketSablonlari';
-import { formatDateTR } from '../utils/dateFormat';
 
 /** USB lazer okuyucu ve telefon kamerası için kalınlaştırılmış modül genişliği. */
 export const BARCODE_MODULE_PX = 2;
@@ -158,107 +157,6 @@ export const Barcode128: React.FC<{
   );
 };
 
-function escapeHtml(value: string): string {
-  return escapeXml(value);
-}
-
-/** 90×60 mm gerçek etiket boyutu; kart sayfadan 2 mm içeride kalır. */
-const ETIKET_SAYFA_GENISLIGI = '90mm';
-const ETIKET_SAYFA_YUKSEKLIGI = '60mm';
-/** Sayfa sarmalayıcısı 1 mm pay bırakır; kart 2 mm içeride kalır. */
-const ETIKET_SAYFA_SARMAYICI_YUKSEKLIGI = '59mm';
-const ETIKET_KART_YUKSEKLIGI = '58mm';
-
-/** Tek veya toplu yazdırma için ortak etiket CSS'i. */
-function deviceLabelCss(tekSayfa: boolean): string {
-  const sayfaAkisi = tekSayfa
-    ? `html, body {
-        margin: 0;
-        padding: 0;
-        height: 100%;
-        overflow: hidden;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }`
-    : `html, body {
-        margin: 0;
-        padding: 0;
-        height: auto;
-        overflow: visible;
-      }`;
-
-  return `
-    @page { size: ${ETIKET_SAYFA_GENISLIGI} ${ETIKET_SAYFA_YUKSEKLIGI}; margin: 0 !important; }
-    * { box-sizing: border-box; }
-    ${sayfaAkisi}
-    body {
-      font-family: 'Segoe UI', Arial, sans-serif;
-      color: #0f172a;
-      background: #fff;
-      -webkit-print-color-adjust: exact;
-      print-color-adjust: exact;
-    }
-    .label-page {
-      width: ${ETIKET_SAYFA_GENISLIGI};
-      height: ${ETIKET_SAYFA_SARMAYICI_YUKSEKLIGI};
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      break-after: page;
-      page-break-after: always;
-    }
-    .label-page:last-child { break-after: auto; page-break-after: auto; }
-    .label {
-      width: 88mm;
-      height: ${ETIKET_KART_YUKSEKLIGI};
-      padding: 2.5mm 3mm;
-      border: 1pt solid #0f172a;
-      border-radius: 3mm;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      overflow: hidden;
-      break-inside: avoid;
-      page-break-inside: avoid;
-    }
-    .brand { font-size: 12pt; font-weight: 900; letter-spacing: 0.5px; margin: 0; line-height: 1.1; }
-    .sub { font-size: 6.5pt; color: #475569; margin: 0.5mm 0 1.5mm; letter-spacing: 1px; line-height: 1.1; }
-    .model { font-size: 10pt; font-weight: 800; margin: 0 0 0.5mm; line-height: 1.1; }
-    .meta { font-size: 7pt; color: #334155; margin: 0 0 1mm; line-height: 1.1; }
-    .barcode { width: 100%; margin: 1mm 0 0; }
-    .barcode svg { width: 100%; height: auto; max-height: 27mm; }
-    .serial {
-      font-family: Consolas, 'Courier New', monospace;
-      font-size: 10pt;
-      font-weight: 800;
-      letter-spacing: 0.4px;
-      margin-top: 1mm;
-      line-height: 1.1;
-    }`;
-}
-
-/** Barkodun içinde seri metni basılmaz; tek net satır aşağıda gösterilir. */
-function deviceLabelIcerik(device: PrintableDevice): string {
-  const barcode = barcode128Svg(device.seri_no, { height: 90, showText: false });
-  const date = device.uretim_tarihi ? formatDateTR(device.uretim_tarihi, '') : '';
-  const meta = [
-    device.renk ? `Renk: ${escapeHtml(device.renk)}` : '',
-    date ? `Üretim: ${date}` : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
-
-  return `<p class="brand">EWatt</p>
-    <p class="sub">ŞARJ CİHAZI</p>
-    ${device.model ? `<p class="model">${escapeHtml(device.model)}</p>` : ''}
-    ${meta ? `<p class="meta">${meta}</p>` : ''}
-    <div class="barcode">${barcode}</div>
-    <div class="serial">${escapeHtml(device.seri_no)}</div>`;
-}
-
 export interface PrintableDevice {
   seri_no: string;
   /** Model kodu (örn. PT-22E). */
@@ -269,66 +167,6 @@ export interface PrintableDevice {
   guc?: string | null;
   renk?: string | null;
   uretim_tarihi?: string | null;
-}
-
-/** Cihaz etiketini yeni pencerede yazdırır. Popup engellenirse false döner. */
-export function printDeviceLabel(device: PrintableDevice): boolean {
-  const win = window.open('', '_blank', 'width=680,height=760');
-  if (!win) return false;
-
-  win.document.write(`<!doctype html>
-<html lang="tr">
-<head>
-  <meta charset="utf-8" />
-  <title>${escapeHtml(device.seri_no)} · EWatt Cihaz Etiketi</title>
-  <style>${deviceLabelCss(true)}</style>
-</head>
-<body>
-  <div class="label-page">
-    <div class="label">${deviceLabelIcerik(device)}</div>
-  </div>
-  <script>window.onload = function () { window.print(); };</script>
-</body>
-</html>`);
-  win.document.close();
-  win.focus();
-  return true;
-}
-
-/**
- * Birden fazla cihaz etiketini tek yazdırma sayfasında açar.
- * Müşteriye cihaz çıkışında "Etiket bas" seçildiğinde kullanılır; her etiket ayrı sayfaya basılır.
- */
-export function printDeviceLabels(devices: PrintableDevice[]): boolean {
-  const list = devices.filter((device) => device.seri_no);
-  if (list.length === 0) return false;
-
-  const win = window.open('', '_blank', 'width=900,height=800');
-  if (!win) return false;
-
-  const labels = list
-    .map(
-      (device) => `<div class="label-page">
-    <div class="label">${deviceLabelIcerik(device)}</div>
-  </div>`
-    )
-    .join('');
-
-  win.document.write(`<!doctype html>
-<html lang="tr">
-<head>
-  <meta charset="utf-8" />
-  <title>EWatt · Toplu Cihaz Etiketleri (${list.length})</title>
-  <style>${deviceLabelCss(false)}</style>
-</head>
-<body>
-  ${labels}
-  <script>window.onload = function () { window.print(); };</script>
-</body>
-</html>`);
-  win.document.close();
-  win.focus();
-  return true;
 }
 
 /** 60×40 mm etiketler için ortak yazdırma CSS'i. Her etiket tek sayfadır. */
@@ -367,7 +205,7 @@ export async function printDeviceLabels60x40(devices: PrintableDevice[]): Promis
   const win = window.open('', '_blank', 'width=720,height=560');
   if (!win) return false;
 
-  // Logo tüm etiketlerde aynı URL'den yüklenir; QR kodları SVG içine gömülüdür.
+  // Logo Base64 gömülüdür; QR kodları da SVG içine gömülüdür, ağ isteği yoktur.
   const logo = ewattLogoUrl();
   const labels = list
     .map((device) => `<div class="label">${buildKoliEtiketiSvg(device, logo)}</div>`)
@@ -395,14 +233,46 @@ export async function printDeviceLabels60x40(devices: PrintableDevice[]): Promis
   }
 }
 
-/** Yazdırmadan önce popup içindeki tüm görsellerin decode edilmesini bekler. */
+/**
+ * Yazdırmadan önce popup belgesini, `<img>` ve SVG `<image>` kaynaklarını
+ * (logo + QR) decode edilene kadar bekler. Gömülü Base64 logo sayesinde bu
+ * bekleme ağ gecikmesi içermez; yine de ilk baskıda boş logo oluşmaz.
+ */
 async function waitForPrintAssets(win: Window): Promise<void> {
-  const kaynaklar = Array.from(win.document.querySelectorAll('img, image'))
+  if (win.document.readyState !== 'complete') {
+    await new Promise<void>((resolve) => {
+      let bitti = false;
+      const bitir = () => {
+        if (bitti) return;
+        bitti = true;
+        win.removeEventListener('load', bitir);
+        resolve();
+      };
+      win.addEventListener('load', bitir, { once: true });
+      window.setTimeout(bitir, 2000);
+    });
+  }
+
+  const imgPromises = Array.from(win.document.images).map((img) =>
+    img.complete
+      ? Promise.resolve()
+      : new Promise<void>((resolve) => {
+          let bitti = false;
+          const bitir = () => {
+            if (bitti) return;
+            bitti = true;
+            img.removeEventListener('load', bitir);
+            img.removeEventListener('error', bitir);
+            resolve();
+          };
+          img.addEventListener('load', bitir, { once: true });
+          img.addEventListener('error', bitir, { once: true });
+          window.setTimeout(bitir, 2000);
+        })
+  );
+
+  const svgPromises = Array.from(win.document.querySelectorAll('image'))
     .map((node) => {
-      if (node.tagName.toLowerCase() === 'img') {
-        const img = node as HTMLImageElement;
-        return img.currentSrc || img.src || '';
-      }
       const image = node as SVGImageElement;
       return (
         image.getAttribute('href') ||
@@ -410,16 +280,14 @@ async function waitForPrintAssets(win: Window): Promise<void> {
         ''
       );
     })
-    .filter(Boolean);
-
-  await Promise.all(
-    kaynaklar.map(
+    .filter(Boolean)
+    .map(
       (src) =>
         new Promise<void>((resolve) => {
-          let tamamlandi = false;
+          let bitti = false;
           const bitir = () => {
-            if (tamamlandi) return;
-            tamamlandi = true;
+            if (bitti) return;
+            bitti = true;
             window.clearTimeout(guvenlik);
             resolve();
           };
@@ -430,8 +298,15 @@ async function waitForPrintAssets(win: Window): Promise<void> {
           probe.src = src;
           if (probe.complete) bitir();
         })
-    )
-  );
+    );
+
+  await Promise.all([...imgPromises, ...svgPromises]);
+
+  try {
+    await win.document.fonts?.ready;
+  } catch {
+    // FontFaceSet desteklenmiyorsa yazdırma yine de devam eder.
+  }
 
   // Gizli/arkaplan popup'ta rAF askıda kalabildiği için görünür ana pencere kullanılır.
   await new Promise<void>((resolve) => {
@@ -441,7 +316,7 @@ async function waitForPrintAssets(win: Window): Promise<void> {
 
 /**
  * Müşteriye çıkışta/Cihazlar ekranında kullanılan 30x15 mm ürün etiketleri.
- * Logo aynı URL'den yüklenir; print() ancak tüm görseller decode edildikten sonra çağrılır.
+ * Logo Base64 gömülüdür; print() ancak tüm görseller decode edildikten sonra çağrılır.
  */
 export async function printSmallDeviceLabels(
   devices: Array<PrintableDevice | string>
@@ -455,16 +330,17 @@ export async function printSmallDeviceLabels(
     .filter((device) => device.seri_no);
   if (list.length === 0) return false;
 
-  // Logo fetch + FileReader ile hazırlanır; window.open sonrası ağ isteği kalmaz.
+  // Popup kullanıcı tıklamasıyla açılır; logo Base64 olduğu için ağ beklemesi yoktur.
+  const win = window.open('', '_blank', 'width=420,height=240');
+  if (!win) return false;
+
   let html: string;
   try {
     html = await buildLabelPrintHtml(list);
   } catch {
+    win.close();
     return false;
   }
-
-  const win = window.open('', '_blank', 'width=420,height=240');
-  if (!win) return false;
 
   try {
     win.document.write(html);
@@ -474,6 +350,7 @@ export async function printSmallDeviceLabels(
     win.print();
     return true;
   } catch {
+    win.close();
     return false;
   }
 }

@@ -10,7 +10,8 @@ import {
   Search,
 } from 'lucide-react';
 import { DEVICE_STATUS_LABELS, StokCihaz, StokHareket, StokIslem } from './types';
-import { Barcode128, printDeviceLabel, printSmallDeviceLabels } from './Barcode128';
+import { printDeviceLabels60x40, printSmallDeviceLabels } from './Barcode128';
+import { qrCodeDataUrl } from './etiketSablonlari';
 import { DeviceRegistryModal } from './DeviceRegistryModal';
 import { TestRaporuScreen } from './TestRaporuScreen';
 import { parcaKodu } from './parcaKodu';
@@ -72,13 +73,14 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
 
   // Etiketler kayıtlı cihaz verisinden yeniden üretilir; çıkış anındaki geçici
   // veriye bağlı değildir. Yazdırma penceresi kapatılsa da kayıt korunur.
-  const handlePrintLarge = (device: StokCihaz) => {
-    const ok = printDeviceLabel({
-      seri_no: device.seri_no,
-      model: device.stok_models?.kisa_ad || null,
-      renk: device.renk,
-      uretim_tarihi: device.uretim_tarihi,
-    });
+  const handlePrintLarge = async (device: StokCihaz) => {
+    const ok = await printDeviceLabels60x40([
+      {
+        seri_no: device.seri_no,
+        model: device.stok_models?.kisa_ad || null,
+        tam_ad: device.stok_models?.tam_ad || null,
+      },
+    ]);
     if (!ok) onShowToast('Yazdırma penceresi engellendi. Popup iznini kontrol edin.', 'error');
   };
 
@@ -231,12 +233,12 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          handlePrintLarge(device);
+                          void handlePrintLarge(device);
                         }}
                         className={btnGhost}
-                        title="Büyük koli etiketi (90x60 mm)"
+                        title="Koli etiketi (60x40 mm, QR kodlu)"
                       >
-                        <Printer className="w-3.5 h-3.5" /> Büyük etiket
+                        <Printer className="w-3.5 h-3.5" /> Koli etiketi
                       </button>
                       <button
                         type="button"
@@ -414,7 +416,7 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
         open={!!detail}
         onClose={() => setDetail(null)}
         title="Cihaz Detayı"
-        subtitle="Seri numarası Code 128 barkod olarak gösterilir."
+        subtitle="Seri numarası QR kod olarak gösterilir."
         footer={
           <>
             <button onClick={() => setDetail(null)} className={btnSecondary}>
@@ -422,8 +424,8 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
             </button>
             {detail && (
               <>
-                <button onClick={() => handlePrintLarge(detail)} className={btnSecondary}>
-                  <Printer className="w-4 h-4" /> Büyük etiket yazdır
+                <button onClick={() => void handlePrintLarge(detail)} className={btnSecondary}>
+                  <Printer className="w-4 h-4" /> Koli etiketi yazdır (60x40)
                 </button>
                 <button onClick={() => handlePrintSmall(detail)} className={btnSecondary}>
                   <Printer className="w-4 h-4" /> Küçük etiket yazdır
@@ -435,8 +437,12 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
       >
         {detail && (
           <div className="space-y-4">
-            <div className="bg-white rounded-xl p-3">
-              <Barcode128 value={detail.seri_no} height={90} maxWidth={420} />
+            <div className="bg-white rounded-xl p-3 flex items-center justify-center">
+              <img
+                src={qrCodeDataUrl(detail.seri_no)}
+                alt={`QR kod: ${detail.seri_no}`}
+                className="w-40 h-40"
+              />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
               <div>

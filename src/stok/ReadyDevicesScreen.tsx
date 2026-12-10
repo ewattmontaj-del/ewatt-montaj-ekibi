@@ -41,7 +41,7 @@ import { normalizeSerialText } from '../utils/serialNormalize';
 import { FisData, printFis } from './fisYazdir';
 import type { FisImzaBelgeTuru, FisImzaVerisi } from './fisImza';
 import { SignatureCaptureSheet } from './SignatureCaptureSheet';
-import { printDeviceLabels, printDeviceLabels60x40, printSmallDeviceLabels } from './Barcode128';
+import { printDeviceLabels60x40, printSmallDeviceLabels } from './Barcode128';
 import type { PrintableDevice } from './Barcode128';
 import { downloadEwattLabelPdf, downloadEwattLabelPng } from './ewattLabel';
 import { ProductionEntryPanel } from './ProductionScreen';
@@ -761,7 +761,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
 
       const printedLabels: boolean[] = [];
       if (labelSecenekleri.buyuk) {
-        printedLabels.push(printDeviceLabels(printable));
+        printedLabels.push(await printDeviceLabels60x40(printable));
       }
       if (labelSecenekleri.kucuk) {
         printedLabels.push(await printSmallDeviceLabels(printable));
@@ -1728,9 +1728,9 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
                   <Printer className="w-3.5 h-3.5" /> Etiket bas
                 </span>
                 <span className="block text-[11px] text-gray-400">
-                  Büyük koli etiketi (90x60 mm). İşaretlenirse kayıt başarılı olunca seçilen
-                  cihazların barkod etiketleri yazdırılır. Varsayılan kapalıdır; seri takipsiz
-                  çıkışta etiket basılmaz.
+                  Koli etiketi (60x40 mm). İşaretlenirse kayıt başarılı olunca seçilen cihazların
+                  QR kodlu koli etiketleri yazdırılır. Varsayılan kapalıdır; seri takipsiz çıkışta
+                  etiket basılmaz.
                 </span>
               </span>
             </label>
@@ -1747,9 +1747,9 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
                   <Printer className="w-3.5 h-3.5" /> Küçük etiket (cihaz üstü, 30x15 mm)
                 </span>
                 <span className="block text-[11px] text-gray-400">
-                  Termal etiket yazıcısı için 30 × 15 mm, 300 DPI. EWatt logolu yeni tasarım;
-                  model kodu ve seri numarasını taşıyan QR kod içerir. Büyük etiketle birlikte
-                  seçilebilir.
+                  Termal etiket yazıcısı için 30 × 15 mm, 300 DPI. Orijinal arabalı EWatt
+                  logosu, model kodu ve seri numarasını taşıyan QR kod içerir. Koli etiketiyle
+                  birlikte seçilebilir.
                 </span>
               </span>
             </label>

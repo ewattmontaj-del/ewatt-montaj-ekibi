@@ -1,8 +1,9 @@
 /**
  * EWatt ürün etiketi — 30 × 15 mm, yatay, 300 DPI.
  *
- * Şablon `etiketSablonlari.ts` içindedir: sol bölümde EWatt logosu, sağ üstte
- * yeşil kapsül içinde model kodu, sağ altta seri numarasını taşıyan QR kod.
+ * Şablon `etiketSablonlari.ts` içindedir: sol bölümde orijinal arabalı EWatt
+ * logosu (Base64 gömülü), sağ üstte yeşil kapsül içinde model kodu, sağ altta
+ * seri numarasını taşıyan QR kod.
  * Etiket üzerinde seri numarası veya üretim tarihi metni basılmaz.
  *
  * Seri numarası standardı (EWA-000123) ve eski seri uyumluluğu serial.ts üzerinden
@@ -60,7 +61,7 @@ export function buildLabelSvg(deviceInput: LabelInput, logoHref = ewattLogoUrl()
 /** Küçük etiketleri 30×15 mm sayfalarda yazdırmak için HTML üretir. */
 export async function buildLabelPrintHtml(devices: LabelInput[]): Promise<string> {
   const list = (devices || []).map(normalizeDevice).filter((device) => device.seri_no);
-  // Logo aynı URL'den bir kez yüklenir; QR kodları SVG içine gömülüdür.
+  // Logo ve QR kodları SVG içine Base64 gömülüdür; ağ isteği yoktur.
   const logoHref = ewattLogoUrl();
   const labels = list
     .map((device) => `<div class="label">${buildLabelSvg(device, logoHref)}</div>`)
@@ -72,7 +73,11 @@ export async function buildLabelPrintHtml(devices: LabelInput[]): Promise<string
   <meta charset="utf-8" />
   <title>EWatt - 30x15 mm Ürün Etiketleri</title>
   <style>
-    *, *::before, *::after { box-sizing: border-box; }
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
     @page { size: 30mm 15mm; margin: 0; }
     html, body { width: 30mm; margin: 0; padding: 0; background: #fff; }
     .label { width: 30mm; height: 15mm; overflow: hidden; page-break-after: always; break-after: page; }
