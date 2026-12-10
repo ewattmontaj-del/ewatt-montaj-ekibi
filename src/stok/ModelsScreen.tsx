@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Boxes, ListChecks, Pencil, Plus, Power, Search } from 'lucide-react';
+import { ImageFieldControl, ImagePreviewLightbox } from './imageUpload';
 import { AppUser } from '../types';
 import { MODEL_CATEGORIES, StokModel } from './types';
 import { isStokAdminUser } from './permissions';
@@ -30,6 +31,7 @@ interface ModelForm {
   tam_ad: string;
   kategori: string;
   hedef_stok: string;
+  image_url: string | null;
 }
 
 const emptyForm: ModelForm = {
@@ -37,6 +39,7 @@ const emptyForm: ModelForm = {
   tam_ad: '',
   kategori: 'wallbox',
   hedef_stok: '0',
+  image_url: null,
 };
 
 export const ModelsScreen: React.FC<Props> = ({
@@ -54,6 +57,7 @@ export const ModelsScreen: React.FC<Props> = ({
   const [editing, setEditing] = useState<StokModel | null>(null);
   const [form, setForm] = useState<ModelForm>(emptyForm);
   const [saving, setSaving] = useState(false);
+  const [previewImg, setPreviewImg] = useState<{ src: string; title: string } | null>(null);
 
   const bomCounts = useMemo(() => {
     const map = new Map<string, number>();
@@ -87,6 +91,7 @@ export const ModelsScreen: React.FC<Props> = ({
       tam_ad: model.tam_ad || '',
       kategori: model.kategori,
       hedef_stok: String(model.hedef_stok),
+      image_url: model.image_url || null,
     });
     setFormOpen(true);
   };
@@ -103,6 +108,7 @@ export const ModelsScreen: React.FC<Props> = ({
         tam_ad: form.tam_ad,
         kategori: form.kategori,
         hedef_stok: Math.max(0, Number(form.hedef_stok) || 0),
+        image_url: form.image_url,
       };
       const saved = editing ? await updateModel(editing.id, payload) : await createModel(payload);
       onShowToast(
@@ -195,8 +201,9 @@ export const ModelsScreen: React.FC<Props> = ({
             const recipeCount = bomCounts.get(model.id) || 0;
             return (
               <div key={model.id} className={`${cardCls} p-4 space-y-3`}>
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
+                <div className="flex items-start justify-between gap-3">
+                  <button type="button" onClick={() => model.image_url && setPreviewImg({ src: model.image_url, title: model.kisa_ad })} className="w-14 h-14 rounded-xl border border-[#2D9CDB]/30 bg-white flex items-center justify-center overflow-hidden shrink-0 cursor-zoom-in">{model.image_url ? <img src={model.image_urls} alt={model.kisa_ad} className="w-full h-full object-contain p-1" /> : <Boxes className="w-6 h-6 text-gray-400" />}</button>
+                  <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-base font-black text-white">{model.kisa_ad}</span>
                       <Badge tone="blue">{model.kategori}</Badge>
@@ -322,6 +329,7 @@ export const ModelsScreen: React.FC<Props> = ({
               />
             </Field>
           </div>
+          <ImageFieldControl label="Model Fotoğrafı (Opsiyonel)" value={form.image_url} onChange={(val) => setForm((f) => ({ ...f, image_url: val }))} onError={(msg) => onShowToast(msg, 'error')} />
           {editing && (
             <div className="rounded-xl border border-[#2D9CDB]/30 bg-[#0e1b33] p-3 text-xs text-gray-300">
               Mevcut hazır stok: <b className="text-white">{editing.hazir_stok}</b>. Bu değer yalnızca
@@ -329,7 +337,8 @@ export const ModelsScreen: React.FC<Props> = ({
             </div>
           )}
         </div>
-      </Modal>
+</Modal>
+      <ImagePreviewLightbox src={previewImg?.src || null} title={previewImg?.title || ''} onClose={() => setPreviewImg(null)} />
     </div>
   );
 };

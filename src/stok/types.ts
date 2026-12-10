@@ -12,6 +12,7 @@ export interface StokPart {
   aktif: boolean;
   /** İsteğe bağlı malzeme / kart kodu; eski kayıtlarda yok veya null. */
   kod?: string | null;
+  image_url?: string | null;
   created_at?: string;
 }
 
@@ -22,6 +23,7 @@ export interface StokModel {
   kategori: string;
   hazir_stok: number;
   hedef_stok: number;
+  image_url?: string | null;
   aktif: boolean;
   created_at?: string;
 }

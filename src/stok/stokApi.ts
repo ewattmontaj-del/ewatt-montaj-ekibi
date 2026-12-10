@@ -68,6 +68,7 @@ export interface PartInput {
   renge_bagli: boolean;
   /** İsteğe bağlı malzeme / kayıt kodu; boşsa null olarak yazılır. */
   kod?: string | null;
+  image_url?: string | null;
 }
 
 export interface ModelInput {
@@ -75,6 +76,7 @@ export interface ModelInput {
   tam_ad: string;
   kategori: string;
   hedef_stok: number;
+  image_url?: string | null;
 }
 
 export interface ProductionPayload {

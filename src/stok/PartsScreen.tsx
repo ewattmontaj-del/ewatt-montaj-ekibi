@@ -1,3 +1,4 @@
+import { ImageFieldControl, ImagePreviewLightbox } from './imageUpload';
 import React, { useMemo, useRef, useState } from 'react';
 import { AlertTriangle, PackagePlus, Pencil, Plus, Power, Search, Trash2 } from 'lucide-react';
 import { AppUser } from '../types';
@@ -80,6 +81,7 @@ interface PartForm {
   kod: string;
   /** Yeni aksesuar için ilk stok; kayıt sonrası Stok Girişi hareketiyle yazılır. */
   baslangicStok: string;
+  image_url: string | null;
 }
 
 const emptyForm: PartForm = {
@@ -91,6 +93,7 @@ const emptyForm: PartForm = {
   kabloOnEk: '',
   kod: '',
   baslangicStok: '0',
+  image_url: null,
 };
 
 type GrupFiltresi = 'tumu' | 'kablo' | 'koli' | 'diger';
@@ -105,6 +108,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
   const [editing, setEditing] = useState<StokPart | null>(null);
   const [form, setForm] = useState<PartForm>(emptyForm);
   const [saving, setSaving] = useState(false);
+  const [previewImg, setPreviewImg] = useState<{ src: string; title: string } | null>(null);
 
   const [deleteTarget, setDeleteTarget] = useState<StokPart | null>(null);
   const [checkingUsage, setCheckingUsage] = useState(false);
@@ -533,7 +537,8 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
         }
       >
         <div className="space-y-3">
-          <Field label="Parça adı" required>
+          <ImageFieldControl label="Parça Fotoğrafı (Opsiyonel)" value={form.image_url} onChange={(val) => updateForm({ image_url: val })} onError={(msg) => onShowToast(msg, 'error')} />
+          <Field label="Parça ad\" required>
             <input
               value={form.ad}
               onChange={(e) => {
@@ -753,6 +758,8 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
           </p>
         </div>
       </Modal>
+      <ImagePreviewLightbox src={previewImg?.src || null} title={previewImg?.title || ''} onClose={() => setPreviewImg(null)} />
+      <ImagePreviewLightbox src={previewImg?.src || null} title={previewImg?.title || ''} onClose={() => setPreviewImg(null)} />
     </div>
   );
 };
