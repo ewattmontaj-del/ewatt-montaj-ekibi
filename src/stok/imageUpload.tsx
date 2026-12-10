@@ -28,8 +28,7 @@ export async function compressProductImage(file: File): Promise<string> {
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, w, h);
   ctx.drawImage(img, 0, 0, w, h);
-  const wp = c.toDataURL('image/webp', 0.82);
-  return wp.startsWith('data:image/webp') ? wp : c.toDataURL('image/jpeg', 0.82);
+  return c.toDataURL('image/jpeg', 0.85);
 }
 
 export const ImageFieldControl: React.FC<{
