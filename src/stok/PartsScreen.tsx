@@ -73,7 +73,6 @@ interface PartForm {
   tur: string;
   birim: string;
   kritik_esik: string;
-  renge_bagli: boolean;
   /** Kablo uzunluğu yalnızca formda tutulur; kayıtta adın içine yazılır. */
   kabloMetre: string;
   kabloOnEk: string;
@@ -88,7 +87,6 @@ const emptyForm: PartForm = {
   tur: 'diger',
   birim: 'adet',
   kritik_esik: '0',
-  renge_bagli: false,
   kabloMetre: '',
   kabloOnEk: '',
   kod: '',
@@ -172,7 +170,6 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
       tur: part.tur,
       birim: part.birim,
       kritik_esik: String(part.kritik_esik),
-      renge_bagli: isAksesuar(part) ? false : part.renge_bagli,
       kabloMetre: isKablo(part) && bilgi.metre !== null ? String(bilgi.metre) : '',
       kabloOnEk: isKablo(part) ? bilgi.onEk : '',
       kod,
@@ -227,7 +224,9 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
         birim: form.birim,
         kritik_esik: Math.max(0, Number(form.kritik_esik) || 0),
         // Aksesuar bağımsız satılır; reçete/üretim renk mantığına dahil edilmez.
-        renge_bagli: aksesuar ? false : form.renge_bagli,
+        // "Renge bağlı" seçeneği arayüzden kaldırıldı: yeni parçalarda varsayılan false
+        // gönderilir, mevcut kayıtlarda ise eski değer korunur (şema ve üretim akışı bozulmasın).
+        renge_bagli: aksesuar ? false : editing ? editing.renge_bagli : false,
         kod,
       };
       if (editing) {
@@ -664,22 +663,6 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
               className={inputCls}
             />
           </Field>
-          {!isAksesuar(form) && (
-            <label className="flex items-start gap-3 rounded-xl border border-[#2D9CDB]/30 bg-[#0e1b33] p-3 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={form.renge_bagli}
-                onChange={(e) => updateForm({ renge_bagli: e.target.checked })}
-                className="w-4 h-4 mt-0.5 accent-[#5EBE2F]"
-              />
-              <span>
-                <span className="block text-sm font-bold text-white">Renge bağlı</span>
-                <span className="block text-[11px] text-gray-400">
-                  Üretimde bu parça kullanıldığında Siyah / Beyaz renk seçimi zorunlu olur.
-                </span>
-              </span>
-            </label>
-          )}
         </div>
       </Modal>
 
