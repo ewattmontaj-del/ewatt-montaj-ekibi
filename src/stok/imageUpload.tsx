@@ -15,7 +15,8 @@ export async function compressProductImage(file: File): Promise<string> {
     el.onerror = () => rej(new Error('Görsel yüklenemedi.'));
     el.src = dataUrl;
   });
-  const m = 480;
+  const maxBoyut = 400;
+  const m = maxBoyut;
   let w = img.width || m, h = img.height || m;
   if (w > m || h > m) {
     if (w >= h) { h = Math.round((h * m) / w); w = m; }
@@ -28,7 +29,7 @@ export async function compressProductImage(file: File): Promise<string> {
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, w, h);
   ctx.drawImage(img, 0, 0, w, h);
-  return c.toDataURL('image/jpeg', 0.85);
+  return c.toDataURL('image/jpeg', 0.8);
 }
 
 export const ImageFieldControl: React.FC<{
@@ -39,7 +40,7 @@ export const ImageFieldControl: React.FC<{
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
     setBusy(true);
-    try { onChange(await compressProductImage(f)); } catch (err: any) { onError(err?.message || 'Fotoğraf hşlenemedi.'); } finally { setBusy(false); }
+    try { onChange(await compressProductImage(f)); } catch (err: any) { onError(err?.message || 'Fotoğraf işlenemedi.'); } finally { setBusy(false); }
   };
   return (
     <div className="rounded-xl border border-[#2D9CDB]/30 bg-[#0e1b33]/70 p-3">
@@ -68,10 +69,10 @@ export const ImagePreviewLightbox: React.FC<{ src: string | null; title: string;
   if (!src) return null;
   return (
     <div onClick={onClose} className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div onClick={(e) => e.stopPropagation()} className="relative max-w-md w-full rounded-2xl border border-['#2D9CDB']/40 bg-['#0b1528'] p-4 shadow-2xl">
+      <div onClick={(e) => e.stopPropagation()} className="relative max-w-md w-full rounded-2xl border border-[#2D9CDB]/40 bg-[#0b1528] p-4 shadow-2xl">
         <div className="flex items-center justify-between gap-2 mb-3">
           <div className="font-bold text-white text-sm truncate">{title}</div>
-          <button type="button" onClose={onClose} onClick={onClose} className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10"><X className="w-4 h-4" /></button>
+          <button type="button" onClick={onClose} className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10"><X className="w-4 h-4" /></button>
         </div>
         <div className="rounded-xl bg-white p-3 flex items-center justify-center max-h-[70vh] overflow-hidden">
           <img src={src} alt={title} className="max-h-[62vh] w-auto object-contain" />

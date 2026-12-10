@@ -202,7 +202,7 @@ export const ModelsScreen: React.FC<Props> = ({
             return (
               <div key={model.id} className={`${cardCls} p-4 space-y-3`}>
                 <div className="flex items-start justify-between gap-3">
-                  <button type="button" onClick={() => model.image_url && setPreviewImg({ src: model.image_url, title: model.kisa_ad })} className="w-14 h-14 rounded-xl border border-[#2D9CDB]/30 bg-white flex items-center justify-center overflow-hidden shrink-0 cursor-zoom-in">{model.image_url ? <img src={model.image_urls} alt={model.kisa_ad} className="w-full h-full object-contain p-1" /> : <Boxes className="w-6 h-6 text-gray-400" />}</button>
+                  <button type="button" onClick={() => model.image_url && setPreviewImg({ src: model.image_url, title: model.kisa_ad })} className="w-14 h-14 rounded-xl border border-[#2D9CDB]/30 bg-white flex items-center justify-center overflow-hidden shrink-0 cursor-zoom-in">{model.image_url ? <img src={model.image_url} alt={model.kisa_ad} className="w-full h-full object-contain p-1" /> : <Boxes className="w-6 h-6 text-gray-400" />}</button>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-base font-black text-white">{model.kisa_ad}</span>

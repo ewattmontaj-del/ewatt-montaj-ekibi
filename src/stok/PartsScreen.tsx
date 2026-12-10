@@ -178,6 +178,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
       kabloOnEk: isKablo(part) ? bilgi.onEk : '',
       kod,
       baslangicStok: '',
+      image_url: part.image_url || null,
     });
     // Mevcut ad korunur; istenirse "Önerilen adı uygula" ile yenilenir.
     setAdModified(true);
@@ -232,6 +233,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
         // gönderilir, mevcut kayıtlarda ise eski değer korunur (şema ve üretim akışı bozulmasın).
         renge_bagli: aksesuar ? false : editing ? editing.renge_bagli : false,
         kod,
+        image_url: form.image_url,
       };
       if (editing) {
         await updatePart(editing.id, payload);
@@ -538,7 +540,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
       >
         <div className="space-y-3">
           <ImageFieldControl label="Parça Fotoğrafı (Opsiyonel)" value={form.image_url} onChange={(val) => updateForm({ image_url: val })} onError={(msg) => onShowToast(msg, 'error')} />
-          <Field label="Parça ad\" required>
+          <Field label="Parça adı" required>
             <input
               value={form.ad}
               onChange={(e) => {
@@ -758,7 +760,6 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
           </p>
         </div>
       </Modal>
-      <ImagePreviewLightbox src={previewImg?.src || null} title={previewImg?.title || ''} onClose={() => setPreviewImg(null)} />
       <ImagePreviewLightbox src={previewImg?.src || null} title={previewImg?.title || ''} onClose={() => setPreviewImg(null)} />
     </div>
   );

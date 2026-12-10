@@ -213,7 +213,14 @@ export async function createPart(input: PartInput): Promise<StokPart> {
     .from('stok_parts')
     // Yeni parça her zaman 0 stokla açılır; stok girişi hareket olarak eklenir.
     // Kod standardı tek noktada uygulanır: trim + büyük harf, boşsa null.
-    .insert({ ...input, ad: input.ad.trim(), kod: normalizeParcaKodu(input.kod), stok: 0 })
+    .insert({
+      ...input,
+      ad: input.ad.trim(),
+      kod: normalizeParcaKodu(input.kod),
+      // Fotoğraf alanı her kayıtta açıkça yazılır; null gönderilirse temizlenir.
+      image_url: input.image_url ?? null,
+      stok: 0,
+    })
     .select('*')
     .single();
   if (error) {
@@ -227,7 +234,13 @@ export async function updatePart(id: string, input: PartInput): Promise<StokPart
   requireStokAdmin();
   const { data, error } = await supabase
     .from('stok_parts')
-    .update({ ...input, ad: input.ad.trim(), kod: normalizeParcaKodu(input.kod) })
+    .update({
+      ...input,
+      ad: input.ad.trim(),
+      kod: normalizeParcaKodu(input.kod),
+      // Fotoğraf alanı her güncellemede açıkça yazılır; null gönderilirse temizlenir.
+      image_url: input.image_url ?? null,
+    })
     .eq('id', id)
     .select('*')
     .single();
