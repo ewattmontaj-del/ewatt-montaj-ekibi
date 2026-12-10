@@ -752,7 +752,8 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
         const cihaz = cihazBySeri.get(seri_no);
         return {
           seri_no,
-          model: modelLabel,
+          model: model.kisa_ad,
+          tam_ad: model.tam_ad,
           renk: cihaz?.renk || null,
           uretim_tarihi: cihaz?.uretim_tarihi || null,
         };
@@ -763,7 +764,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
         printedLabels.push(printDeviceLabels(printable));
       }
       if (labelSecenekleri.kucuk) {
-        printedLabels.push(await printSmallDeviceLabels(saved.seri_nolar));
+        printedLabels.push(await printSmallDeviceLabels(printable));
       }
       if (printedLabels.some((ok) => !ok)) {
         onShowToast('Yazdırma penceresi engellendi. Popup iznini kontrol edin.', 'error');
@@ -786,6 +787,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
           cihaz?.stok_models?.tam_ad ||
           productionLabelInfo?.model ||
           null,
+        tam_ad: cihaz?.stok_models?.tam_ad || null,
         renk: cihaz?.renk || null,
         uretim_tarihi:
           cihaz?.uretim_tarihi || productionLabelInfo?.uretimTarihi || null,
@@ -793,26 +795,30 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
     });
   };
 
-  const printProductionLabels60 = () => {
+  const printProductionLabels60 = async () => {
     const printable = productionPrintableDevices();
     if (printable.length === 0) return;
-    if (!printDeviceLabels60x40(printable)) {
+    if (!(await printDeviceLabels60x40(printable))) {
       onShowToast('Yazdırma penceresi engellendi. Popup iznini kontrol edin.', 'error');
     }
   };
 
   const printProductionLabels30 = async () => {
-    const seriler = (productionResult?.seri_nolar || []).filter(Boolean);
-    if (seriler.length === 0) return;
-    if (!(await printSmallDeviceLabels(seriler))) {
+    const printable = productionPrintableDevices();
+    if (printable.length === 0) return;
+    if (!(await printSmallDeviceLabels(printable))) {
       onShowToast('Yazdırma penceresi engellendi. Popup iznini kontrol edin.', 'error');
     }
   };
 
   const downloadProductionLabel = async (seri: string, tur: 'png' | 'pdf') => {
     try {
-      if (tur === 'png') await downloadEwattLabelPng(seri);
-      else await downloadEwattLabelPdf(seri);
+      const device = productionPrintableDevices().find((item) => item.seri_no === seri) || {
+        seri_no: seri,
+        model: productionLabelInfo?.model || null,
+      };
+      if (tur === 'png') await downloadEwattLabelPng(device);
+      else await downloadEwattLabelPdf(device);
     } catch (err: any) {
       onShowToast(err?.message || `${tur.toUpperCase()} etiketi indirilemedi.`, 'error');
     }
@@ -1004,11 +1010,11 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[11px] font-bold text-gray-400">Etiketleri yazdır:</span>
-                  <button onClick={printProductionLabels60} className={btnSecondary}>
+                  <button onClick={() => void printProductionLabels60()} className={btnSecondary}>
                     <Printer className="w-3.5 h-3.5" /> Koli Etiketleri (60x40 mm)
                   </button>
                   <button onClick={() => void printProductionLabels30()} className={btnSecondary}>
-                    <Printer className="w-3.5 h-3.5" /> Ürün Etiketleri (30x10 mm)
+                    <Printer className="w-3.5 h-3.5" /> Ürün Etiketleri (30x15 mm)
                   </button>
                 </div>
               </div>
@@ -1738,11 +1744,11 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
               />
               <span>
                 <span className="block text-sm font-bold text-white flex items-center gap-1.5">
-                  <Printer className="w-3.5 h-3.5" /> Küçük etiket (cihaz üstü, 30x10 mm)
+                  <Printer className="w-3.5 h-3.5" /> Küçük etiket (cihaz üstü, 30x15 mm)
                 </span>
                 <span className="block text-[11px] text-gray-400">
-                  Termal etiket yazıcısı için 30 × 10 mm, 300 DPI. Logolu yeni EWatt tasarımı,
-                  seri numarası ve gerçek Code 128 barkod içerir. Büyük etiketle birlikte
+                  Termal etiket yazıcısı için 30 × 15 mm, 300 DPI. EWatt logolu yeni tasarım;
+                  model kodu ve seri numarasını taşıyan QR kod içerir. Büyük etiketle birlikte
                   seçilebilir.
                 </span>
               </span>

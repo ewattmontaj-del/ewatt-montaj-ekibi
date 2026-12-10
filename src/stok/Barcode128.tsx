@@ -1,7 +1,13 @@
 // Büyük etiketler ve detay görünümü için dahili Code 128-B çizici.
-// 30x10 mm ürün etiketi gerçek JsBarcode çıktısıyla ewattLabel.ts üzerinden üretilir.
+// 30x15 mm ürün ve 60x40 mm koli etiketleri etiketSablonlari.ts üzerinden üretilir.
 import React from 'react';
 import { buildLabelPrintHtml } from './ewattLabel';
+import {
+  KOLI_ETIKET_GENISLIK_MM,
+  KOLI_ETIKET_YUKSEKLIK_MM,
+  buildKoliEtiketiSvg,
+  ewattLogoUrl,
+} from './etiketSablonlari';
 import { formatDateTR } from '../utils/dateFormat';
 
 /** USB lazer okuyucu ve telefon kamerası için kalınlaştırılmış modül genişliği. */
@@ -255,7 +261,12 @@ function deviceLabelIcerik(device: PrintableDevice): string {
 
 export interface PrintableDevice {
   seri_no: string;
+  /** Model kodu (örn. PT-22E). */
   model?: string | null;
+  /** Uzun model adı; güç bilgisi buradan da okunabilir. */
+  tam_ad?: string | null;
+  /** Hazır güç metni (örn. "22 kW AC"). */
+  guc?: string | null;
   renk?: string | null;
   uretim_tarihi?: string | null;
 }
@@ -320,115 +331,50 @@ export function printDeviceLabels(devices: PrintableDevice[]): boolean {
   return true;
 }
 
-/** 60×40 mm EWatt koli etiketi sayfa ölçüleri. */
-const CIHAZ_ETIKET_GENISLIGI = '60mm';
-const CIHAZ_ETIKET_YUKSEKLIGI = '40mm';
-
 /** 60×40 mm etiketler için ortak yazdırma CSS'i. Her etiket tek sayfadır. */
 function deviceLabel60Css(): string {
   return `
     *, *::before, *::after { box-sizing: border-box; }
-    @page { size: ${CIHAZ_ETIKET_GENISLIGI} ${CIHAZ_ETIKET_YUKSEKLIGI}; margin: 0; }
+    @page { size: ${KOLI_ETIKET_GENISLIK_MM}mm ${KOLI_ETIKET_YUKSEKLIK_MM}mm; margin: 0; }
     html, body {
       margin: 0;
       padding: 0;
-      width: ${CIHAZ_ETIKET_GENISLIGI};
+      width: ${KOLI_ETIKET_GENISLIK_MM}mm;
       background: #fff;
-    }
-    body {
-      font-family: 'Segoe UI', Arial, sans-serif;
-      color: #0f172a;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }
     .label {
-      width: ${CIHAZ_ETIKET_GENISLIGI};
-      height: ${CIHAZ_ETIKET_YUKSEKLIGI};
-      padding: 2mm 2.5mm 1.8mm;
-      border: 1.2pt solid #0f172a;
-      border-radius: 2mm;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: space-between;
+      width: ${KOLI_ETIKET_GENISLIK_MM}mm;
+      height: ${KOLI_ETIKET_YUKSEKLIK_MM}mm;
       overflow: hidden;
       break-after: page;
       page-break-after: always;
     }
     .label:last-child { break-after: auto; page-break-after: auto; }
-    .brand-row {
-      width: 100%;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 0.3mm;
-      line-height: 1;
-    }
-    .brand { margin: 0; font-size: 13.5pt; font-weight: 900; letter-spacing: 0.5px; line-height: 1; }
-    .sub {
-      margin: 0;
-      font-size: 6.5pt;
-      font-weight: 700;
-      letter-spacing: 1px;
-      color: #475569;
-      line-height: 1.05;
-      text-transform: uppercase;
-    }
-    .model {
-      width: 100%;
-      margin: 0;
-      font-size: 9pt;
-      font-weight: 800;
-      line-height: 1.1;
-      text-align: center;
-      overflow: hidden;
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
-    }
-    .meta { margin: 0; font-size: 6.5pt; color: #334155; line-height: 1.05; }
-    .barcode { width: 100%; margin: 0.4mm 0 0; }
-    .barcode svg { width: 100%; height: auto; max-height: 10.5mm; display: block; }
-    .serial {
-      font-family: Consolas, 'Courier New', monospace;
-      font-size: 10.5pt;
-      font-weight: 800;
-      letter-spacing: 0.4px;
-      line-height: 1;
-    }`;
-}
-
-/** 60×40 mm koli etiketinin içeriği; üst başlık yalnızca "ŞARJ CİHAZI"dır. */
-function deviceLabel60Icerik(device: PrintableDevice): string {
-  const barcode = barcode128Svg(device.seri_no, { height: 110, showText: false });
-  const date = device.uretim_tarihi ? formatDateTR(device.uretim_tarihi, '') : '';
-
-  return `<div class="brand-row">
-      <p class="brand">EWatt</p>
-      <p class="sub">ŞARJ CİHAZI</p>
-    </div>
-    <p class="model">${escapeHtml(device.model || '—')}</p>
-    <p class="meta">Üretim Tarihi: ${escapeHtml(date || '—')}</p>
-    <div class="barcode">${barcode}</div>
-    <div class="serial">${escapeHtml(device.seri_no)}</div>`;
+    .label svg { display: block; width: ${KOLI_ETIKET_GENISLIK_MM}mm; height: ${KOLI_ETIKET_YUKSEKLIK_MM}mm; }
+  `;
 }
 
 /**
  * 60×40 mm EWatt koli etiketlerini yeni pencerede yazdırır.
- * Her seri numarası için tam olarak bir sayfa üretilir.
+ * Her seri numarası için tam olarak bir QR'lı sayfa üretilir.
  */
-export function printDeviceLabels60x40(devices: PrintableDevice[]): boolean {
+export async function printDeviceLabels60x40(devices: PrintableDevice[]): Promise<boolean> {
   const list = devices.filter((device) => device.seri_no);
   if (list.length === 0) return false;
 
   const win = window.open('', '_blank', 'width=720,height=560');
   if (!win) return false;
 
+  // Logo tüm etiketlerde aynı URL'den yüklenir; QR kodları SVG içine gömülüdür.
+  const logo = ewattLogoUrl();
   const labels = list
-    .map((device) => `<div class="label">${deviceLabel60Icerik(device)}</div>`)
+    .map((device) => `<div class="label">${buildKoliEtiketiSvg(device, logo)}</div>`)
     .join('');
 
-  win.document.write(`<!doctype html>
+  try {
+    win.document.write(`<!doctype html>
 <html lang="tr">
 <head>
   <meta charset="utf-8" />
@@ -437,12 +383,16 @@ export function printDeviceLabels60x40(devices: PrintableDevice[]): boolean {
 </head>
 <body>
   ${labels}
-  <script>window.onload = function () { window.print(); };</script>
 </body>
 </html>`);
-  win.document.close();
-  win.focus();
-  return true;
+    win.document.close();
+    win.focus();
+    await waitForPrintAssets(win);
+    win.print();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Yazdırmadan önce popup içindeki tüm görsellerin decode edilmesini bekler. */
@@ -490,11 +440,19 @@ async function waitForPrintAssets(win: Window): Promise<void> {
 }
 
 /**
- * Müşteriye çıkışta/Cihazlar ekranında kullanılan 30x10 mm ürün etiketleri.
- * Logo data URL olarak gömülür; print() ancak tüm görseller decode edildikten sonra çağrılır.
+ * Müşteriye çıkışta/Cihazlar ekranında kullanılan 30x15 mm ürün etiketleri.
+ * Logo aynı URL'den yüklenir; print() ancak tüm görseller decode edildikten sonra çağrılır.
  */
-export async function printSmallDeviceLabels(seriler: string[]): Promise<boolean> {
-  const list = seriler.map((seri) => String(seri || '').trim()).filter(Boolean);
+export async function printSmallDeviceLabels(
+  devices: Array<PrintableDevice | string>
+): Promise<boolean> {
+  const list = devices
+    .map((device) =>
+      typeof device === 'string'
+        ? { seri_no: String(device || '').trim() }
+        : { ...device, seri_no: String(device.seri_no || '').trim() }
+    )
+    .filter((device) => device.seri_no);
   if (list.length === 0) return false;
 
   // Logo fetch + FileReader ile hazırlanır; window.open sonrası ağ isteği kalmaz.

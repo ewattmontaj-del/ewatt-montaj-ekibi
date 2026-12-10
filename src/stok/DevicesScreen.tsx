@@ -83,7 +83,13 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
   };
 
   const handlePrintSmall = async (device: StokCihaz) => {
-    const ok = await printSmallDeviceLabels([device.seri_no]);
+    const ok = await printSmallDeviceLabels([
+      {
+        seri_no: device.seri_no,
+        model: device.stok_models?.kisa_ad || null,
+        tam_ad: device.stok_models?.tam_ad || null,
+      },
+    ]);
     if (!ok) onShowToast('Yazdırma penceresi engellendi. Popup iznini kontrol edin.', 'error');
   };
 
@@ -239,7 +245,7 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
                           void handlePrintSmall(device);
                         }}
                         className={btnGhost}
-                        title="Küçük cihaz etiketi (30x10 mm, 300 DPI)"
+                        title="Küçük cihaz etiketi (30x15 mm, 300 DPI)"
                       >
                         <Printer className="w-3.5 h-3.5" /> Küçük etiket
                       </button>

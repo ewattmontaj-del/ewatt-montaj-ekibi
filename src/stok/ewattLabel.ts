@@ -1,16 +1,24 @@
 /**
- * EWatt ürün etiketi — 30 × 10 mm, yatay, 300 DPI.
+ * EWatt ürün etiketi — 30 × 15 mm, yatay, 300 DPI.
  *
- * Yalnızca bu 30×10 mm etikete özel araba + şarj fişli EWatt amblemi kullanılır.
- * Sol bölümde küçük logo + ince ayırıcı, sağ bölümde koyu seri
- * numarası ve hemen altında gerçek CODE128 barkod bulunur.
+ * Şablon `etiketSablonlari.ts` içindedir: sol bölümde EWatt logosu, sağ üstte
+ * yeşil kapsül içinde model kodu, sağ altta seri numarasını taşıyan QR kod.
+ * Etiket üzerinde seri numarası veya üretim tarihi metni basılmaz.
  *
  * Seri numarası standardı (EWA-000123) ve eski seri uyumluluğu serial.ts üzerinden
  * yönetilir. Üretim yine çağıran tarafça (stok_next_serial) yapılır.
  */
-import JsBarcode from 'jsbarcode';
 import { jsPDF } from 'jspdf';
-import { EWATT_SMALL_LABEL_LOGO_SRC } from '../lib/brand';
+import {
+  EtiketCihaz,
+  URUN_ETIKET_GENISLIK_MM,
+  URUN_ETIKET_GENISLIK_PX,
+  URUN_ETIKET_YUKSEKLIK_MM,
+  URUN_ETIKET_YUKSEKLIK_PX,
+  buildUrunEtiketiSvg,
+  ewattLogoUrl,
+  getEwattLogoDataUrl,
+} from './etiketSablonlari';
 
 export {
   EWATT_SERIAL_PATTERN,
@@ -23,203 +31,59 @@ export {
   serialLookupCandidates,
 } from './serial';
 
-const LABEL_W_MM = 30;
-const LABEL_H_MM = 10;
+const LABEL_W_MM = URUN_ETIKET_GENISLIK_MM;
+const LABEL_H_MM = URUN_ETIKET_YUKSEKLIK_MM;
 const DPI = 300;
-const SVG_NS = 'http://www.w3.org/2000/svg';
 
-/** Yalnızca bu 30×10 mm küçük etikete özel araba + şarj fişli EWatt amblemi. */
-const LOGO_PATH = EWATT_SMALL_LABEL_LOGO_SRC;
+export const LABEL_WIDTH_PX = URUN_ETIKET_GENISLIK_PX;
+export const LABEL_HEIGHT_PX = URUN_ETIKET_YUKSEKLIK_PX;
 
-/** 30 mm @ 300 DPI = 354.33 px; 10 mm @ 300 DPI = 118.11 px. */
-export const LABEL_WIDTH_PX = Math.round((LABEL_W_MM / 25.4) * DPI);
-export const LABEL_HEIGHT_PX = Math.round((LABEL_H_MM / 25.4) * DPI);
+type LabelInput = EtiketCihaz | string;
 
-/* 354 × 118 px alan için oranlar: sol ~%32 logo, sağ ~%68 seri + barkod. */
-const LOGO_X = 6;
-const LOGO_W = 100;
-const LOGO_H = 77;
-const LOGO_Y = Math.round((LABEL_HEIGHT_PX - LOGO_H) / 2);
-const DIVIDER_X = 113;
-const RIGHT_X1 = 121;
-const RIGHT_X2 = 348;
-/** Sağ kolon içindeki barkod alanı; taşmayı önlemek için padding bırakılır. */
-const RIGHT_PADDING_X = 5;
-const BARCODE_AREA_X = RIGHT_X1 + RIGHT_PADDING_X;
-const BARCODE_AREA_W = RIGHT_X2 - RIGHT_PADDING_X - BARCODE_AREA_X;
-const BARCODE_TOP = 38;
-const BARCODE_AREA_H = LABEL_HEIGHT_PX - BARCODE_TOP - 6;
-/** 300 DPI'de ~0.10 mm çubuk; USB lazer okuyucu ve kamera için net. */
-const BARCODE_MODULE_PX = 1.2;
-const BARCODE_BAR_HEIGHT_PX = 48;
-/** Code128 10 modül kuralı: 1.2 px × 10 = 12 px temiz beyaz sessiz bölge. */
-const BARCODE_QUIET = BARCODE_MODULE_PX * 10;
-const SERIAL_Y = 30;
-
-function escapeXml(value: string): string {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
-
-function normalizeSerial(value: unknown): string {
-  return String(value ?? '').trim();
-}
-
-function logoUrl(): string {
-  return new URL(LOGO_PATH, window.location.href).href;
-}
-
-function utf8ToBase64(value: string): string {
-  const bytes = new TextEncoder().encode(value);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
-  return btoa(binary);
-}
-
-function svgDimension(svg: SVGSVGElement, attribute: 'width' | 'height', fallback: number): number {
-  const value = Number.parseFloat(svg.getAttribute(attribute) || '');
-  return Number.isFinite(value) && value > 0 ? value : fallback;
-}
-
-/**
- * JsBarcode ile gerçek CODE128 üretir ve sessiz bölgeyi içine alan esnek bir
- * SVG oluşturur. width/viewBox ve preserveAspectRatio sayesinde etiket içindeki
- * sağ kolona orantılı olarak sığar; sabit piksel genişliği taşmaya yol açmaz.
- */
-function barcodeSvg(serial: string): { markup: string; width: number; height: number } {
-  const bars = document.createElementNS(SVG_NS, 'svg');
-  JsBarcode(bars, serial, {
-    format: 'CODE128',
-    displayValue: false,
-    margin: 0,
-    width: BARCODE_MODULE_PX,
-    height: BARCODE_BAR_HEIGHT_PX,
-    lineColor: '#000000',
-    background: '#ffffff',
-  });
-
-  const barsWidth = svgDimension(bars, 'width', 150);
-  const barsHeight = svgDimension(bars, 'height', BARCODE_BAR_HEIGHT_PX);
-  const width = barsWidth + BARCODE_QUIET * 2;
-  const height = barsHeight + BARCODE_QUIET * 2;
-
-  const outer = document.createElementNS(SVG_NS, 'svg');
-  outer.setAttribute('viewBox', `0 0 ${width} ${height}`);
-  outer.setAttribute('width', '100%');
-  outer.setAttribute('height', '100%');
-  outer.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-  outer.setAttribute('shape-rendering', 'crispEdges');
-  outer.setAttribute('style', 'max-width:100%;height:auto;');
-
-  const background = document.createElementNS(SVG_NS, 'rect');
-  background.setAttribute('x', '0');
-  background.setAttribute('y', '0');
-  background.setAttribute('width', String(width));
-  background.setAttribute('height', String(height));
-  background.setAttribute('fill', '#ffffff');
-  outer.appendChild(background);
-
-  const shiftedBars = document.createElementNS(SVG_NS, 'g');
-  shiftedBars.setAttribute('transform', `translate(${BARCODE_QUIET} ${BARCODE_QUIET})`);
-  shiftedBars.setAttribute('shape-rendering', 'crispEdges');
-  while (bars.firstChild) shiftedBars.appendChild(bars.firstChild);
-  outer.appendChild(shiftedBars);
-
+function normalizeDevice(input: LabelInput): EtiketCihaz {
+  if (typeof input === 'string') return { seri_no: input.trim() };
   return {
-    markup: new XMLSerializer().serializeToString(outer),
-    width,
-    height,
+    ...input,
+    seri_no: String(input.seri_no ?? '').trim(),
+    model: input.model ? String(input.model).trim() : null,
   };
 }
 
 /**
  * Etiketin tamamını tek SVG olarak üretir. Yazdırma, PNG ve PDF aynı SVG'yi
- * kullandığı için seri ile barkod her zaman aynı veriyi taşır.
+ * kullandığı için QR kod her zaman aynı seri numarasını taşır.
  */
-export function buildLabelSvg(serialInput: unknown, logoHref = logoUrl()): string {
-  const serial = normalizeSerial(serialInput);
-  const barcode = barcodeSvg(serial);
-
-  // Barkod alanı sabit pikselle değil, sağ kolonun ölçeğiyle sınırlandırılır.
-  const scale = Math.min(
-    1,
-    BARCODE_AREA_W / barcode.width,
-    BARCODE_AREA_H / barcode.height
-  );
-  const drawWidth = barcode.width * scale;
-  const drawHeight = barcode.height * scale;
-  const barcodeX = BARCODE_AREA_X + (BARCODE_AREA_W - drawWidth) / 2;
-  const barcodeCenterX = barcodeX + drawWidth / 2;
-
-  const barcodeDataUrl = `data:image/svg+xml;base64,${utf8ToBase64(barcode.markup)}`;
-  const fontSize = Math.min(18, Math.max(8, (BARCODE_AREA_W - 8) / (serial.length * 0.62)));
-
-  return `<svg xmlns="${SVG_NS}" viewBox="0 0 ${LABEL_WIDTH_PX} ${LABEL_HEIGHT_PX}" width="${LABEL_WIDTH_PX}" height="${LABEL_HEIGHT_PX}" shape-rendering="geometricPrecision">
-  <rect x="0" y="0" width="${LABEL_WIDTH_PX}" height="${LABEL_HEIGHT_PX}" fill="#ffffff"/>
-  <rect x="1" y="1" width="${LABEL_WIDTH_PX - 2}" height="${LABEL_HEIGHT_PX - 2}" rx="3" ry="3" fill="#ffffff" stroke="#b4b4b4" stroke-width="1"/>
-  <image href="${escapeXml(logoHref)}" x="${LOGO_X}" y="${LOGO_Y}" width="${LOGO_W}" height="${LOGO_H}" preserveAspectRatio="xMidYMid meet"/>
-  <line x1="${DIVIDER_X}" y1="8" x2="${DIVIDER_X}" y2="${LABEL_HEIGHT_PX - 8}" stroke="#c8c8c8" stroke-width="1"/>
-  <text x="${barcodeCenterX}" y="${SERIAL_Y}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="${fontSize}" font-weight="800" letter-spacing="0.2" fill="#000000">${escapeXml(serial)}</text>
-  <rect x="${barcodeX}" y="${BARCODE_TOP}" width="${drawWidth}" height="${drawHeight}" fill="#ffffff"/>
-  <image href="${barcodeDataUrl}" x="${barcodeX}" y="${BARCODE_TOP}" width="${drawWidth}" height="${drawHeight}" preserveAspectRatio="xMidYMid meet" shape-rendering="crispEdges" style="max-width:100%;max-height:100%;"/>
-</svg>`;
+export function buildLabelSvg(deviceInput: LabelInput, logoHref = ewattLogoUrl()): string {
+  return buildUrunEtiketiSvg(normalizeDevice(deviceInput), logoHref);
 }
 
-/** Küçük etiketleri 30×10 mm sayfalarda yazdırmak için HTML üretir. */
-export async function buildLabelPrintHtml(seriler: unknown[]): Promise<string> {
-  const list = (seriler || []).map(normalizeSerial).filter(Boolean);
-  // Logo ve barkod data URL olarak gömülür; yeni pencere açıldığında ağ isteği yoktur.
-  const logoDataUrl = await getEmbeddedLogoDataUrl();
+/** Küçük etiketleri 30×15 mm sayfalarda yazdırmak için HTML üretir. */
+export async function buildLabelPrintHtml(devices: LabelInput[]): Promise<string> {
+  const list = (devices || []).map(normalizeDevice).filter((device) => device.seri_no);
+  // Logo aynı URL'den bir kez yüklenir; QR kodları SVG içine gömülüdür.
+  const logoHref = ewattLogoUrl();
   const labels = list
-    .map((seri) => `<div class="label">${buildLabelSvg(seri, logoDataUrl)}</div>`)
+    .map((device) => `<div class="label">${buildLabelSvg(device, logoHref)}</div>`)
     .join('');
 
   return `<!doctype html>
 <html lang="tr">
 <head>
   <meta charset="utf-8" />
-  <title>EWatt - 30x10 mm Ürün Etiketleri</title>
+  <title>EWatt - 30x15 mm Ürün Etiketleri</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; }
-    @page { size: 30mm 10mm; margin: 0; }
-    html, body { width: 30mm; height: 10mm; margin: 0; padding: 0; background: #fff; }
-    .label { width: 30mm; height: 10mm; overflow: hidden; page-break-after: always; break-after: page; }
+    @page { size: 30mm 15mm; margin: 0; }
+    html, body { width: 30mm; margin: 0; padding: 0; background: #fff; }
+    .label { width: 30mm; height: 15mm; overflow: hidden; page-break-after: always; break-after: page; }
     .label:last-child { page-break-after: auto; break-after: auto; }
-    .label svg { display: block; width: 30mm; height: 10mm; max-width: 100%; max-height: 100%; }
+    .label svg { display: block; width: 30mm; height: 15mm; max-width: 100%; max-height: 100%; }
   </style>
 </head>
 <body>
   ${labels}
 </body>
 </html>`;
-}
-
-async function loadLogoDataUrl(): Promise<string> {
-  const response = await fetch(logoUrl());
-  if (!response.ok) throw new Error('Logo yüklenemedi.');
-  const blob = await response.blob();
-  return await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error('Logo okunamadı.'));
-    reader.readAsDataURL(blob);
-  });
-}
-
-/** Logo bir kez fetch + FileReader ile data URL'e çevrilir ve yazdırmada yeniden kullanılır. */
-let logoDataUrlPromise: Promise<string> | null = null;
-function getEmbeddedLogoDataUrl(): Promise<string> {
-  if (!logoDataUrlPromise) {
-    logoDataUrlPromise = loadLogoDataUrl().catch((error) => {
-      logoDataUrlPromise = null;
-      throw error;
-    });
-  }
-  return logoDataUrlPromise;
 }
 
 async function svgToCanvas(svg: string): Promise<HTMLCanvasElement> {
@@ -243,9 +107,9 @@ async function svgToCanvas(svg: string): Promise<HTMLCanvasElement> {
 }
 
 /** Etiketi 300 DPI canvas olarak render eder (PNG ve PDF ortak kaynağı). */
-export async function renderEwattLabelCanvas(serial: unknown): Promise<HTMLCanvasElement> {
-  const logo = await loadLogoDataUrl();
-  return svgToCanvas(buildLabelSvg(serial, logo));
+export async function renderEwattLabelCanvas(deviceInput: LabelInput): Promise<HTMLCanvasElement> {
+  const logo = await getEwattLogoDataUrl();
+  return svgToCanvas(buildLabelSvg(deviceInput, logo));
 }
 
 function safeFileName(serial: string): string {
@@ -301,7 +165,7 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-/** PNG'ye gerçek 300 DPI pHYs bloğu ekler (354x118 px = 30x10 mm). */
+/** PNG'ye gerçek 300 DPI pHYs bloğu ekler (354x177 px = 30x15 mm). */
 function withPngDpi(dataUrl: string): string {
   const base64 = dataUrl.substring(dataUrl.indexOf(',') + 1);
   const bytes = base64ToBytes(base64);
@@ -337,19 +201,19 @@ function withPngDpi(dataUrl: string): string {
   return dataUrl;
 }
 
-/** Etiketi 354 × 118 px (30 × 10 mm @ 300 DPI) PNG olarak indirir. */
-export async function downloadEwattLabelPng(serialInput: unknown): Promise<void> {
-  const serial = normalizeSerial(serialInput);
-  if (!serial) return;
-  const canvas = await renderEwattLabelCanvas(serial);
-  triggerDownload(withPngDpi(canvas.toDataURL('image/png')), `${safeFileName(serial)}.png`);
+/** Etiketi 354 × 177 px (30 × 15 mm @ 300 DPI) PNG olarak indirir. */
+export async function downloadEwattLabelPng(deviceInput: LabelInput): Promise<void> {
+  const device = normalizeDevice(deviceInput);
+  if (!device.seri_no) return;
+  const canvas = await renderEwattLabelCanvas(device);
+  triggerDownload(withPngDpi(canvas.toDataURL('image/png')), `${safeFileName(device.seri_no)}.png`);
 }
 
-/** Etiketi gerçek 30 × 10 mm yatay sayfada PDF olarak indirir. */
-export async function downloadEwattLabelPdf(serialInput: unknown): Promise<void> {
-  const serial = normalizeSerial(serialInput);
-  if (!serial) return;
-  const canvas = await renderEwattLabelCanvas(serial);
+/** Etiketi gerçek 30 × 15 mm yatay sayfada PDF olarak indirir. */
+export async function downloadEwattLabelPdf(deviceInput: LabelInput): Promise<void> {
+  const device = normalizeDevice(deviceInput);
+  if (!device.seri_no) return;
+  const canvas = await renderEwattLabelCanvas(device);
   const pdf = new jsPDF({
     orientation: 'landscape',
     unit: 'mm',
@@ -357,5 +221,5 @@ export async function downloadEwattLabelPdf(serialInput: unknown): Promise<void>
     compress: true,
   });
   pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, LABEL_W_MM, LABEL_H_MM, undefined, 'FAST');
-  pdf.save(`${safeFileName(serial)}.pdf`);
+  pdf.save(`${safeFileName(device.seri_no)}.pdf`);
 }
