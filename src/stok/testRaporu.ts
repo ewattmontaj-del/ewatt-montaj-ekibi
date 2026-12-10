@@ -6,9 +6,10 @@
  * model, üretim tarihi, test tarihi, ölçüm değerleri, sonuç ve onay alanı
  * bulunur.
  */
+import { EWATT_LOGO_SRC } from '../lib/brand';
 import { formatDateTR, formatDateTimeTR } from '../utils/dateFormat';
 import type { StokCihaz, StokTestRaporu } from './types';
-import { EWATT_LABEL_LOGO_DATA_URL, qrCodeSvg } from './etiketSablonlari';
+import { qrCodeSvg } from './etiketSablonlari';
 
 function escapeHtml(value: unknown): string {
   return String(value ?? '')
@@ -39,12 +40,11 @@ function modelAdi(rapor: StokTestRaporu, device?: StokCihaz | null): string {
 }
 
 /** Yazdırılacak A4 HTML belgesi. `toolbar` yalnızca ekranda görünür. */
-/** Yazdırılacak A4 HTML belgesi. `toolbar` yalnızca ekranda görünür. */
 export function buildTestRaporuPrintHtml(
   rapor: StokTestRaporu,
   device?: StokCihaz | null
 ): string {
-  const logo = EWATT_LABEL_LOGO_DATA_URL;
+  const logo = EWATT_LOGO_SRC;
   const qr = qrCodeSvg(rapor.seri_no, 1);
   const gecti = rapor.sonuc === 'GECTI';
   const durumRenk = gecti ? '#15803d' : '#b91c1c';
