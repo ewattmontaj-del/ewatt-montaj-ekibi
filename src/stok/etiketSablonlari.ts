@@ -153,7 +153,11 @@ export function buildUrunEtiketiSvg(device: EtiketCihaz, logoHref: string): stri
 </svg>`;
 }
 
-/** Koli etiketi (60×40 mm): üst logo + başlık + model, solda QR, sağda model/güç. */
+/**
+ * Koli etiketi (60×40 mm): sol üst büyük logo, sağ üst model kodu + yeşil
+ * çerçeveli "ŞARJ CİHAZI" rozeti, solda büyük QR, sağda Model/Güç satırları ve
+ * en altta marka satırı. İçeride ek yatay ayırıcı çizgi kullanılmaz.
+ */
 export function buildKoliEtiketiSvg(device: EtiketCihaz, logoHref: string): string {
   const W = KOLI_ETIKET_GENISLIK_PX;
   const H = KOLI_ETIKET_YUKSEKLIK_PX;
@@ -161,22 +165,64 @@ export function buildKoliEtiketiSvg(device: EtiketCihaz, logoHref: string): stri
   const guc = etiketGuc(device);
   const qr = qrCodeDataUrl(String(device.seri_no ?? '').trim());
 
-  const qrSize = 196;
-  const qrX = 30;
-  const qrY = 118;
+  const cerceve = 4;
+  const sagBosluk = 28;
+  const sagKenar = W - sagBosluk;
+
+  // Sol üst: orijinal arabalı EWatt logosu, geniş ve ferah.
+  const logoX = 24;
+  const logoY = 16;
+  const logoW = 150;
+  const logoH = 114;
+
+  // Sağ üst: büyük model kodu ve hemen altında ince yeşil çerçeveli rozet.
+  const modelFont = Math.max(
+    24,
+    Math.min(48, Math.floor((sagKenar - 200) / (Math.max(model.length, 1) * 0.62)))
+  );
+  const modelBaselineY = 64;
+  const rozetYazi = 'ŞARJ CİHAZI';
+  const rozetFont = 17;
+  const rozetYaziW =
+    rozetYazi.length * rozetFont * 0.62 + (rozetYazi.length - 1) * 1.1;
+  const rozetW = Math.max(148, Math.ceil(rozetYaziW + 30));
+  const rozetH = 30;
+  const rozetX = sagKenar - rozetW;
+  const rozetY = 76;
+  const rozetMerkezY = rozetY + rozetH / 2;
+
+  // Orta sol: büyük, keskin QR kod (içeriği seri numarası).
+  const qrSize = 228;
+  const qrX = 28;
+  const qrY = 138;
+
+  // Orta sağ: QR'ın sağında yalnızca Model ve Güç satırları.
   const metinX = qrX + qrSize + 34;
+  const metinGenislik = sagKenar - metinX;
+  const satirlar = [`Model: ${model}`, `Güç: ${guc}`];
+  const enUzunSatir = Math.max(...satirlar.map((satir) => satir.length), 1);
+  const bilgiFont = Math.max(
+    22,
+    Math.min(38, Math.floor(metinGenislik / (enUzunSatir * 0.58)))
+  );
+  const bilgiMerkezY = qrY + qrSize / 2;
+  const satirBosluk = bilgiFont * 1.7;
+  const birinciBaseline = bilgiMerkezY - satirBosluk / 2 + bilgiFont * 0.35;
+  const ikinciBaseline = bilgiMerkezY + satirBosluk / 2 + bilgiFont * 0.35;
+
+  // En alt: tam genişliğe dengeli oturan marka satırı.
+  const altY = H - 28;
 
   return `<svg xmlns="${SVG_NS}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" shape-rendering="geometricPrecision">
   <rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>
-  <rect x="2" y="2" width="${W - 4}" height="${H - 4}" rx="16" ry="16" fill="#ffffff" stroke="#0f172a" stroke-width="1.5"/>
-  <image href="${escapeXml(logoHref)}" x="22" y="12" width="76" height="76" preserveAspectRatio="xMidYMid meet"/>
-  <text x="106" y="60" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="800" letter-spacing="1.2" fill="#0f172a">ŞARJ CİHAZI</text>
-  <text x="${W - 24}" y="54" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="27" font-weight="800" fill="#0f172a">${escapeXml(model)}</text>
-  <line x1="22" y1="100" x2="${W - 22}" y2="100" stroke="#d4d4d4" stroke-width="1"/>
+  <rect x="${cerceve}" y="${cerceve}" width="${W - cerceve * 2}" height="${H - cerceve * 2}" rx="20" ry="20" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+  <image href="${escapeXml(logoHref)}" x="${logoX}" y="${logoY}" width="${logoW}" height="${logoH}" preserveAspectRatio="xMidYMid meet"/>
+  <text x="${sagKenar}" y="${modelBaselineY}" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="${modelFont}" font-weight="800" letter-spacing="0.5" fill="#0f172a">${escapeXml(model)}</text>
+  <rect x="${rozetX}" y="${rozetY}" width="${rozetW}" height="${rozetH}" rx="${rozetH / 2}" ry="${rozetH / 2}" fill="#ffffff" stroke="#16a34a" stroke-width="1.5"/>
+  <text x="${rozetX + rozetW / 2}" y="${rozetMerkezY + rozetFont * 0.35}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="${rozetFont}" font-weight="800" letter-spacing="1.1" fill="#15803d">${escapeXml(rozetYazi)}</text>
   <image href="${qr}" x="${qrX}" y="${qrY}" width="${qrSize}" height="${qrSize}" preserveAspectRatio="xMidYMid meet" shape-rendering="crispEdges"/>
-  <text x="${metinX}" y="194" font-family="Arial, Helvetica, sans-serif" font-size="27" font-weight="800" fill="#0f172a">Model: ${escapeXml(model)}</text>
-  <text x="${metinX}" y="240" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="700" fill="#334155">Güç: ${escapeXml(guc)}</text>
-  <line x1="22" y1="420" x2="${W - 22}" y2="420" stroke="#d4d4d4" stroke-width="1"/>
-  <text x="${W / 2}" y="452" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" letter-spacing="0.3" fill="#0f172a">Evvatt Elektrikli Araç Şarj Çözümleri</text>
+  <text x="${metinX}" y="${birinciBaseline}" font-family="Arial, Helvetica, sans-serif" font-size="${bilgiFont}" font-weight="800" fill="#0f172a"><tspan>Model:</tspan><tspan dx="8" font-weight="700">${escapeXml(model)}</tspan></text>
+  <text x="${metinX}" y="${ikinciBaseline}" font-family="Arial, Helvetica, sans-serif" font-size="${bilgiFont}" font-weight="800" fill="#0f172a"><tspan>Güç:</tspan><tspan dx="8" font-weight="700">${escapeXml(guc)}</tspan></text>
+  <text x="${W / 2}" y="${altY}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="800" letter-spacing="0.4" textLength="${W - 120}" lengthAdjust="spacing" fill="#0f172a">Evvatt Elektrikli Araç Şarj Çözümleri</text>
 </svg>`;
 }
