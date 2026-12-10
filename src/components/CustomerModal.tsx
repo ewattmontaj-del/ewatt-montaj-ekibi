@@ -1124,7 +1124,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
           <div className="w-full max-w-lg rounded-2xl border border-[#2D9CDB]/40 bg-[#0e1b33] overflow-hidden">
             <div className="flex items-center justify-between px-4 py-3 border-b border-[#2D9CDB]/30">
               <h3 className="text-sm font-black text-white flex items-center gap-2">
-                <ScanLine className="w-4 h-4 text-[#2ED9A0]" /> Barkod okut
+                <ScanLine className="w-4 h-4 text-[#2ED9A0]" /> Barkod / QR okut
               </h3>
               <button
                 type="button"
@@ -1166,17 +1166,25 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
             </div>
 
             {/* Video her iki modda da mount kalır; USB modunda kamera akışı kapatılır. */}
-            <video
-              ref={videoRef}
-              className={`w-full h-72 bg-black object-cover ${scanMode === 'kamera' ? '' : 'hidden'}`}
-              autoPlay
-              muted
-              playsInline
-            />
+            <div className={`relative bg-black ${scanMode === 'kamera' ? 'aspect-square' : ''}`}>
+              <video
+                ref={videoRef}
+                className={`w-full h-full bg-black object-cover ${scanMode === 'kamera' ? '' : 'hidden'}`}
+                autoPlay
+                muted
+                playsInline
+              />
+              {/* Kare QR kodları rahat hizalamak için tarama çerçevesi. */}
+              {scanMode === 'kamera' && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                  <div className="aspect-square w-[72%] max-w-[20rem] rounded-2xl border-2 border-[#2ED9A0]/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
+                </div>
+              )}
+            </div>
 
             {scanMode === 'kamera' ? (
               <p className="px-4 py-3 text-[11px] text-gray-300">
-                Barkodu kamera kadrajına tutun; okununca kamera kendiliğinden kapanır.
+                QR kodu veya barkodu kamera kadrajındaki karenin içine hizalayın; okununca kamera kendiliğinden kapanır.
               </p>
             ) : (
               <div className="p-4 space-y-2">

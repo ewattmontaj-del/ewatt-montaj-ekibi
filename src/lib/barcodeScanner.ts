@@ -33,9 +33,19 @@ export const zxingBarcodeScanner: BarcodeScanner = {
       video: {
         facingMode: { ideal: 'environment' },
         width: { ideal: 1280 },
-        height: { ideal: 720 },
+        height: { ideal: 1280 },
       },
     });
+
+    // Kare QR kodlar küçük ve net olmalı; destekleyen cihazlarda sürekli odak istenir.
+    // Bazı tarayıcılar focusMode'u desteklemez; bu durumda kısıt sessizce yok sayılır.
+    const videoTrack = stream.getVideoTracks()[0];
+    if (videoTrack?.applyConstraints) {
+      const focusConstraint = { focusMode: 'continuous' } as unknown as MediaTrackConstraintSet;
+      void videoTrack.applyConstraints({ advanced: [focusConstraint] }).catch(() => {
+        // Odak kısıtı desteklenmiyorsa varsayılan kamera odağı kullanılır.
+      });
+    }
 
     let controls: IScannerControls | null = null;
     let stopped = false;
@@ -57,13 +67,23 @@ export const zxingBarcodeScanner: BarcodeScanner = {
       video.setAttribute('playsinline', 'true');
 
       // Kütüphane yalnızca kamera açıldığında yüklenir; ilk açılış paketini büyütmez.
-      // Cihaz etiketleri CODE128 olduğu için okuyucu açıkça CODE_128 ile sınırlandırılır.
-      const [{ BrowserMultiFormatOneDReader, BarcodeFormat }, { DecodeHintType }] =
+      // Etiketlerdeki CODE128 barkodların yanı sıra kare QR kodlar da okunur.
+      const [{ BrowserMultiFormatReader, BarcodeFormat }, { DecodeHintType }] =
         await Promise.all([import('@zxing/browser'), import('@zxing/library')]);
 
       const hints = new Map<DecodeHintTypeKey, unknown>();
-      hints.set(DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.CODE_128]);
-      const reader = new BrowserMultiFormatOneDReader(hints);
+      hints.set(DecodeHintType.POSSIBLE_FORMATS, [
+        BarcodeFormat.QR_CODE,
+        BarcodeFormat.CODE_128,
+        BarcodeFormat.CODE_39,
+        BarcodeFormat.EAN_13,
+        BarcodeFormat.EAN_8,
+        BarcodeFormat.UPC_A,
+        BarcodeFormat.UPC_E,
+      ]);
+      // Küçük / düşük kontrastlı QR kodları daha ısrarlı dene.
+      hints.set(DecodeHintType.TRY_HARDER, true);
+      const reader = new BrowserMultiFormatReader(hints);
 
       // ZXing her karede "bulunamadı" döndürebilir; aynı hatayı tekrar tekrar basmayız.
       let failureLogged = false;
