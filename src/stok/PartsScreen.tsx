@@ -458,24 +458,45 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
                       key={part.id}
                       className="p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3"
                     >
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-bold text-white text-sm">
-                            {parcaGorunenAd(part)}
-                          </span>
-                          {kod && <PartCodeBadge code={kod} />}
-                          <Badge tone="blue">{partTypeLabel(part.tur)}</Badge>
-                          {metre !== null && <Badge tone="green">{metre} metre</Badge>}
-                          {part.renge_bagli && <Badge tone="amber">renge bağlı</Badge>}
-                          {!part.aktif && <Badge tone="red">pasif</Badge>}
-                          {critical && (
-                            <Badge tone="red">
-                              <AlertTriangle className="w-3 h-3" /> kritik
-                            </Badge>
+                      <div className="flex items-start sm:items-center gap-3 flex-1 min-w-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            part.image_url &&
+                            setPreviewImg({ src: part.image_url, title: parcaGorunenAd(part) })
+                          }
+                          className="w-11 h-11 rounded-xl border border-[#2D9CDB]/30 bg-white/95 flex items-center justify-center overflow-hidden shrink-0"
+                          title={part.image_url ? `${parcaGorunenAd(part)} fotoğrafını büyüt` : 'Fotoğraf yok'}
+                        >
+                          {part.image_url ? (
+                            <img
+                              src={part.image_url}
+                              alt={parcaGorunenAd(part)}
+                              className="w-full h-full object-contain p-1"
+                            />
+                          ) : (
+                            <PackagePlus className="w-5 h-5 text-gray-400" />
                           )}
-                        </div>
-                        <div className="text-[11px] text-gray-400 mt-1">
-                          Kritik eşik: {part.kritik_esik} {part.birim} · Birim: {part.birim}
+                        </button>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold text-white text-sm">
+                              {parcaGorunenAd(part)}
+                            </span>
+                            {kod && <PartCodeBadge code={kod} />}
+                            <Badge tone="blue">{partTypeLabel(part.tur)}</Badge>
+                            {metre !== null && <Badge tone="green">{metre} metre</Badge>}
+                            {part.renge_bagli && <Badge tone="amber">renge bağlı</Badge>}
+                            {!part.aktif && <Badge tone="red">pasif</Badge>}
+                            {critical && (
+                              <Badge tone="red">
+                                <AlertTriangle className="w-3 h-3" /> kritik
+                              </Badge>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-gray-400 mt-1">
+                            Kritik eşik: {part.kritik_esik} {part.birim} · Birim: {part.birim}
+                          </div>
                         </div>
                       </div>
 
