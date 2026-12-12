@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Boxes,
   CircuitBoard,
@@ -68,6 +68,11 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
 
   const [tab, setTab] = useState<StokTab>('panel');
   const [recipeModelId, setRecipeModelId] = useState<string | null>(null);
+  // "Reçete" butonuna her basıldığında artan sayaç: aynı model tekrar açılsa bile
+  // kaydırma ve vurgu yeniden tetiklenir.
+  const [recipeFocusTick, setRecipeFocusTick] = useState(0);
+  const [recipeHighlight, setRecipeHighlight] = useState(false);
+  const recipeContainerRef = useRef<HTMLDivElement | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -130,9 +135,31 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
   const activeModels = useMemo(() => models.filter((model) => model.aktif), [models]);
 
   const openRecipe = (modelId: string) => {
+    setRecipeHighlight(false);
     setRecipeModelId(modelId);
+    setRecipeFocusTick((tick) => tick + 1);
     setTab('recete');
   };
+
+  // Reçete bölümü DOM'a geldikten sonra yumuşak kaydır ve kısa süreli vurguyu aç.
+  useEffect(() => {
+    if (tab !== 'recete' || recipeFocusTick === 0) return;
+    let frame2 = 0;
+    const frame1 = window.requestAnimationFrame(() => {
+      frame2 = window.requestAnimationFrame(() => {
+        const el = recipeContainerRef.current;
+        if (!el) return;
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        setRecipeHighlight(true);
+      });
+    });
+    const timer = window.setTimeout(() => setRecipeHighlight(false), 1500);
+    return () => {
+      window.cancelAnimationFrame(frame1);
+      window.cancelAnimationFrame(frame2);
+      window.clearTimeout(timer);
+    };
+  }, [tab, recipeFocusTick]);
 
   const setupRequired =
     !!error &&
@@ -278,7 +305,12 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
             />
           )}
           {tab === 'recete' && (
-            <div className="space-y-3">
+            <div
+              ref={recipeContainerRef}
+              className={`space-y-3 scroll-mt-48 rounded-2xl transition-shadow duration-300 ${
+                recipeHighlight ? 'ring-2 ring-[#5EBE2F]' : ''
+              }`}
+            >
               <div className={`${cardCls} px-4 py-2.5 flex items-center justify-between gap-3`}>
                 <span className="text-xs font-bold text-gray-300">Modeller / Reçete</span>
                 <button onClick={() => setTab('modeller')} className={btnGhost}>
@@ -290,6 +322,7 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
                 parts={parts}
                 bom={bom}
                 initialModelId={recipeModelId}
+                initialModelRequest={recipeFocusTick}
                 currentUser={currentUser}
                 onReload={reload}
                 onShowToast={onShowToast}

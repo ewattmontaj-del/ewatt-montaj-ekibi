@@ -29,6 +29,8 @@ interface Props {
   parts: StokPart[];
   bom: BomRow[];
   initialModelId: string | null;
+  /** "Reçete" butonuna her basılışında artan sayaç; aynı model yeniden seçilsin diye. */
+  initialModelRequest?: number;
   currentUser: AppUser;
   onReload: () => Promise<void> | void;
   onShowToast: (message: string, type?: 'success' | 'error' | 'info') => void;
@@ -129,6 +131,7 @@ export const RecipeScreen: React.FC<Props> = ({
   parts,
   bom,
   initialModelId,
+  initialModelRequest,
   currentUser,
   onReload,
   onShowToast,
@@ -163,7 +166,7 @@ export const RecipeScreen: React.FC<Props> = ({
 
   useEffect(() => {
     if (initialModelId) setModelId(initialModelId);
-  }, [initialModelId]);
+  }, [initialModelId, initialModelRequest]);
 
   useEffect(() => {
     if (!modelId && models.length > 0) setModelId(models[0].id);
