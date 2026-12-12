@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  Boxes,
   CheckCircle2,
   Factory,
   FileDown,
@@ -44,6 +45,7 @@ import { SignatureCaptureSheet } from './SignatureCaptureSheet';
 import { printDeviceLabels60x40, printSmallDeviceLabels } from './Barcode128';
 import type { PrintableDevice } from './Barcode128';
 import { downloadEwattLabelPdf, downloadEwattLabelPng } from './ewattLabel';
+import { ImagePreviewLightbox } from './imageUpload';
 import { ProductionEntryPanel } from './ProductionScreen';
 import type { ProductionLabelInfo } from './ProductionScreen';
 import {
@@ -173,6 +175,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
   const [saleResult, setSaleResult] = useState<PartSaleResult | null>(null);
   const [saleFis, setSaleFis] = useState<FisData | null>(null);
   const [imzaHedefi, setImzaHedefi] = useState<ImzaHedefi | null>(null);
+  const [previewImg, setPreviewImg] = useState<{ src: string; title: string } | null>(null);
 
   const parsedAdet = Number(adet);
   const deviceCount = Number.isInteger(parsedAdet) && parsedAdet >= 1 ? parsedAdet : 1;
@@ -1085,23 +1088,46 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
             return (
               <div key={model.id} className={`${cardCls} p-4 space-y-3`}>
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-black text-white">{model.kisa_ad}</span>
-                      {model.tam_ad && (
-                        <span className="text-xs text-gray-400 truncate">{model.tam_ad}</span>
+                  <div className="flex items-start gap-3 min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        model.image_url &&
+                        setPreviewImg({ src: model.image_url, title: model.kisa_ad })
+                      }
+                      className={`w-11 h-11 rounded-xl border border-[#2D9CDB]/30 bg-white/95 flex items-center justify-center overflow-hidden shrink-0 ${
+                        model.image_url ? 'cursor-zoom-in' : 'cursor-default'
+                      }`}
+                      aria-label={model.image_url ? `${model.kisa_ad} fotoğrafını büyüt` : undefined}
+                    >
+                      {model.image_url ? (
+                        <img
+                          src={model.image_url}
+                          alt={model.kisa_ad}
+                          className="w-full h-full object-contain p-1"
+                        />
+                      ) : (
+                        <Boxes className="w-5 h-5 text-gray-400" />
                       )}
-                      {serials.length === 0 && <Badge tone="gray">stok yok</Badge>}
-                      {modelFark > 0 && (
-                        <Badge tone="amber">Seri atanmamış: {modelFark} adet</Badge>
-                      )}
-                    </div>
-                    <div className="text-[11px] text-gray-400 mt-1">
-                      Son hareket: {lastMovement ? formatDateTime(lastMovement) : '—'}
+                    </button>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-black text-white">{model.kisa_ad}</span>
+                        {model.tam_ad && (
+                          <span className="text-xs text-gray-400 truncate">{model.tam_ad}</span>
+                        )}
+                        {serials.length === 0 && <Badge tone="gray">stok yok</Badge>}
+                        {modelFark > 0 && (
+                          <Badge tone="amber">Seri atanmamış: {modelFark} adet</Badge>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-gray-400 mt-1">
+                        Son hareket: {lastMovement ? formatDateTime(lastMovement) : '—'}
+                      </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3 flex-wrap">
+                  <div className="flex items-center gap-3 flex-wrap sm:shrink-0">
                     <div className="text-right">
                       <div className="text-[10px] font-bold uppercase tracking-wide text-gray-500">
                         Hazır adet
@@ -1143,6 +1169,12 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
           }}
         />
       </Modal>
+
+      <ImagePreviewLightbox
+        src={previewImg?.src || null}
+        title={previewImg?.title || ''}
+        onClose={() => setPreviewImg(null)}
+      />
 
       <Modal
         open={isStokAdmin && correctionOpen}
