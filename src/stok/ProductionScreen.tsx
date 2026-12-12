@@ -18,7 +18,8 @@ import {
   StokPart,
 } from './types';
 import { BomRow, bulkProduce } from './stokApi';
-import { parcaKodu } from './parcaKodu';
+import { parcaKodu, parcaSecimEtiketi } from './parcaKodu';
+import { alternatifParcalar } from './alternatif';
 import { notifyApp } from '../lib/appNotifications';
 import {
   Badge,
@@ -55,6 +56,8 @@ interface Line {
   checked: boolean;
   /** Kullanıcı miktarı elle değiştirdiyse cihaz sayısı güncellemesi üzerine yazmaz. */
   manual: boolean;
+  /** Stok yetersizse bu üretim için seçilen alternatif parça; null ise reçetedeki parça. */
+  alternatif_part_id: string | null;
 }
 
 /**
@@ -118,6 +121,7 @@ export const ProductionEntryPanel: React.FC<Props> = ({
         miktar: String(row.miktar),
         checked: true,
         manual: false,
+        alternatif_part_id: null,
       }))
     );
   }, [recipeRows]);
@@ -143,7 +147,11 @@ export const ProductionEntryPanel: React.FC<Props> = ({
 
   const checkedLines = lines
     .filter((line) => line.checked && Number(line.miktar) > 0)
-    .map((line) => ({ part_id: line.part_id, miktar: Math.round(Number(line.miktar)) }));
+    .map((line) => ({
+      // Alternatif seçildiyse stoktan düşülecek parça alternatiftir.
+      part_id: line.alternatif_part_id || line.part_id,
+      miktar: Math.round(Number(line.miktar)),
+    }));
 
   const koliQuantity = koliPart && Number(koliMiktar) > 0 ? Math.round(Number(koliMiktar)) : 0;
 
@@ -154,23 +162,31 @@ export const ProductionEntryPanel: React.FC<Props> = ({
 
   const colorRequired = useMemo(() => {
     if (koliPart?.renge_bagli) return true;
-    return lines.some((line) => line.checked && partById.get(line.part_id)?.renge_bagli);
+    return lines.some(
+      (line) =>
+        line.checked &&
+        partById.get(line.alternatif_part_id || line.part_id)?.renge_bagli
+    );
   }, [lines, partById, koliPart]);
 
   const shortages = useMemo(() => {
     const list: { part: StokPart; required: number; available: number }[] = [];
-    for (const line of checkedLines) {
-      const part = partById.get(line.part_id);
+    for (const line of lines) {
+      if (!line.checked) continue;
+      const required = Math.round(Number(line.miktar));
+      if (!Number.isFinite(required) || required <= 0) continue;
+      // Alternatif seçildiyse yetersizlik alternatifin stoğuna göre hesaplanır.
+      const part = partById.get(line.alternatif_part_id || line.part_id);
       if (!part) continue;
-      if (part.stok < line.miktar) {
-        list.push({ part, required: line.miktar, available: part.stok });
+      if (part.stok < required) {
+        list.push({ part, required, available: part.stok });
       }
     }
     if (koliPart && koliQuantity > 0 && koliPart.stok < koliQuantity) {
       list.push({ part: koliPart, required: koliQuantity, available: koliPart.stok });
     }
     return list;
-  }, [checkedLines, partById, koliPart, koliQuantity]);
+  }, [lines, partById, koliPart, koliQuantity]);
 
   const totalLineCount = checkedLines.length + (koliQuantity > 0 ? 1 : 0);
   const uncheckedCount = lines.filter((line) => !line.checked).length;
@@ -188,6 +204,17 @@ export const ProductionEntryPanel: React.FC<Props> = ({
           : line
       )
     );
+  };
+
+  /** Tek tıkla, reçetedeki parça yerine bu üretim için alternatif parçayı seçer. */
+  const selectAlternative = (partId: string, alternative: StokPart) => {
+    setLine(partId, { alternatif_part_id: alternative.id });
+    onShowToast(`${alternative.ad} bu üretim için alternatif olarak seçildi.`, 'info');
+  };
+
+  /** Alternatif seçimini temizleyip reçetedeki parçaya döner. */
+  const clearAlternative = (partId: string) => {
+    setLine(partId, { alternatif_part_id: null });
   };
 
   const handleSubmit = async () => {
@@ -442,10 +469,13 @@ export const ProductionEntryPanel: React.FC<Props> = ({
         ) : (
           <div className="divide-y divide-gray-800/80">
             {lines.map((line) => {
-              const part = partById.get(line.part_id);
+              const recetePart = partById.get(line.part_id);
+              const part = partById.get(line.alternatif_part_id || line.part_id);
               const kod = part ? parcaKodu(part) : null;
               const qty = Number(line.miktar) || 0;
               const insufficient = !!part && line.checked && part.stok < qty;
+              const alternatifler =
+                insufficient && part ? alternatifParcalar(parts, part, 2) : [];
               return (
                 <div
                   key={line.part_id}
@@ -466,6 +496,7 @@ export const ProductionEntryPanel: React.FC<Props> = ({
                       <span className="font-bold text-white text-sm">{part?.ad || 'Parça bulunamadı'}</span>
                       {kod && <PartCodeBadge code={kod} />}
                       {part && <Badge tone="blue">{partTypeLabel(part.tur)}</Badge>}
+                      {line.alternatif_part_id && <Badge tone="green">alternatif</Badge>}
                       {part?.renge_bagli && <Badge tone="amber">renk zorunlu</Badge>}
                       {line.manual && <Badge tone="amber">Elle değiştirildi</Badge>}
                       {insufficient && <Badge tone="red">stok yetersiz</Badge>}
@@ -475,6 +506,44 @@ export const ProductionEntryPanel: React.FC<Props> = ({
                       {recipeRows.find((r) => r.part_id === line.part_id)?.miktar ?? '—'}
                       {` · ${deviceCount} cihaz`}
                     </div>
+                    {line.alternatif_part_id && recetePart && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-emerald-200">
+                        <span className="rounded-lg border border-emerald-500/40 bg-emerald-950/30 px-2 py-1">
+                          Alternatif seçildi: <b>{part ? parcaSecimEtiketi(part) : '—'}</b>
+                          {part ? ` (${part.stok} ${part.birim})` : ''} · Reçete:{' '}
+                          <b>{parcaSecimEtiketi(recetePart)}</b>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => clearAlternative(line.part_id)}
+                          className="inline-flex items-center rounded-lg border border-emerald-500/40 bg-emerald-950/30 px-2 py-1 font-bold text-emerald-200 transition-opacity hover:opacity-80 cursor-pointer"
+                        >
+                          Reçetedekine dön
+                        </button>
+                      </div>
+                    )}
+                    {alternatifler.length > 0 && (
+                      <div className="mt-1.5 rounded-lg border border-emerald-500/40 bg-emerald-950/30 px-2.5 py-1.5 text-[11px] text-emerald-200">
+                        <span className="font-bold">Alternatif:</span>{' '}
+                        <span className="inline-flex flex-wrap items-center gap-1.5">
+                          {alternatifler.map((alt) => (
+                            <button
+                              key={alt.id}
+                              type="button"
+                              onClick={() => selectAlternative(line.part_id, alt)}
+                              title={`${parcaSecimEtiketi(alt)} · ${alt.stok} ${alt.birim} stokta`}
+                              className="inline-flex max-w-full items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-950/40 px-2 py-0.5 font-bold text-emerald-200 transition-opacity hover:opacity-80 cursor-pointer"
+                            >
+                              <span className="truncate">{parcaSecimEtiketi(alt)}</span>
+                              <span className="shrink-0 font-normal opacity-80">
+                                ({alt.stok} {alt.birim})
+                              </span>
+                              <span className="shrink-0">Seç</span>
+                            </button>
+                          ))}
+                        </span>
+                      </div>
+                    )}
                   </div>
                   <div className="sm:w-28">
                     <span className="block text-[10px] font-bold text-gray-400 mb-1">Kullanılacak</span>

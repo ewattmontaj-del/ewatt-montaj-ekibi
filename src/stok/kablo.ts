@@ -33,13 +33,6 @@ export function isKablo(part: StokPart): boolean {
   return part.tur === KABLO_TURU;
 }
 
-/** Kullanıcı adı elle değiştirmediyse önerilen adı üretir. */
-export function onerilenKabloAdi(onEk: string, metre: number | null): string {
-  if (metre === null || !Number.isFinite(metre) || metre <= 0) return '';
-  const on = (onEk || '').trim();
-  return on ? `${on} kablo ${metre} metre` : `Kablo ${metre} metre`;
-}
-
 /** Kablo listesini uzunluğa göre, uzunluğu olmayanları en sona sıralar. */
 export function kabloyaGoreSirala(parts: StokPart[]): StokPart[] {
   return [...parts].sort((a, b) => {

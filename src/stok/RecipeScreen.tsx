@@ -8,7 +8,6 @@ import {
   isKablo,
   kabloMetre,
   kacModeldeKullaniliyor,
-  onerilenKabloAdi,
   parcaAramayaUyar,
 } from './kablo';
 import { parcaGorunenAd, parcaKodu, parcaSecimEtiketi } from './parcaKodu';
@@ -151,7 +150,6 @@ export const RecipeScreen: React.FC<Props> = ({
     kabloMetre: '',
     kabloOnEk: '',
   });
-  const newPartAdTouchedRef = useRef(false);
   const [newPartSaving, setNewPartSaving] = useState(false);
 
   // "Satır Ekle" çoklu parça seçici paneli.
@@ -308,28 +306,13 @@ export const RecipeScreen: React.FC<Props> = ({
 
   const openNewPart = () => {
     setNewPart({ ad: '', tur: 'diger', birim: 'adet', kod: '', kabloMetre: '', kabloOnEk: '' });
-    newPartAdTouchedRef.current = false;
     setNewPartOpen(true);
   };
 
+  // Kullanıcı ad alanına ne yazarsa aynen korunur; otomatik ad üretilmez.
   const updateNewPart = (patch: Partial<typeof newPart>) => {
-    setNewPart((prev) => {
-      const next = { ...prev, ...patch };
-      if (next.tur === 'kablo' && !newPartAdTouchedRef.current) {
-        const metre = next.kabloMetre.trim() ? Number(next.kabloMetre) : null;
-        next.ad = onerilenKabloAdi(next.kabloOnEk, metre);
-      }
-      return next;
-    });
+    setNewPart((prev) => ({ ...prev, ...patch }));
   };
-
-  const yeniOnerilenAd =
-    newPart.tur === 'kablo'
-      ? onerilenKabloAdi(
-          newPart.kabloOnEk,
-          newPart.kabloMetre.trim() ? Number(newPart.kabloMetre) : null
-        )
-      : '';
 
   const handleCreatePart = async () => {
     if (!newPart.ad.trim()) {
@@ -339,7 +322,7 @@ export const RecipeScreen: React.FC<Props> = ({
     setNewPartSaving(true);
     try {
       const created = await createPart({
-        ad: newPart.ad,
+        ad: newPart.ad.trim(),
         tur: newPart.tur,
         birim: newPart.birim,
         kritik_esik: 0,
@@ -351,7 +334,6 @@ export const RecipeScreen: React.FC<Props> = ({
       setDirty(true);
       setNewPartOpen(false);
       setNewPart({ ad: '', tur: 'diger', birim: 'adet', kod: '', kabloMetre: '', kabloOnEk: '' });
-      newPartAdTouchedRef.current = false;
       onShowToast(`${created.ad} eklendi ve reçeteye dahil edildi.`, 'success');
       await onReload();
     } catch (err: any) {
@@ -549,10 +531,7 @@ export const RecipeScreen: React.FC<Props> = ({
           <Field label="Parça adı" required>
             <input
               value={newPart.ad}
-              onChange={(e) => {
-                newPartAdTouchedRef.current = true;
-                updateNewPart({ ad: e.target.value });
-              }}
+              onChange={(e) => updateNewPart({ ad: e.target.value })}
               placeholder="Örn: 22 kW kart"
               className={inputCls}
               autoFocus
@@ -574,7 +553,6 @@ export const RecipeScreen: React.FC<Props> = ({
               <select
                 value={newPart.tur}
                 onChange={(e) => {
-                  newPartAdTouchedRef.current = false;
                   updateNewPart({ tur: e.target.value, kabloMetre: '', kabloOnEk: '' });
                 }}
                 className={inputCls}
@@ -606,10 +584,7 @@ export const RecipeScreen: React.FC<Props> = ({
                 <Field label="Ön ek (opsiyonel)">
                   <input
                     value={newPart.kabloOnEk}
-                    onChange={(e) => {
-                      newPartAdTouchedRef.current = false;
-                      updateNewPart({ kabloOnEk: e.target.value });
-                    }}
+                    onChange={(e) => updateNewPart({ kabloOnEk: e.target.value })}
                     placeholder="22 kW"
                     className={inputCls}
                   />
@@ -620,32 +595,17 @@ export const RecipeScreen: React.FC<Props> = ({
                     min={0}
                     step="any"
                     value={newPart.kabloMetre}
-                    onChange={(e) => {
-                      newPartAdTouchedRef.current = false;
-                      updateNewPart({ kabloMetre: e.target.value });
-                    }}
+                    onChange={(e) => updateNewPart({ kabloMetre: e.target.value })}
                     placeholder="7"
                     className={inputCls}
                   />
                 </Field>
               </div>
-              {yeniOnerilenAd && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNewPart((prev) => ({ ...prev, ad: yeniOnerilenAd }));
-                    newPartAdTouchedRef.current = false;
-                  }}
-                  className={`${btnSecondary} w-full justify-center`}
-                >
-                  Önerilen adı uygula: <b className="text-white">{yeniOnerilenAd}</b>
-                </button>
-              )}
             </div>
           )}
           <p className="text-[11px] text-gray-500">
-            Kritik eşik ve renk bağımlılığını Parçalar sekmesinden düzenleyebilirsiniz. Kablo uzunluğu
-            parça adına yazılır.
+            Kritik eşik ve renk bağımlılığını Parçalar sekmesinden düzenleyebilirsiniz. Parça adı
+            yalnızca sizin yazdığınız metinle kaydedilir.
           </p>
         </div>
       </Modal>

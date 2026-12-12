@@ -1,5 +1,5 @@
 import { ImageFieldControl, ImagePreviewLightbox } from './imageUpload';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { AlertTriangle, PackagePlus, Pencil, Plus, Power, Search, Trash2 } from 'lucide-react';
 import { AppUser } from '../types';
 import { isStokAdminUser } from './permissions';
@@ -17,10 +17,10 @@ import {
   isKablo,
   kabloMetre,
   kabloyaGoreSirala,
-  onerilenKabloAdi,
   parcaAramayaUyar,
   parseKabloBilgisi,
 } from './kablo';
+import { alternatifParcalar, stokKritikMi } from './alternatif';
 import {
   normalizeParcaKodu,
   parcaGorunenAd,
@@ -102,7 +102,6 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
   const isStokAdmin = isStokAdminUser(currentUser);
   const [search, setSearch] = useState('');
   const [grup, setGrup] = useState<GrupFiltresi>('tumu');
-  const adTouchedRef = useRef(false);
   const [showInactive, setShowInactive] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<StokPart | null>(null);
@@ -151,15 +150,10 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
     ];
   }, [filtered]);
 
-  /** Ad alanı elle düzenlendiyse otomatik öneri üzerine yazmaz. */
-  const setAdModified = (touched: boolean) => {
-    adTouchedRef.current = touched;
-  };
-
+  /** Ad alanı yalnızca kullanıcının yazdığını saklar; otomatik ad üretilmez. */
   const openCreate = () => {
     setEditing(null);
     setForm(emptyForm);
-    setAdModified(false);
     setFormOpen(true);
   };
 
@@ -180,30 +174,11 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
       baslangicStok: '',
       image_url: part.image_url || null,
     });
-    // Mevcut ad korunur; istenirse "Önerilen adı uygula" ile yenilenir.
-    setAdModified(true);
     setFormOpen(true);
   };
 
   const updateForm = (patch: Partial<PartForm>) => {
-    setForm((prev) => {
-      const next = { ...prev, ...patch };
-      if (next.tur === 'kablo' && !adTouchedRef.current) {
-        const metre = next.kabloMetre.trim() ? Number(next.kabloMetre) : null;
-        next.ad = onerilenKabloAdi(next.kabloOnEk, metre);
-      }
-      return next;
-    });
-  };
-
-  const onerilenAd = form.tur === 'kablo'
-    ? onerilenKabloAdi(form.kabloOnEk, form.kabloMetre.trim() ? Number(form.kabloMetre) : null)
-    : '';
-
-  const applyOnerilenAd = () => {
-    if (!onerilenAd) return;
-    setForm((prev) => ({ ...prev, ad: onerilenAd }));
-    setAdModified(false);
+    setForm((prev) => ({ ...prev, ...patch }));
   };
 
   const handleSave = async () => {
@@ -451,6 +426,9 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
               <div className="divide-y divide-gray-800/80">
                 {grup.parts.map((part) => {
                   const critical = part.stok <= part.kritik_esik;
+                  const alternatifler = stokKritikMi(part)
+                    ? alternatifParcalar(parts, part, 2)
+                    : [];
                   const metre = isKablo(part) ? kabloMetre(part) : null;
                   const kod = parcaKodu(part);
                   return (
@@ -497,6 +475,20 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
                           <div className="text-[11px] text-gray-400 mt-1">
                             Kritik eşik: {part.kritik_esik} {part.birim} · Birim: {part.birim}
                           </div>
+                          {alternatifler.length > 0 && (
+                            <div className="mt-1.5 rounded-lg border border-emerald-500/40 bg-emerald-950/30 px-2.5 py-1.5 text-[11px] text-emerald-200">
+                              <span className="font-bold">Alternatif:</span>{' '}
+                              <span className="inline-flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
+                                {alternatifler.map((alt, index) => (
+                                  <span key={alt.id} className="break-words">
+                                    {index > 0 && <span className="text-emerald-400/70">· </span>}
+                                    <b className="font-bold">{parcaSecimEtiketi(alt)}</b> ({alt.stok}{' '}
+                                    {alt.birim})
+                                  </span>
+                                ))}
+                              </span>
+                            </div>
+                          )}
                         </div>
                       </div>
 
@@ -564,10 +556,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
           <Field label="Parça adı" required>
             <input
               value={form.ad}
-              onChange={(e) => {
-                setAdModified(true);
-                updateForm({ ad: e.target.value });
-              }}
+              onChange={(e) => updateForm({ ad: e.target.value })}
               placeholder="Örn: Wallbox ana kasa"
               className={inputCls}
               autoFocus
@@ -590,7 +579,6 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
                 value={form.tur}
                 onChange={(e) => {
                   const tur = e.target.value;
-                  setAdModified(false);
                   updateForm({ tur, kabloMetre: '', kabloOnEk: '' });
                 }}
                 className={inputCls}
@@ -623,10 +611,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
                 <Field label="Ön ek (opsiyonel)" hint="Örn: 22 kW">
                   <input
                     value={form.kabloOnEk}
-                    onChange={(e) => {
-                      setAdModified(false);
-                      updateForm({ kabloOnEk: e.target.value });
-                    }}
+                    onChange={(e) => updateForm({ kabloOnEk: e.target.value })}
                     placeholder="22 kW"
                     className={inputCls}
                   />
@@ -637,23 +622,15 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
                     min={0}
                     step="any"
                     value={form.kabloMetre}
-                    onChange={(e) => {
-                      setAdModified(false);
-                      updateForm({ kabloMetre: e.target.value });
-                    }}
+                    onChange={(e) => updateForm({ kabloMetre: e.target.value })}
                     placeholder="7"
                     className={inputCls}
                   />
                 </Field>
               </div>
-              {onerilenAd && (
-                <button type="button" onClick={applyOnerilenAd} className={`${btnSecondary} w-full justify-center`}>
-                  Önerilen adı uygula: <b className="text-white">{onerilenAd}</b>
-                </button>
-              )}
               <p className="text-[11px] text-gray-500">
-                Uzunluk ayrı bir kolon tutulmaz; parça adına yazılır (örn. “22 kW kablo 7 metre”). Adı
-                elle değiştirebilirsiniz.
+                Uzunluk ayrı bir kolon tutulmaz; ad alanına yalnızca sizin yazdığınız metin kaydedilir.
+                İsterseniz uzunluğu adın içine ekleyebilirsiniz.
               </p>
             </div>
           )}
