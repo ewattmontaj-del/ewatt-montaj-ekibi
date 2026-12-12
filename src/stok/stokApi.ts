@@ -267,6 +267,12 @@ export interface PartUsage {
   islemKalemleri: number;
   /** stok_hareketler — stok giriş/çıkış hareketleri */
   hareketler: number;
+  /** stok_kart_dizgi — kart dizgi / üretim takip kayıtları */
+  kartDizgi: number;
+  /** stok_dizgi_ara_stok — DIP ara stok bakiyesi */
+  araStok: number;
+  /** stok_dizgi_ara_stok_hareketler — DIP ara stok hareketleri */
+  araStokHareketleri: number;
   toplam: number;
 }
 
@@ -275,14 +281,27 @@ export interface PartUsage {
  * Veritabanında şema değişikliği yapılmaz; yalnızca salt okunur count sorguları.
  */
 export async function partUsage(partId: string): Promise<PartUsage> {
-  const [bom, koli, kalem, hareket] = await Promise.all([
+  const [bom, koli, kalem, hareket, kartDizgi, araStok, araStokHareketleri] = await Promise.all([
     supabase.from('stok_bom').select('id', { count: 'exact', head: true }).eq('part_id', partId),
     supabase.from('stok_koli_tipleri').select('id', { count: 'exact', head: true }).eq('part_id', partId),
     supabase.from('stok_islem_kalemleri').select('id', { count: 'exact', head: true }).eq('part_id', partId),
     supabase.from('stok_hareketler').select('id', { count: 'exact', head: true }).eq('part_id', partId),
+    supabase.from('stok_kart_dizgi').select('id', { count: 'exact', head: true }).eq('part_id', partId),
+    supabase.from('stok_dizgi_ara_stok').select('part_id', { count: 'exact', head: true }).eq('part_id', partId),
+    supabase
+      .from('stok_dizgi_ara_stok_hareketler')
+      .select('id', { count: 'exact', head: true })
+      .eq('part_id', partId),
   ]);
 
-  const hata = bom.error || koli.error || kalem.error || hareket.error;
+  const hata =
+    bom.error ||
+    koli.error ||
+    kalem.error ||
+    hareket.error ||
+    kartDizgi.error ||
+    araStok.error ||
+    araStokHareketleri.error;
   if (hata) fail(hata, 'Parçanın kullanımı kontrol edilemedi.');
 
   const kullanim: PartUsage = {
@@ -290,11 +309,27 @@ export async function partUsage(partId: string): Promise<PartUsage> {
     koliTipleri: koli.count ?? 0,
     islemKalemleri: kalem.count ?? 0,
     hareketler: hareket.count ?? 0,
+    kartDizgi: kartDizgi.count ?? 0,
+    araStok: araStok.count ?? 0,
+    araStokHareketleri: araStokHareketleri.count ?? 0,
     toplam: 0,
   };
   kullanim.toplam =
-    kullanim.bom + kullanim.koliTipleri + kullanim.islemKalemleri + kullanim.hareketler;
+    kullanim.bom +
+    kullanim.koliTipleri +
+    kullanim.islemKalemleri +
+    kullanim.hareketler +
+    kullanim.kartDizgi +
+    kullanim.araStok +
+    kullanim.araStokHareketleri;
   return kullanim;
+}
+
+async function throwDeletePartError(error: { code?: string; message?: string } | null): Promise<never> {
+  if (error?.code === '23503') {
+    throw new Error('Bu parça başka kayıtlarda kullanılıyor. Silinemez, pasife alınabilir.');
+  }
+  fail(error, 'Parça silinemedi.');
 }
 
 /**
@@ -309,14 +344,49 @@ export async function deletePart(id: string): Promise<void> {
     .eq('id', id)
     .select('id');
 
+  if (error) await throwDeletePartError(error);
+  if (!data || data.length === 0) {
+    throw new Error('Parça silinemedi; kayıt bulunamadı veya silme yetkisi yok.');
+  }
+}
+
+/**
+ * Yalnızca yöneticiler için: parçayı referans veren kayıtları temizleyip parçayı kalıcı siler.
+ * Geçmiş hareket/reçete/ara stok izleri geri alınamaz şekilde kaldırılır.
+ */
+export async function forceDeletePart(id: string): Promise<void> {
+  requireStokAdmin();
+
+  const steps: { label: string; run: () => Promise<{ error: { code?: string; message?: string } | null }> }[] = [
+    { label: 'Reçete kayıtları', run: async () => await supabase.from('stok_bom').delete().eq('part_id', id) },
+    { label: 'Koli tipi bağlantıları', run: async () => await supabase.from('stok_koli_tipleri').delete().eq('part_id', id) },
+    { label: 'İşlem kalemleri', run: async () => await supabase.from('stok_islem_kalemleri').delete().eq('part_id', id) },
+    { label: 'Kart dizgi kayıtları', run: async () => await supabase.from('stok_kart_dizgi').delete().eq('part_id', id) },
+    { label: 'DIP ara stok hareketleri', run: async () => await supabase.from('stok_dizgi_ara_stok_hareketler').delete().eq('part_id', id) },
+    { label: 'DIP ara stok bakiyesi', run: async () => await supabase.from('stok_dizgi_ara_stok').delete().eq('part_id', id) },
+    { label: 'Stok hareketleri', run: async () => await supabase.from('stok_hareketler').delete().eq('part_id', id) },
+  ];
+
+  for (const step of steps) {
+    const { error } = await step.run();
+    if (error) {
+      throw new Error(`${step.label} temizlenemedi: ${error.message || 'Bilinmeyen hata'}`);
+    }
+  }
+
+  const { data, error } = await supabase
+    .from('stok_parts')
+    .delete()
+    .eq('id', id)
+    .select('id');
+
   if (error) {
-    // 23503 = foreign key violation (beklenmedik bir kullanım kaldıysa).
     if (error.code === '23503') {
       throw new Error(
-        'Bu parça başka kayıtlarda kullanılıyor. Silinemez, pasife alınabilir.'
+        'Parça hâlâ başka kayıtlarda kullanılıyor (beklenmeyen bağlı kayıt). Zorla silme tamamlanamadı; lütfen bağlantılı modülü kontrol edin.'
       );
     }
-    fail(error, 'Parça silinemedi.');
+    fail(error, 'Parça kalıcı olarak silinemedi.');
   }
   if (!data || data.length === 0) {
     throw new Error('Parça silinemedi; kayıt bulunamadı veya silme yetkisi yok.');

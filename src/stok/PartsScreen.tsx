@@ -7,6 +7,7 @@ import { isAksesuar, partTypeLabel, PART_TYPES, PART_UNITS, StokPart } from './t
 import {
   createPart,
   deletePart,
+  forceDeletePart,
   partUsage,
   setPartActive,
   stockEntry,
@@ -110,8 +111,10 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
   const [previewImg, setPreviewImg] = useState<{ src: string; title: string } | null>(null);
 
   const [deleteTarget, setDeleteTarget] = useState<StokPart | null>(null);
+  const [deleteUsage, setDeleteUsage] = useState<PartUsage | null>(null);
   const [checkingUsage, setCheckingUsage] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [forceConfirmed, setForceConfirmed] = useState(false);
 
   const [stockPart, setStockPart] = useState<StokPart | null>(null);
   const [stockQty, setStockQty] = useState('1');
@@ -258,14 +261,22 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
     }
   };
 
-  const kullanimMesaji = (usage: PartUsage) => {
+  const kullanimOzetleri = (usage: PartUsage) => {
     const parcalar: string[] = [];
-    if (usage.bom) parcalar.push(`${usage.bom} reçetede`);
-    if (usage.koliTipleri) parcalar.push(`${usage.koliTipleri} koli tipinde`);
-    if (usage.islemKalemleri) parcalar.push(`${usage.islemKalemleri} işlem kaleminde`);
-    if (usage.hareketler) parcalar.push(`${usage.hareketler} stok hareketinde`);
-    const neden = parcalar.length > 0 ? parcalar.join(' / ') : `${usage.toplam} kayıtta`;
-    return `Bu parça ${neden} kullanılıyor. Silinemez, pasife alınabilir.`;
+    if (usage.bom) parcalar.push(`${usage.bom} reçete`);
+    if (usage.koliTipleri) parcalar.push(`${usage.koliTipleri} koli tipi`);
+    if (usage.islemKalemleri) parcalar.push(`${usage.islemKalemleri} işlem kalemi`);
+    if (usage.hareketler) parcalar.push(`${usage.hareketler} stok hareketi`);
+    if (usage.kartDizgi) parcalar.push(`${usage.kartDizgi} kart dizgi kaydı`);
+    if (usage.araStok) parcalar.push(`${usage.araStok} ara stok bakiyesi`);
+    if (usage.araStokHareketleri) parcalar.push(`${usage.araStokHareketleri} ara stok hareketi`);
+    return parcalar;
+  };
+
+  const kullanimMesaji = (usage: PartUsage) => {
+    const parcalar = kullanimOzetleri(usage);
+    const neden = parcalar.length > 0 ? parcalar.join(', ') : `${usage.toplam} kayıt`;
+    return `Bu parça ${neden} kaydında kullanılıyor.`;
   };
 
   const handleDeleteClick = async (part: StokPart) => {
@@ -273,17 +284,21 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
     setCheckingUsage(true);
     try {
       const usage = await partUsage(part.id);
-      if (usage.toplam > 0) {
-        // Kullanım varsa onay penceresi açılmaz; yalnızca uyarı gösterilir.
-        onShowToast(`${part.ad} — ${kullanimMesaji(usage)}`, 'error');
-        return;
-      }
       setDeleteTarget(part);
+      setDeleteUsage(usage);
+      setForceConfirmed(false);
     } catch (err: any) {
       onShowToast(err?.message || 'Parçanın kullanımı kontrol edilemedi.', 'error');
     } finally {
       setCheckingUsage(false);
     }
+  };
+
+  const closeDeleteModal = () => {
+    if (deleting) return;
+    setDeleteTarget(null);
+    setDeleteUsage(null);
+    setForceConfirmed(false);
   };
 
   const confirmDelete = async () => {
@@ -292,11 +307,30 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
     try {
       await deletePart(deleteTarget.id);
       onShowToast(`${deleteTarget.ad} kalıcı olarak silindi.`, 'success');
-      setDeleteTarget(null);
+      closeDeleteModal();
       await onReload();
     } catch (err: any) {
       // FK / RLS / ağ hataları burada yakalanır; ekran çökmez.
       onShowToast(err?.message || 'Parça silinemedi.', 'error');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const confirmForceDelete = async () => {
+    if (!deleteTarget || !deleteUsage || deleteUsage.toplam === 0) return;
+    if (!forceConfirmed) {
+      onShowToast('Kalıcı silme için onay kutusunu işaretleyin.', 'error');
+      return;
+    }
+    setDeleting(true);
+    try {
+      await forceDeletePart(deleteTarget.id);
+      onShowToast(`${deleteTarget.ad} ve bağlı kayıtlar kalıcı olarak silindi.`, 'success');
+      closeDeleteModal();
+      await onReload();
+    } catch (err: any) {
+      onShowToast(err?.message || 'Parça zorla silinemedi.', 'error');
     } finally {
       setDeleting(false);
     }
@@ -723,39 +757,99 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
         </div>
       </Modal>
 
-      {/* Kullanılmayan parça için kalıcı silme onayı */}
+      {/* Parça silme / zorla silme onayı */}
       <Modal
         open={isStokAdmin && !!deleteTarget}
-        onClose={() => !deleting && setDeleteTarget(null)}
-        title="Parçayı Sil"
+        onClose={closeDeleteModal}
+        title={deleteUsage && deleteUsage.toplam > 0 ? 'Parça Kullanımda' : 'Parçayı Sil'}
         subtitle={deleteTarget ? `${deleteTarget.ad} · ${deleteTarget.tur}` : ''}
         footer={
-          <>
-            <button
-              onClick={() => setDeleteTarget(null)}
-              className={btnSecondary}
-              disabled={deleting}
-            >
-              Vazgeç
-            </button>
-            <button
-              onClick={confirmDelete}
-              className={`${btnSecondary} text-red-200 border-red-500/40 hover:bg-red-950/40`}
-              disabled={deleting}
-            >
-              {deleting ? 'Siliniyor...' : 'Evet, Sil'}
-            </button>
-          </>
+          deleteUsage && deleteUsage.toplam > 0 ? (
+            <>
+              <button onClick={closeDeleteModal} className={btnSecondary} disabled={deleting}>
+                Vazgeç
+              </button>
+              {deleteTarget?.aktif && (
+                <button
+                  onClick={async () => {
+                    if (!deleteTarget) return;
+                    await handleToggleActive(deleteTarget);
+                    closeDeleteModal();
+                  }}
+                  className={btnPrimary}
+                  disabled={deleting}
+                >
+                  Pasife Al (Önerilen)
+                </button>
+              )}
+              <button
+                onClick={confirmForceDelete}
+                className={`${btnSecondary} text-red-100 border-red-500/50 hover:bg-red-950/40`}
+                disabled={deleting || !forceConfirmed}
+                title="Bağlı kayıtları da siler"
+              >
+                {deleting ? 'Siliniyor...' : 'Evet, Kalıcı Olarak Sil'}
+              </button>
+            </>
+          ) : (
+            <>
+              <button onClick={closeDeleteModal} className={btnSecondary} disabled={deleting}>
+                Vazgeç
+              </button>
+              <button
+                onClick={confirmDelete}
+                className={`${btnSecondary} text-red-200 border-red-500/40 hover:bg-red-950/40`}
+                disabled={deleting}
+              >
+                {deleting ? 'Siliniyor...' : 'Evet, Sil'}
+              </button>
+            </>
+          )
         }
       >
         <div className="space-y-3">
-          <div className="rounded-xl border border-red-500/40 bg-red-950/30 p-3 text-xs font-bold text-red-100">
-            Bu parça kalıcı olarak silinecek. Devam edilsin mi?
-          </div>
-          <p className="text-[11px] text-gray-400">
-            Kullanım kontrolü tamamlandı: reçete, koli tipi, işlem kalemi ve stok hareketi kaydı
-            bulunamadı. Geçmiş kaydı olan parçaları silmek yerine pasife alın.
-          </p>
+          {deleteUsage && deleteUsage.toplam > 0 ? (
+            <>
+              <div className="rounded-xl border border-red-500/40 bg-red-950/30 p-3 text-xs font-bold text-red-100">
+                Bu parça geçmiş kayıtlarda kullanılıyor. Kalıcı silme, bağlı kayıtları da geri alınamaz şekilde siler.
+              </div>
+              <div className="rounded-xl border border-[#2D9CDB]/20 bg-[#0e1b33] p-3">
+                <div className="text-[11px] font-black text-gray-200 mb-2">Kullanım özeti</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {kullanimOzetleri(deleteUsage).map((item) => (
+                    <span key={item} className="px-2 py-1 rounded-lg bg-red-950/30 border border-red-500/20 text-[11px] text-red-100">
+                      {item}
+                    </span>
+                  ))}
+                </div>
+                <p className="text-[11px] text-gray-400 mt-2">{kullanimMesaji(deleteUsage)}</p>
+              </div>
+              <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-3 text-[11px] text-amber-100">
+                Kalıcı olarak silindiğinde bu parçaya ait geçmiş hareket ve reçete satırları geri alınamaz şekilde silinecektir.
+                Bunun yerine <b>Pasife Al</b> seçeneğini kullanabilirsiniz.
+              </div>
+              <label className="flex items-start gap-2 text-[11px] text-gray-200 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={forceConfirmed}
+                  onChange={(e) => setForceConfirmed(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 accent-red-500"
+                  disabled={deleting}
+                />
+                <span>Bağlı kayıtların da kalıcı olarak silineceğini anlıyorum ve bu işlemi yapmak istiyorum.</span>
+              </label>
+            </>
+          ) : (
+            <>
+              <div className="rounded-xl border border-red-500/40 bg-red-950/30 p-3 text-xs font-bold text-red-100">
+                Bu parça kalıcı olarak silinecek. Devam edilsin mi?
+              </div>
+              <p className="text-[11px] text-gray-400">
+                Kullanım kontrolü tamamlandı: bağlı reçete, koli tipi, işlem kalemi, stok hareketi veya kart dizgi kaydı bulunamadı.
+                Geçmiş kaydı olan parçaları silmek yerine pasife alabilirsiniz.
+              </p>
+            </>
+          )}
         </div>
       </Modal>
       <ImagePreviewLightbox src={previewImg?.src || null} title={previewImg?.title || ''} onClose={() => setPreviewImg(null)} />
