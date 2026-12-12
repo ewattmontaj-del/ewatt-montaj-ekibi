@@ -77,7 +77,7 @@ interface PartForm {
   /** Kablo uzunluğu yalnızca formda tutulur; kayıtta adın içine yazılır. */
   kabloMetre: string;
   kabloOnEk: string;
-  /** Malzeme / Kart Kodu: kayıtta stok_parts.kod kolonuna yazılır (opsiyonel). */
+  /** Tedarikçi firma / kod: kayıtta stok_parts.kod kolonuna yazılır (opsiyonel). */
   kod: string;
   /** Yeni aksesuar için ilk stok; kayıt sonrası Stok Girişi hareketiyle yazılır. */
   baslangicStok: string;
@@ -563,13 +563,13 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
             />
           </Field>
           <Field
-            label="Malzeme / Kart Kodu"
-            hint="Opsiyonel. Kaydederken boşluklar temizlenir ve büyük harfe çevrilir (örn. pcb-22e-v2 → PCB-22E-V2)."
+            label="Tedarikçi Firma / Kod"
+            hint="Opsiyonel. Alınan tedarikçi firma adını veya malzeme kodunu yazabilirsiniz; kaydederken büyük harfe çevrilir."
           >
             <input
               value={form.kod}
               onChange={(e) => updateForm({ kod: e.target.value })}
-              placeholder="Örn: PCB-22E-V2, EKR-01"
+              placeholder="Örn: EASON, BATHU veya PCB-22E-V2"
               className={`${inputCls} font-mono uppercase`}
             />
           </Field>

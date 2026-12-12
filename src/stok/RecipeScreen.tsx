@@ -538,13 +538,13 @@ export const RecipeScreen: React.FC<Props> = ({
             />
           </Field>
           <Field
-            label="Malzeme / Kart Kodu"
-            hint="Opsiyonel. Kaydederken büyük harfe çevrilir (örn. pcb-22e-v2 → PCB-22E-V2)."
+            label="Tedarikçi Firma / Kod"
+            hint="Opsiyonel. Alınan tedarikçi firma adını veya malzeme kodunu yazabilirsiniz; kaydederken büyük harfe çevrilir."
           >
             <input
               value={newPart.kod}
               onChange={(e) => updateNewPart({ kod: e.target.value })}
-              placeholder="Örn: PCB-22E-V2, EKR-01"
+              placeholder="Örn: EASON, BATHU veya PCB-22E-V2"
               className={`${inputCls} font-mono uppercase`}
             />
           </Field>

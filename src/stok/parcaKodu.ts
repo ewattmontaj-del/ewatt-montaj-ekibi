@@ -1,4 +1,4 @@
-// Malzeme / Kart Kodu ortak yardımcıları.
+// Tedarikçi firma / malzeme kodu ortak yardımcıları.
 // Yeni kayıtlarda kod stok_parts.kod kolonunda tutulur. Eski aksesuar
 // kayıtlarında kod parça adının sonundaki [KOD] eki olarak saklanırdı;
 // bu yardımcılar eski kayıtları da sorunsuz okur.
