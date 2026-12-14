@@ -58,6 +58,24 @@ function sonucEtiketi(sonuc: TestSonucu): string {
   return sonuc === 'GECTI' ? 'GEÇTİ (PASS)' : 'KALDI (FAIL)';
 }
 
+const SERI_AYRISTIR_RE = /EWA-[A-Z0-9]+/gi;
+const TAM_EWA_SERI_RE = /^EWA-\\d{6}$/i;
+const SERI_TAMAMLANMA_MS = 180; // okuyucu hızı: karakterler arası kısa; bitişte kısa duraksama
+
+function extractEwattSerials(raw: string): string[] {
+  const normalized = normalizeSerialText(raw).toUpperCase();
+  const matches = normalized.match(SERI_AYRISTIR_RE) ?? [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const m of matches) {
+    const seri = normalizeEwattSerial(m);
+    if (!seri || !TAM_EWA_SERI_RE.test(seri) || seen.has(seri)) continue;
+    seen.add(seri);
+    out.push(seri);
+  }
+  return out;
+}
+
 /**
  * Barkod okuyucu ile arka arkaya seri numarası okutup test raporunu doğrudan
  * cihazın sicil kaydına ekleyen ekran. Ayarlar bir kez yapılır; her okutmada
@@ -81,6 +99,14 @@ export const TestRaporuScreen: React.FC<Props> = ({ onShowToast }) => {
   const [registry, setRegistry] = useState<StokCihaz | null>(null);
   const girisRef = useRef<HTMLInputElement>(null);
 
+  // Enter göndermeyen okuyucular için tampon/otomatik işleme.
+  const girisTamponRef = useRef('');
+  const autoParseTimerRef = useRef<number | null>(null);
+  const kuyrukRef = useRef<string[]>([]);
+  const islemAktifRef = useRef(false);
+  // Aynı seri numarasının milisaniyeler içinde çift tetiklenmesini engelle.
+  const sonIslenenRef = useRef<Map<string, number>>(new Map());
+
   // Kamera ile barkod / QR okuma durumu.
   const [kameraAcik, setKameraAcik] = useState(false);
   const [kameraBaslatiliyor, setKameraBaslatiliyor] = useState(false);
@@ -99,7 +125,14 @@ export const TestRaporuScreen: React.FC<Props> = ({ onShowToast }) => {
     window.setTimeout(() => girisRef.current?.focus(), 0);
   };
 
-  // Kamera akışını ve ZXing taramasını kesin olarak kapatır.
+  const clearAutoParseTimer = useCallback(() => {
+    if (autoParseTimerRef.current !== null) {
+      window.clearTimeout(autoParseTimerRef.current);
+      autoParseTimerRef.current = null;
+    }
+  }, []);
+
+  // Kamera akışı ve ZXing taramasını kesin olarak kapatır.
   const closeCamera = useCallback(() => {
     kameraOpenRef.current = false;
     stopScannerRef.current?.();
@@ -114,7 +147,10 @@ export const TestRaporuScreen: React.FC<Props> = ({ onShowToast }) => {
     window.setTimeout(() => girisRef.current?.focus(), 0);
   }, [closeCamera]);
 
-  useEffect(() => () => closeCamera(), [closeCamera]);
+  useEffect(() => () => {
+    closeCamera();
+    clearAutoParseTimer();
+  }, [closeCamera, clearAutoParseTimer]);
 
   // Escape tuşu kamera modalını kapatır.
   useEffect(() => {
@@ -130,14 +166,28 @@ export const TestRaporuScreen: React.FC<Props> = ({ onShowToast }) => {
    * USB okuyucu / klavye ve kamera aynı kayıt yolunu kullanır.
    * Gelen ham değer `EWA-000123` standardına normalize edilir; ardından
    * üstteki test ayarlarıyla birlikte cihaz siciline kaydedilir.
+   * Kuyruk ile sıralı çalışır; aynı seri kısa sürede çift tetiklenmez.
    */
-  const testRaporuKaydet = async (rawKod: string) => {
-    if (!adminMi || kaydediliyor) return;
+  const testRaporuKaydet = useCallback(async (rawKod: string): Promise<boolean> => {
+    if (!adminMi) return false;
 
     const kod = normalizeEwattSerial(normalizeSerialText(rawKod));
     if (!kod) {
       odakla();
-      return;
+      return false;
+    }
+
+    // Aynı seri numarasının milisaniyeler içinde çift tetiklenmesini engelle.
+    const simdi = Date.now();
+    const son = sonIslenenRef.current.get(kod) ?? 0;
+    if (simdi - son < 1500) {
+      odakla();
+      return false;
+    }
+    sonIslenenRef.current.set(kod, simdi);
+    // Haritayı küçük tut.
+    for (const [k, t] of sonIslenenRef.current) {
+      if (simdi - t > 60000) sonIslenenRef.current.delete(k);
     }
 
     setKaydediliyor(true);
@@ -147,9 +197,9 @@ export const TestRaporuScreen: React.FC<Props> = ({ onShowToast }) => {
     try {
       const device = await findDeviceBySerial(kod);
       if (!device) {
-        setHata(`“${kod}” seri numarası stok_cihazlar içinde bulunamadı.`);
+        setHata(`"${kod}" seri numarası stok_cihazlar içinde bulunamadı.`);
         setGiris('');
-        return;
+        return false;
       }
 
       const rapor = await saveStokTestRaporu({
@@ -166,21 +216,203 @@ export const TestRaporuScreen: React.FC<Props> = ({ onShowToast }) => {
 
       setListe((prev) => [{ rapor, device }, ...prev]);
       setBasari(
-        `${device.seri_no} · ${sonucEtiketi(rapor.sonuc)} · Test raporu cihaz siciline kaydedildi.`
+        `${device.seri_no} – ${sonucEtiketi(rapor.sonuc)} – Test raporu cihaz siciline kaydedildi.`
       );
       setGiris('');
+      return true;
     } catch (err: any) {
       setHata(err?.message || 'Test raporu kaydedilemedi.');
       setGiris('');
+      return false;
     } finally {
       setKaydediliyor(false);
       odakla();
     }
+  }, [adminMi, testStandi, voltaj, sureDk, sonuc, aciklama, kullanici]);
+
+  const kuyruguIsle = useCallback(async () => {
+    if (islemAktifRef.current) return;
+    islemAktifRef.current = true;
+    try {
+      while (kuyrukRef.current.length > 0) {
+        const next = kuyrukRef.current.shift();
+        if (!next) continue;
+        await testRaporuKaydet(next);
+      }
+    } finally {
+      islemAktifRef.current = false;
+      // Kuyruk işlenirken yeni değer geldiyse (nadir) devam et.
+      if (kuyrukRef.current.length > 0) void kuyruguIsle();
+    }
+  }, [testRaporuKaydet]);
+
+  const seriKuyrugaAl = useCallback((kod: string) => {
+    const seri = normalizeEwattSerial(normalizeSerialText(kod));
+    if (!seri) return;
+    const simdi = Date.now();
+    const son = sonIslenenRef.current.get(seri) ?? 0;
+    // Kuyrukta bekliyorsa veya çok yakın zamanda işlendi/yoklandıysa atla.
+    if (kuyrukRef.current.includes(seri)) return;
+    if (simdi - son < 1500) return;
+    kuyrukRef.current.push(seri);
+    void kuyruguIsle();
+  }, [kuyruguIsle]);
+
+  // Ham girişten tamamlanmış seri numaralarını ayırır, kuyruğa alır, kalanı kutuda bırakır.
+  const girisTamponunuIsle = useCallback((raw: string, opts?: { flushIncomplete?: boolean }) => {
+    const normalized = normalizeSerialText(raw).toUpperCase();
+    const re = /EWA-[A-Z0-9]+/gi;
+    let match: RegExpExecArray | null;
+    let lastIndex = 0;
+    const kalanParcalar: string[] = [];
+
+    while ((match = re.exec(normalized)) !== null) {
+      const token = match[0].toUpperCase();
+      const tam = normalizeEwattSerial(token);
+      if (TAM_EWA_SERI_RE.test(tam)) {
+        // Tam seri numarası: kuyruğa al.
+        seriKuyrugaAl(tam);
+        lastIndex = re.lastIndex;
+      } else {
+        // Henüz tamamlanmamış (örn. "EWA-00002") - son token olabilir, beklet.
+        // Önceki tamamlanmışları zaten işledik; bu parçayı kalana bırak.
+        kalanParcalar.push(normalized.slice(match.index));
+        lastIndex = normalized.length;
+        break;
+      }
+    }
+
+    // Eşleşme yoksa ama "EWA-" ile başlayan kısmi giriş olabilir; olduğu gibi bırak.
+    let kalan = '';
+    if (kalanParcalar.length > 0) {
+      kalan = kalanParcalar[0];
+    } else if (lastIndex < normalized.length) {
+      // Eşleşme sonrası artık (ayraç vb.) - genelde boş.
+      kalan = normalized.slice(lastIndex).trimStart();
+    } else if ((normalized.match(re) ?? []).length === 0) {
+      // Hiç EWA token'ı yok; kullanıcı manuel yazıyor olabilir.
+      kalan = raw;
+    }
+
+    // flushIncomplete: tek bir EWA token'ı var ve tam formata yakınsa (Enter/blur/debounce) normalize edip dene.
+    if (opts?.flushIncomplete) {
+      const tokens = (normalized.match(/EWA-[A-Z0-9]+/gi) ?? []).map((t) => t.toUpperCase());
+      if (tokens.length === 1) {
+        const tek = normalizeEwattSerial(tokens[0]);
+        if (TAM_EWA_SERI_RE.test(tek)) {
+          seriKuyrugaAl(tek);
+          kalan = '';
+        } else {
+          // Tam değil ama tek token; kullanıcı yazıyor olabilir, bırak.
+          kalan = raw;
+        }
+      } else if (tokens.length === 0 && normalized.trim()) {
+        // Ayracı yok ama tek seri olabilir (örn. 000022 ya da EWA000022) - Enter/blur'da dene.
+        kalan = raw;
+      }
+    }
+
+    // Kalanı kutuya yansıt.
+    girisTamponRef.current = kalan;
+    setGiris(kalan);
+    return kalan;
+  }, [seriKuyrugaAl]);
+
+  const handleGirisChange = (value: string) => {
+    if (hata) setHata('');
+    if (basari) setBasari('');
+
+    const normalized = normalizeSerialText(value).toUpperCase();
+    girisTamponRef.current = normalized;
+    setGiris(normalized);
+
+    // Tamamlanmış seri numaralarını hemen ayır (Enter beklemeden).
+    // Örn: "EWA-000022EWA-000021" -> ikisini de kuyruğa alır.
+    const re = /EWA-[A-Z0-9]+/gi;
+    const tokens = normalized.match(re) ?? [];
+    const tamlar = tokens.map((t) => normalizeEwattSerial(t)).filter((t) => TAM_EWA_SERI_RE.test(t));
+
+    if (tamlar.length > 0) {
+      // Birden fazla tam seri varsa veya tek tam seriden sonra yeni "EWA-" başlıyorsa hemen işle.
+      const hasMultiple = tamlar.length > 1;
+      const endsWithNewPrefix = /EWA-\d{6}EWA-/i.test(normalized.replace(/\s+/g, ''));
+      const singleCompleteAlone = tamlar.length === 1 && /^EWA-\d{6}$/i.test(normalized.trim());
+
+      if (hasMultiple || endsWithNewPrefix) {
+        clearAutoParseTimer();
+        girisTamponunuIsle(normalized);
+        return;
+      }
+
+      if (singleCompleteAlone) {
+        // Tek tam seri: kısa debounce ile işle (okuyucu Enter göndermeyebilir).
+        clearAutoParseTimer();
+        autoParseTimerRef.current = window.setTimeout(() => {
+          autoParseTimerRef.current = null;
+          // Sadece kutu hâlâ aynı tam seriyse işle (kullanıcı yazmaya devam etmediyse).
+          const current = normalizeEwattSerial(normalizeSerialText(girisTamponRef.current));
+          if (TAM_EWA_SERI_RE.test(current)) {
+            girisTamponRef.current = '';
+            setGiris('');
+            seriKuyrugaAl(current);
+          }
+        }, SERI_TAMAMLANMA_MS);
+        return;
+      }
+    }
+
+    // Tam seri yok veya kısmi giriş: debounce ile son durumda tekrar dene (ayraçla yapıştırma vb).
+    clearAutoParseTimer();
+    autoParseTimerRef.current = window.setTimeout(() => {
+      autoParseTimerRef.current = null;
+      const current = girisTamponRef.current;
+      if (!current.trim()) return;
+      // Yapıştırılmış/ayrılmış birden çok değer olabilir.
+      const parts = current.split(/[\s,;]+/).map((p) => p.trim()).filter(Boolean);
+      const tamParts = parts.map((p) => normalizeEwattSerial(p)).filter((p) => TAM_EWA_SERI_RE.test(p));
+      if (tamParts.length > 0 && tamParts.length === parts.length) {
+        girisTamponRef.current = '';
+        setGiris('');
+        for (const p of tamParts) seriKuyrugaAl(p);
+      } else {
+        // Tek token'ı tam EWA ise (okuyucu duraksadı) işle.
+        const tek = normalizeEwattSerial(normalizeSerialText(current));
+        if (TAM_EWA_SERI_RE.test(tek) && !/EWA-[A-Z0-9]+EWA-/i.test(current.replace(/\s+/g, ''))) {
+          // Sadece kullanıcı manuel yazıyorsa dokunma; ama tam EWA formatı ve makul uzunlukta: debounce sonrası işle.
+          // Manuel yazma durumunu bozmamak için: eğer değer sadece tek tam seri ise ve kullanıcı Enter'a basabilir, yine de otomatik işlemek isteniyor.
+          girisTamponRef.current = '';
+          setGiris('');
+          seriKuyrugaAl(tek);
+        }
+      }
+    }, SERI_TAMAMLANMA_MS);
   };
 
   const handleScan = async (event: React.FormEvent) => {
     event.preventDefault();
-    await testRaporuKaydet(giris);
+    clearAutoParseTimer();
+    const raw = girisTamponRef.current || giris;
+    const normalized = normalizeSerialText(raw);
+    // Birden fazla seri yapıştırıldıysa/okutulduysa hepsini işle.
+    const tokens = (normalized.toUpperCase().match(/EWA-[A-Z0-9]+/gi) ?? []).map((t) => normalizeEwattSerial(t)).filter((t) => TAM_EWA_SERI_RE.test(t));
+    const parts = normalized.split(/[\s,;]+/).map((p) => normalizeEwattSerial(p)).filter((p) => TAM_EWA_SERI_RE.test(p));
+    const list = tokens.length > 1 ? tokens : (parts.length > 1 ? parts : []);
+
+    girisTamponRef.current = '';
+    setGiris('');
+
+    if (list.length > 1) {
+      for (const kod of list) seriKuyrugaAl(kod);
+      return;
+    }
+
+    // Tek değer: mevcut davranış (Enter ile kaydet).
+    const tek = normalizeEwattSerial(normalized);
+    if (tek) {
+      await testRaporuKaydet(tek);
+    } else {
+      odakla();
+    }
   };
 
   const startCamera = async () => {
@@ -197,9 +429,9 @@ export const TestRaporuScreen: React.FC<Props> = ({ onShowToast }) => {
       const stop = await zxingBarcodeScanner.start(video, (value) => {
         const seri = normalizeEwattSerial(normalizeSerialText(value));
         if (!seri) return;
-        // Okunan seri numarası doğrudan kayıt akışına gider (klavyeden Enter gibi).
+        // Okunan seri numarası doğrudan kayıt kuyruğuna gider.
         closeKameraModal();
-        void testRaporuKaydet(seri);
+        seriKuyrugaAl(seri);
       });
 
       // Okuma callback'i start() dönmeden çalışırsa kamera hemen kapatılır.
@@ -333,17 +565,27 @@ export const TestRaporuScreen: React.FC<Props> = ({ onShowToast }) => {
                 id="test-barkod"
                 ref={girisRef}
                 value={giris}
-                onChange={(e) => {
-                  setGiris(e.target.value);
-                  if (hata) setHata('');
-                  if (basari) setBasari('');
+                onChange={(e) => handleGirisChange(e.target.value)}
+                onBlur={() => {
+                  // Odak kaybolduğunda elde kalan tek tam seriyi işle (Enter göndermeyen okuyucular için emniyet).
+                  const current = girisTamponRef.current.trim();
+                  if (!current) return;
+                  const parts = current.split(/[\s,;]+/).map((p) => normalizeEwattSerial(p)).filter((p) => TAM_EWA_SERI_RE.test(p));
+                  const tokens = (normalizeSerialText(current).toUpperCase().match(/EWA-[A-Z0-9]+/gi) ?? []).map((t) => normalizeEwattSerial(t)).filter((t) => TAM_EWA_SERI_RE.test(t));
+                  const list = tokens.length > 0 ? tokens : parts;
+                  if (list.length > 0) {
+                    clearAutoParseTimer();
+                    girisTamponRef.current = '';
+                    setGiris('');
+                    for (const kod of list) seriKuyrugaAl(kod);
+                  }
                 }}
                 autoFocus
                 autoComplete="off"
                 autoCorrect="off"
                 spellCheck={false}
                 enterKeyHint="done"
-                disabled={!adminMi || kaydediliyor}
+                disabled={!adminMi}
                 placeholder="EWA-000020"
                 className="w-full min-h-16 rounded-2xl bg-white border-2 border-[#2ED9A0] pl-14 pr-4 py-3 text-2xl sm:text-3xl font-mono font-black tracking-widest text-slate-950 placeholder:text-slate-400 placeholder:text-xl focus:outline-none focus:ring-4 focus:ring-[#2ED9A0]/30 disabled:opacity-60 disabled:cursor-not-allowed"
               />
