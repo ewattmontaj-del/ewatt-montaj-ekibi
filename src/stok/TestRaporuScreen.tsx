@@ -15,7 +15,7 @@ import { getCurrentUser } from '../authService';
 import { isPermissionDenied, zxingBarcodeScanner } from '../lib/barcodeScanner';
 import { normalizeSerialText } from '../utils/serialNormalize';
 import { isStokAdminUser } from './permissions';
-import { findDeviceBySerial, saveStokTestRaporu } from './stokApi';
+import { fetchStokTestRaporlari, findDeviceBySerial, saveStokTestRaporu } from './stokApi';
 import { normalizeEwattSerial } from './serial';
 import type { StokCihaz, StokTestRaporu, TestSonucu } from './types';
 import { DeviceRegistryModal } from './DeviceRegistryModal';
@@ -96,6 +96,7 @@ export const TestRaporuScreen: React.FC<Props> = ({ onShowToast }) => {
   const [hata, setHata] = useState('');
   const [basari, setBasari] = useState('');
   const [liste, setListe] = useState<KaydedilenTest[]>([]);
+  const listeRef = useRef<KaydedilenTest[]>([]);
   const [registry, setRegistry] = useState<StokCihaz | null>(null);
   const girisRef = useRef<HTMLInputElement>(null);
 
@@ -114,6 +115,10 @@ export const TestRaporuScreen: React.FC<Props> = ({ onShowToast }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const stopScannerRef = useRef<(() => void) | null>(null);
   const kameraOpenRef = useRef(false);
+
+  useEffect(() => {
+    listeRef.current = liste;
+  }, [liste]);
 
   const ozet = useMemo(() => {
     const gecen = liste.filter((kayit) => kayit.rapor.sonuc === 'GECTI').length;
@@ -190,9 +195,21 @@ export const TestRaporuScreen: React.FC<Props> = ({ onShowToast }) => {
       if (simdi - t > 60000) sonIslenenRef.current.delete(k);
     }
 
-    setKaydediliyor(true);
     setHata('');
     setBasari('');
+
+    // 1) Aynı oturumda çift okutma engeli
+    const oturumdaVar = listeRef.current.some(
+      (kayit) => normalizeEwattSerial(kayit.rapor.seri_no) === kod
+    );
+    if (oturumdaVar) {
+      setHata(`${kod} bu oturumda zaten işlendi.`);
+      setGiris('');
+      odakla();
+      return false;
+    }
+
+    setKaydediliyor(true);
 
     try {
       const device = await findDeviceBySerial(kod);
@@ -200,6 +217,31 @@ export const TestRaporuScreen: React.FC<Props> = ({ onShowToast }) => {
         setHata(`"${kod}" seri numarası stok_cihazlar içinde bulunamadı.`);
         setGiris('');
         return false;
+      }
+
+      // 2) Aynı gün içinde mükerrer GEÇTİ (PASS) uyarısı
+      const secilenStand = (testStandi || VARSAYILAN_STAND).trim().toLocaleLowerCase('tr-TR');
+      const bugun = new Date();
+      const bugunYil = bugun.getFullYear();
+      const bugunAy = bugun.getMonth();
+      const bugunGun = bugun.getDate();
+      const mevcutRaporlar = await fetchStokTestRaporlari(device.seri_no);
+      const bugunGecti = mevcutRaporlar.find((r) => {
+        if (r.sonuc !== 'GECTI') return false;
+        const raporStand = (r.test_standi || '').trim().toLocaleLowerCase('tr-TR');
+        if (raporStand !== secilenStand) return false;
+        const t = new Date(r.test_tarihi);
+        return t.getFullYear() === bugunYil && t.getMonth() === bugunAy && t.getDate() === bugunGun;
+      });
+      if (bugunGecti) {
+        const onay = window.confirm(
+          `${device.seri_no} bugün bu testten zaten GEÇTİ (PASS) almış. Yine de yeni test kaydı eklensin mi?`
+        );
+        if (!onay) {
+          setGiris('');
+          setBasari('');
+          return false;
+        }
       }
 
       const rapor = await saveStokTestRaporu({
