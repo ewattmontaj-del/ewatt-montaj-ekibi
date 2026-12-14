@@ -112,9 +112,12 @@ export const TestRaporuScreen: React.FC<Props> = ({ onShowToast }) => {
   const [kameraAcik, setKameraAcik] = useState(false);
   const [kameraBaslatiliyor, setKameraBaslatiliyor] = useState(false);
   const [kameraHata, setKameraHata] = useState('');
+  const [kameraDurum, setKameraDurum] = useState('');
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const stopScannerRef = useRef<(() => void) | null>(null);
   const kameraOpenRef = useRef(false);
+  // Kamera callback'i açılış anındaki render'ı yakalamasın; güncel handler'a bağla.
+  const kameraScanHandlerRef = useRef<(value: string) => void>(() => {});
 
   useEffect(() => {
     listeRef.current = liste;
@@ -149,6 +152,7 @@ export const TestRaporuScreen: React.FC<Props> = ({ onShowToast }) => {
     setKameraAcik(false);
     setKameraBaslatiliyor(false);
     setKameraHata('');
+    setKameraDurum('');
     window.setTimeout(() => girisRef.current?.focus(), 0);
   }, [closeCamera]);
 
@@ -457,23 +461,30 @@ export const TestRaporuScreen: React.FC<Props> = ({ onShowToast }) => {
     }
   };
 
+  // Kamera algılama callback'i her render'da güncellenir; scanner başlangıçta
+  // yalnızca bu ref'i çağırır. Böylece eski seriKuyrugaAl/ayarlar yakalanmaz.
+  kameraScanHandlerRef.current = (value: string) => {
+    setKameraDurum(`Okundu: ${value}`);
+    closeKameraModal();
+    const seri = normalizeEwattSerial(normalizeSerialText(value));
+    if (!seri) return;
+    seriKuyrugaAl(seri);
+  };
+
   const startCamera = async () => {
     kameraOpenRef.current = true;
     setKameraHata('');
+    setKameraDurum('Kamera açılıyor...');
     setKameraBaslatiliyor(true);
 
     try {
       // Video elementinin mount olmasını bekle (React state güncellemesi sonrası).
       await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
       const video = videoRef.current;
-      if (!video) throw new Error('Kamera görüntüsü başlatılamadı.');
+      if (!video || !kameraOpenRef.current) return;
 
       const stop = await zxingBarcodeScanner.start(video, (value) => {
-        const seri = normalizeEwattSerial(normalizeSerialText(value));
-        if (!seri) return;
-        // Okunan seri numarası doğrudan kayıt kuyruğuna gider.
-        closeKameraModal();
-        seriKuyrugaAl(seri);
+        kameraScanHandlerRef.current(value);
       });
 
       // Okuma callback'i start() dönmeden çalışırsa kamera hemen kapatılır.
@@ -483,11 +494,13 @@ export const TestRaporuScreen: React.FC<Props> = ({ onShowToast }) => {
       } else {
         stopScannerRef.current = stop;
         setKameraBaslatiliyor(false);
+        setKameraDurum('Kamera aktif - QR / barkod aranıyor...');
       }
     } catch (err: any) {
       console.error('[TestRaporuScreen] Kamera ile barkod okuma başlatılamadı:', err);
       closeCamera();
       setKameraBaslatiliyor(false);
+      setKameraDurum('');
       setKameraHata(
         isPermissionDenied(err)
           ? 'Kamera izni verilmedi. Tarayıcı ayarlarından izin verip tekrar deneyin veya seri numarasını klavyeyle okutun.'
@@ -500,6 +513,7 @@ export const TestRaporuScreen: React.FC<Props> = ({ onShowToast }) => {
     if (!adminMi || kaydediliyor) return;
     setHata('');
     setKameraHata('');
+    setKameraDurum('Kamera açılıyor...');
     setKameraAcik(true);
     void startCamera();
   };
@@ -788,6 +802,15 @@ export const TestRaporuScreen: React.FC<Props> = ({ onShowToast }) => {
                   Kamera açılıyor...
                 </div>
               )}
+
+              {/* Kamera okuma durumu: kullanıcı taramanın çalıştığını görür. */}
+              {!kameraBaslatiliyor && !kameraHata && kameraDurum && (
+                <div className="absolute inset-x-0 bottom-0 flex justify-center bg-black/70 px-3 py-2">
+                  <span className="truncate rounded-full border border-[#2ED9A0]/40 bg-[#0e1b33]/80 px-3 py-1 text-[11px] font-bold text-[#2ED9A0]">
+                    {kameraDurum}
+                  </span>
+                </div>
+              )}
             </div>
 
             {kameraHata ? (
@@ -798,7 +821,10 @@ export const TestRaporuScreen: React.FC<Props> = ({ onShowToast }) => {
                 </p>
                 <button
                   type="button"
-                  onClick={() => void startCamera()}
+                  onClick={() => {
+                    closeCamera();
+                    void startCamera();
+                  }}
                   className={btnSecondary}
                 >
                   <Camera className="h-4 w-4" /> Tekrar Dene
