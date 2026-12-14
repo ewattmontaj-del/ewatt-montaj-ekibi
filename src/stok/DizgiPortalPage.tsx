@@ -771,7 +771,40 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
           </div>
         );
       }
-      case 'dip_devredildi':
+      case 'dip_devredildi': {
+        const teslimBekleyenler = (p.dip_aktarimlari || []).filter((a) => a.durum === 'dip_devredildi');
+        if (teslimBekleyenler.length > 1) {
+          return (
+            <div className="flex min-w-0 flex-col gap-2">
+              <div className={`text-[11px] font-semibold ${altMetin}`}>
+                Bu pakette {teslimBekleyenler.length} DIP aktarımı teslim bekliyor. İşlem yapılacak aktarımı seçin:
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {teslimBekleyenler.map((aktarim) => (
+                  <button
+                    key={aktarim.no}
+                    type="button"
+                    className={btn}
+                    disabled={devreDisi}
+                    onClick={() => void calistir(
+                      anahtar,
+                      () => updateDizgiPublic(token, 'dip_diziliyor', not, null, aktarim.no),
+                      `${p.takip_kodu}: Aktarım #${aktarim.no} (${aktarim.adet} adet) teslim alındı, DIP dizgi başladı.`,
+                      {
+                        target: 'dip',
+                        title: `DIP Paketi Teslim Alındı — Aktarım #${aktarim.no}`,
+                        body: `${ozet} — Aktarım #${aktarim.no} (${aktarim.adet} adet) teslim alındı, DIP dizgi başladı.`,
+                      }
+                    )}
+                  >
+                    <Layers3 className="h-4 w-4" /> Aktarım #{aktarim.no} ({aktarim.adet} adet) — Teslim Al ve Dizgiyi Başlat
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        }
+        const tekBekleyenNo = teslimBekleyenler.length === 1 ? teslimBekleyenler[0].no : null;
         return (
           <button
             type="button"
@@ -779,19 +812,61 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
             disabled={devreDisi}
             onClick={() => void calistir(
               anahtar,
-              () => updateDizgiPublic(token, 'dip_diziliyor', not),
+              () => updateDizgiPublic(token, 'dip_diziliyor', not, null, tekBekleyenNo),
               `${p.takip_kodu}: DIP paketi teslim alındı, dizgi başladı.`,
               {
                 target: 'dip',
                 title: 'DIP Paketi Teslim Alındı — Dizgi Başladı',
-                body: `${ozet} · DIP paketi teslim alındı, DIP dizgi işlemine başlandı.`,
+                body: `${ozet} — DIP paketi teslim alındı, DIP dizgi işlemine başlandı.`,
               }
             )}
           >
-            <Layers3 className="h-4 w-4" /> DIP Paketi Teslim Al ve Dizgiyi Başlat
+            <Layers3 className="h-4 w-4" /> {tekBekleyenNo ? `Aktarım #${tekBekleyenNo} (${teslimBekleyenler[0].adet} adet) — Teslim Al ve Dizgiyi Başlat` : 'DIP Paketi Teslim Al ve Dizgiyi Başlat'}
           </button>
         );
-      case 'dip_diziliyor':
+      }
+      case 'dip_diziliyor': {
+        const devamEdenler = (p.dip_aktarimlari || []).filter((a) => a.durum === 'dip_diziliyor');
+        if (devamEdenler.length > 1) {
+          return (
+            <div className="flex min-w-0 flex-col gap-2">
+              <div className={`text-[11px] font-semibold ${altMetin}`}>
+                Bu pakette {devamEdenler.length} DIP aktarımı devam ediyor. Kalite kontrole gönderilecek aktarımı seçin:
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {devamEdenler.map((aktarim) => (
+                  <button
+                    key={aktarim.no}
+                    type="button"
+                    className={btn}
+                    disabled={devreDisi}
+                    onClick={() => setOnayTarget({
+                      baslik: `Aktarım #${aktarim.no} — Kalite Kontrol`,
+                      aciklama: `${aktarim.adet} adet (Aktarım #${aktarim.no}) DIP dizgi tamamlandı, EWATT Montaj Ekibi Kalite Kontrole gönderilsin mi?`,
+                      onayla: () => {
+                        void calistir(
+                          anahtar,
+                          () => updateDizgiPublic(token, 'ewatt_devredildi', not, null, aktarim.no),
+                          `${p.takip_kodu}: Aktarım #${aktarim.no} kalite kontrole gönderildi.`,
+                          {
+                            target: 'kk',
+                            title: `DIP Tamamlandı — Aktarım #${aktarim.no} KK Bekliyor`,
+                            body: `${ozet} — Aktarım #${aktarim.no} (${aktarim.adet} adet) DIP tamamlandı, kalite kontrol bekleniyor.`,
+                          }
+                        );
+                      },
+                    })}
+                  >
+                    <ShieldCheck className="h-4 w-4" /> Aktarım #{aktarim.no} ({aktarim.adet} adet) — DIP Tamamlandı / Kalite Kontrole Gönder
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        }
+        const tekDevamNo = devamEdenler.length === 1 ? devamEdenler[0].no : null;
+        const tekDevamAdet = devamEdenler.length === 1 ? devamEdenler[0].adet : p.adet;
+        const aktarimEtiketi = tekDevamNo ? `Aktarım #${tekDevamNo} (${tekDevamAdet} adet) — ` : '';
         return (
           <button
             type="button"
@@ -799,24 +874,25 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
             disabled={devreDisi}
             onClick={() => setOnayTarget({
               baslik: 'DIP Tamamlandı — Kalite Kontrol',
-              aciklama: `${p.adet} adet DIP dizgi tamamlandı, EWATT Montaj Ekibi Kalite Kontrole gönderilsin mi?`,
+              aciklama: `${tekDevamAdet} adet DIP dizgi tamamlandı, EWATT Montaj Ekibi Kalite Kontrole gönderilsin mi?`,
               onayla: () => {
                 void calistir(
                   anahtar,
-                  () => updateDizgiPublic(token, 'ewatt_devredildi', not),
+                  () => updateDizgiPublic(token, 'ewatt_devredildi', not, null, tekDevamNo),
                   `${p.takip_kodu} kalite kontrole gönderildi.`,
                   {
                     target: 'kk',
                     title: 'DIP Tamamlandı — Kalite Kontrol Bekliyor',
-                    body: `${ozet} · DIP tamamlandı, EWATT Montaj Ekibi kalite kontrolü bekleniyor.`,
+                    body: `${ozet} — DIP tamamlandı, EWATT Montaj Ekibi kalite kontrolü bekleniyor.`,
                   }
                 );
               },
             })}
           >
-            <ShieldCheck className="h-4 w-4" /> DIP Tamamlandı → Kalite Kontrole Gönder
+            <ShieldCheck className="h-4 w-4" /> {aktarimEtiketi}DIP Tamamlandı / Kalite Kontrole Gönder
           </button>
         );
+      }
       case 'ewatt_devredildi':
         return (
           <button type="button" className={btnYardimci} disabled>
