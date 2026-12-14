@@ -1,4 +1,4 @@
-﻿import React, { useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
 import { formatDateTR, formatDateTimeTR } from '../utils/dateFormat';
 
@@ -58,17 +58,17 @@ export const Badge: React.FC<{
 };
 
 /**
- * Malzeme / kart kodu rozeti: kodu olan parÃ§alarda adÄ±n yanÄ±nda gÃ¶sterilir.
- * AÃ§Ä±k tema: aÃ§Ä±k zemin + koyu yazÄ±; koyu tema: koyu zemin + aÃ§Ä±k yazÄ±.
- * Renkler index.css'teki `part-code-badge` kurallarÄ±yla data-theme deÄŸerine
- * gÃ¶re seÃ§ilir; genel aÃ§Ä±k-tema override'larÄ± rozetin kontrastÄ±nÄ± bozamaz.
+ * Malzeme / kart kodu rozeti: kodu olan parçalarda adın yanında gösterilir.
+ * Açık tema: açık zemin + koyu yazı; koyu tema: koyu zemin + açık yazı.
+ * Renkler index.css'teki `part-code-badge` kurallarıyla data-theme değerine
+ * göre seçilir; genel açık-tema override'ları rozetin kontrastını bozamaz.
  */
 export const PartCodeBadge: React.FC<{ code: string; className?: string }> = ({
   code,
   className = '',
 }) => (
   <span
-    title={`ÃœrÃ¼n / Kart Kodu: ${code}`}
+    title={`Ürün / Kart Kodu: ${code}`}
     className={`part-code-badge inline-flex max-w-full items-center rounded-md border border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wide text-slate-800 truncate ${className}`}
   >
     {code}
@@ -83,11 +83,11 @@ export const Modal: React.FC<{
   children: React.ReactNode;
   footer?: React.ReactNode;
   wide?: boolean;
-  /** Ãœst Ã§ubukta, kapatma dÃ¼ÄŸmesinin solunda gÃ¶sterilen aksiyonlar. */
+  /** Üst çubukta, kapatma düğmesinin solunda gösterilen aksiyonlar. */
   headerActions?: React.ReactNode;
-  /** Panel geniÅŸliÄŸini Ã¶zelleÅŸtirir (Ã¶r. A4 Ã¶nizleme iÃ§in max-w-5xl). */
+  /** Panel genişliğini özelleştirir (ör. A4 önizleme için max-w-5xl). */
   panelClassName?: string;
-  /** Ãœst katmanda aÃ§Ä±lmasÄ± gereken modallar iÃ§in z-index sÄ±nÄ±fÄ±. */
+  /** Üst katmanda açılması gereken modallar için z-index sınıfı. */
   zIndexClass?: string;
 }> = ({
   open,
@@ -171,7 +171,7 @@ export const EmptyState: React.FC<{
 export const Spinner: React.FC<{ label?: string }> = ({ label }) => (
   <div className="flex items-center justify-center gap-3 py-12 text-sm font-bold text-[#2ED9A0]">
     <span className="w-5 h-5 rounded-full border-2 border-[#2ED9A0] border-t-transparent animate-spin" />
-    <span>{label || 'YÃ¼kleniyor...'}</span>
+    <span>{label || 'Yükleniyor...'}</span>
   </div>
 );
 
@@ -201,11 +201,11 @@ export const StatCard: React.FC<{
 };
 
 export function formatDateTime(value?: string | null): string {
-  if (!value) return 'â€”';
+  if (!value) return '—';
   return formatDateTimeTR(value, value);
 }
 
 export function formatDate(value?: string | null): string {
-  if (!value) return 'â€”';
+  if (!value) return '—';
   return formatDateTR(value, value);
 }

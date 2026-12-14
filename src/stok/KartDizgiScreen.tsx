@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   BarChart3,
@@ -657,7 +657,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
     }
     const adet = Math.trunc(Number(araStokEkleForm.adet) || 0);
     if (adet <= 0) {
-      onShowToast('Eklenecek adet 0â€™dan bÃ¼yÃ¼k olmalÄ±dÄ±r.', 'error');
+      onShowToast("Eklenecek adet 0'dan b?y?k olmal?d?r.", 'error');
       return;
     }
     setAraStokEkleSaving(true);
@@ -694,7 +694,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
   /** Talep; ara stoka gÃ¶re DIP/SMD bÃ¶lÃ¼nÃ¼r. */
   const handleTalep = async () => {
     if (!talep.selection) { onShowToast('Kart seÃ§imi zorunludur.', 'error'); return; }
-    if (talepAdet <= 0) { onShowToast('Adet 0â€™dan bÃ¼yÃ¼k olmalÄ±dÄ±r.', 'error'); return; }
+    if (talepAdet <= 0) { onShowToast("Adet 0'dan b?y?k olmal?d?r.", 'error'); return; }
     setTalepSaving(true);
     try {
       const firma = talep.firmaSorumlu || DIZGI_FASON_VARSAYILAN;
@@ -777,7 +777,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
     );
     const hedefAdet = hedefAktarim ? hedefAktarim.adet : qcTarget.adet;
     if (kabul <= 0) {
-      onShowToast('Kabul edilen adet 0â€™dan bÃ¼yÃ¼k olmalÄ±dÄ±r.', 'error');
+      onShowToast("Kabul edilen adet 0'dan b?y?k olmal?d?r.", 'error');
       return;
     }
     if (red < 0) {
@@ -959,7 +959,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
         <KpiKart
           label="SMD'de Aktif"
           value={ozet.smdAktif}
-          hint="Åu an SMD hattÄ±nda dizilen"
+          hint="Ã…Âu an SMD hattÄ±nda dizilen"
           tone="blue"
           icon={<ClipboardList className="w-5 h-5" />}
           active={hizliFiltre === 'smd'}
@@ -1269,7 +1269,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
                 {hizliFiltre === 'araStok'
                   ? `${hizliAraStok.length} ara stok bakiyesi`
                   : `${hizliOrders.length} dizgi paketi`}
-                {aramaMetni ? ` Â· â€œ${arama.trim()}â€ aramasÄ±` : ''}
+                {aramaMetni ? ` Â· "${arama.trim()}" aramasÄ±` : ''}
               </p>
             </div>
             <KompaktArama value={arama} onChange={setArama} />
@@ -1360,7 +1360,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
             <EmptyState
               icon={<ClipboardList className="w-8 h-8" />}
               title={aramaMetni ? 'Aramayla eÅŸleÅŸen dizgi paketi yok' : 'Bu filtrede dizgi paketi yok'}
-              description="Filtreyi kaldÄ±rmak iÃ§in â€œTÃ¼mÃ¼nÃ¼ GÃ¶sterâ€ rozetini kullanÄ±n."
+              description={'Filtreyi kald?rmak i?in "T?m?n? G?ster" rozetini kullan?n.'}
               action={
                 <button
                   type="button"
@@ -1861,7 +1861,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
                           {formatDateTime(adim.zaman)}
                           {adim.yapan ? ` Â· ${dizgiFirmaAdi(adim.yapan)}` : ''}
                         </div>
-                        {adim.not && <div className="text-[10px] italic text-gray-400">â€œ{adim.not}â€</div>}
+                        {adim.not && <div className="text-[10px] italic text-gray-400">"{adim.not}"</div>}
                       </li>
                     ))}
                   </ol>
@@ -2482,5 +2482,6 @@ export const KartDizgiScreen: React.FC<Props> = ({
     </div>
   );
 };
+
 
 
