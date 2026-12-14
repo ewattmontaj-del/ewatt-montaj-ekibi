@@ -34,3 +34,6 @@ data/
 
 .vercel
 .env*
+
+# Yerel yedek/çalýþma kopyalarý
+backup/

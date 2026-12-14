@@ -8,6 +8,7 @@ import { formatDateTime } from './ui';
 import {
   DizgiAraStokBakiyesi,
   DizgiAraStokHareketi,
+  DizgiDipAktarimi,
   DizgiDurumu,
   DizgiGecmisAdimi,
   DizgiHareketKaydi,
@@ -139,6 +140,9 @@ export interface DizgiOzetGirdi {
   durum?: string | null;
   kayit_turu?: string | null;
   saglam_adet?: number | null;
+  /** v33: DIP aktarımları; varsa özet aktarım bazlı hesaplanır. */
+  dip_aktarilan_adet?: number | null;
+  dip_aktarimlari?: DizgiDipAktarimi[] | null;
 }
 
 export interface DizgiOzet {
@@ -154,13 +158,22 @@ export interface DizgiOzet {
   tamamlanan: number;
 }
 
+const dizgiAktarimListesi = (
+  kayit: Pick<DizgiOzetGirdi, 'dip_aktarimlari'>
+): DizgiDipAktarimi[] =>
+  Array.isArray(kayit.dip_aktarimlari) ? kayit.dip_aktarimlari : [];
+
+const dizgiAktarimAdedi = (aktarim: DizgiDipAktarimi): number =>
+  Math.max(0, Math.trunc(Number(aktarim.adet) || 0));
+
 /**
  * Net üretim özeti — tek hesaplama kaynağı.
  *
  * `smd_ara_stokta` paketlerinin adedi ara stok satırında da bulunur; çift
- * sayılmaması için burada yalnızca ara stok satırı hesaba katılır. Tamamlanan
- * adet, QC sonrası gerçekten stoğa giren `saglam_adet` kadardır (eski
- * kayıtlarda alan boşsa parti adedi kullanılır).
+ * sayılmaması için burada yalnızca ara stok satırı hesaba katılır. v33 ile DIP
+ * ve KK adetleri paket `adet`i yerine bağımsız aktarımlardan sayılır; böylece
+ * kısmi aktarımlarda adet çift sayılmaz. Aktarımı olmayan eski kayıtlar için
+ * paket durumu ve `saglam_adet` üzerinden geriye dönük hesap korunur.
  */
 export function dizgiOzetHesapla(kayitlar: DizgiOzetGirdi[]): DizgiOzet {
   const toplam = (list: DizgiOzetGirdi[]) =>
@@ -171,25 +184,197 @@ export function dizgiOzetHesapla(kayitlar: DizgiOzetGirdi[]): DizgiOzet {
   const smdDurumlari = ['gonderildi', 'smd_teslim_alindi', 'smd_diziliyor'];
   const dipDurumlari = ['dip_devredildi', 'dip_diziliyor'];
 
+  let kkBekleyen = 0;
+  let aktifDip = 0;
+  let tamamlanan = 0;
+
+  paketler.forEach((kayit) => {
+    const aktarimlar = dizgiAktarimListesi(kayit);
+    if (aktarimlar.length === 0) {
+      // v33 öncesi / aktarımsız kayıtlar: paket durumundan geriye dönük hesap.
+      if (kayit.durum === 'ewatt_devredildi') kkBekleyen += toplam([kayit]);
+      if (dipDurumlari.includes(kayit.durum || '')) aktifDip += toplam([kayit]);
+      if (kayit.durum === 'stok_onaylandi') {
+        const net =
+          kayit.saglam_adet === null || kayit.saglam_adet === undefined
+            ? Number(kayit.adet) || 0
+            : Number(kayit.saglam_adet) || 0;
+        tamamlanan += Math.max(0, Math.trunc(net));
+      }
+      return;
+    }
+
+    aktarimlar.forEach((aktarim) => {
+      const adet = dizgiAktarimAdedi(aktarim);
+      if (aktarim.durum === 'ewatt_devredildi') kkBekleyen += adet;
+      if (aktarim.durum === 'dip_devredildi' || aktarim.durum === 'dip_diziliyor') {
+        aktifDip += adet;
+      }
+      if (aktarim.durum === 'kk_tamamlandi') {
+        const kabul =
+          aktarim.kk_kabul_adet === null || aktarim.kk_kabul_adet === undefined
+            ? adet
+            : Number(aktarim.kk_kabul_adet) || 0;
+        tamamlanan += Math.max(0, Math.trunc(kabul));
+      }
+    });
+  });
+
   return {
     araStoktaBekleyen: toplam(araStok),
     smdAktif: toplam(paketler.filter((k) => smdDurumlari.includes(k.durum || ''))),
-    kkBekleyen: toplam(paketler.filter((k) => k.durum === 'ewatt_devredildi')),
-    aktifDip: toplam(paketler.filter((k) => dipDurumlari.includes(k.durum || ''))),
-    tamamlanan: paketler
-      .filter((k) => k.durum === 'stok_onaylandi')
-      .reduce((sum, k) => {
-        const net = k.saglam_adet === null || k.saglam_adet === undefined
-          ? Number(k.adet) || 0
-          : Number(k.saglam_adet) || 0;
-        return sum + Math.max(0, Math.trunc(net));
-      }, 0),
+    kkBekleyen,
+    aktifDip,
+    tamamlanan,
   };
 }
 
 /** EWatt'a devredilen ve QC onaylanan işler dış linkten değiştirilemez. */
 export const dizgiSaltOkunurMu = (durum: string): boolean =>
   dizgiAsamaSirasi(durum) >= dizgiAsamaSirasi('ewatt_devredildi');
+
+/* ------------------------------------------------------------------ */
+/* v33: DIP aktarımları — her aktarım kendi DIP/KK durumunu taşır.      */
+/* ------------------------------------------------------------------ */
+
+export const DIZGI_AKTARIM_DURUM_LABEL: Record<string, string> = {
+  dip_devredildi: 'DIP Teslim Bekliyor',
+  dip_diziliyor: 'DIP Diziliyor',
+  ewatt_devredildi: 'KK Bekliyor',
+  kk_tamamlandi: 'KK Tamamlandı',
+};
+
+export function dizgiAktarimDurumLabel(durum: string | null | undefined): string {
+  const anahtar = String(durum || '').trim();
+  return DIZGI_AKTARIM_DURUM_LABEL[anahtar] || anahtar || '—';
+}
+
+/** Paket + aktarım bilgisinden türetilen DIP ilerleme özeti. */
+export interface DizgiAktarimOzeti {
+  aktarimlar: DizgiDipAktarimi[];
+  /** DIP dizgiye aktarılmış toplam adet (ana `adet` değişmez). */
+  toplamAktarilan: number;
+  /** Henüz aktarılmamış kalan adet. */
+  kalan: number;
+  /** Başlatılmayı bekleyen ilk aktarım (dip_devredildi). */
+  bekleyen: DizgiDipAktarimi | null;
+  /** Devam eden ilk aktarım (dip_diziliyor). */
+  dizilen: DizgiDipAktarimi | null;
+  /** KK onayı bekleyen aktarımlar. */
+  kkBekleyen: DizgiDipAktarimi[];
+  /** KK'si tamamlanmış aktarımlar. */
+  kkTamamlanan: DizgiDipAktarimi[];
+  /** KK'den kabul edilen toplam adet. */
+  kkKabul: number;
+  /** KK'den red edilen toplam adet. */
+  kkRed: number;
+  /** Hiç aktarım yok mu? (v33 öncesi kayıt) */
+  aktarimsiz: boolean;
+}
+
+export interface DizgiAktarimGirdisi {
+  adet: number;
+  durum?: string | null;
+  dip_aktarilan_adet?: number | null;
+  dip_aktarimlari?: DizgiDipAktarimi[] | null;
+}
+
+export function dizgiAktarimOzeti(kayit: DizgiAktarimGirdisi): DizgiAktarimOzeti {
+  const aktarimlar = (Array.isArray(kayit.dip_aktarimlari) ? kayit.dip_aktarimlari : [])
+    .slice()
+    .sort((a, b) => Math.trunc(Number(a.no) || 0) - Math.trunc(Number(b.no) || 0));
+  const toplamAktarilan = Math.max(
+    0,
+    Math.trunc(Number(kayit.dip_aktarilan_adet ?? 0)) || 0,
+    aktarimlar.reduce((sum, a) => sum + dizgiAktarimAdedi(a), 0)
+  );
+  const kalan = Math.max(0, Math.trunc(Number(kayit.adet) || 0) - toplamAktarilan);
+  const kkTamamlanan = aktarimlar.filter((a) => a.durum === 'kk_tamamlandi');
+
+  return {
+    aktarimlar,
+    toplamAktarilan,
+    kalan,
+    bekleyen: aktarimlar.find((a) => a.durum === 'dip_devredildi') || null,
+    dizilen: aktarimlar.find((a) => a.durum === 'dip_diziliyor') || null,
+    kkBekleyen: aktarimlar.filter((a) => a.durum === 'ewatt_devredildi'),
+    kkTamamlanan,
+    kkKabul: kkTamamlanan.reduce(
+      (sum, a) => sum + Math.max(0, Math.trunc(Number(a.kk_kabul_adet) || 0)),
+      0
+    ),
+    kkRed: kkTamamlanan.reduce(
+      (sum, a) => sum + Math.max(0, Math.trunc(Number(a.kk_red_adet) || 0)),
+      0
+    ),
+    aktarimsiz: aktarimlar.length === 0,
+  };
+}
+
+/** DIP aşamasındaki tek ileri hareket: yeni aktarım / başlat / bitir. */
+export interface DizgiAktarimAdimi {
+  tur: 'yeni' | 'baslat' | 'bitir';
+  durum: DizgiDurumu;
+  /** Mevcut bir aktarımı ilerletiyorsa sıra numarası. */
+  aktarimNo?: number;
+  /** Yeni aktarımda seçilebilecek en fazla adet. */
+  maxAdet?: number;
+  /** Aktarımın adedi (başlat/bitir). */
+  adet?: number;
+  label: string;
+}
+
+/**
+ * v33 DIP akışında sıradaki tek adımı döner. `smd_ara_stokta` pakette yeni
+ * aktarım açılır; bekleyen aktarım başlatılır; dizilen aktarım bitirilir;
+ * tüm aktarımlar bitmişse kalan adet için yeni aktarım açılabilir.
+ */
+export function dizgiAktarimSonrakiAdim(
+  kayit: DizgiAktarimGirdisi
+): DizgiAktarimAdimi | null {
+  const durum = String(kayit.durum || '');
+  if (durum === 'smd_ara_stokta') {
+    const kalan = Math.max(0, Math.trunc(Number(kayit.adet) || 0));
+    if (kalan <= 0) return null;
+    return {
+      tur: 'yeni',
+      durum: 'dip_devredildi',
+      maxAdet: kalan,
+      label: 'DIP Dizgiyi Başlat',
+    };
+  }
+
+  if (durum !== 'dip_devredildi' && durum !== 'dip_diziliyor') return null;
+
+  const ozet = dizgiAktarimOzeti(kayit);
+  if (ozet.bekleyen) {
+    return {
+      tur: 'baslat',
+      durum: 'dip_diziliyor',
+      aktarimNo: Math.trunc(Number(ozet.bekleyen.no) || 0),
+      adet: dizgiAktarimAdedi(ozet.bekleyen),
+      label: 'DIP Paketi Teslim Al ve Dizgiyi Başlat',
+    };
+  }
+  if (ozet.dizilen) {
+    return {
+      tur: 'bitir',
+      durum: 'ewatt_devredildi',
+      aktarimNo: Math.trunc(Number(ozet.dizilen.no) || 0),
+      adet: dizgiAktarimAdedi(ozet.dizilen),
+      label: 'DIP Tamamlandı → Kalite Kontrole Gönder',
+    };
+  }
+  if (ozet.kalan > 0) {
+    return {
+      tur: 'yeni',
+      durum: 'dip_devredildi',
+      maxAdet: ozet.kalan,
+      label: 'Kalan Adedi DIP Dizgiye Gönder',
+    };
+  }
+  return null;
+}
 
 /** .env içindeki henüz doldurulmamış örnek değer. Link üretiminde yok sayılır. */
 const DIZGI_URL_PLACEHOLDER = 'CANLI_SITE_URL_BURAYA';
@@ -388,6 +573,9 @@ export interface DizgiKayitGirdisi {
   kk_red_adet?: number | null;
   kk_red_notu?: string | null;
   qc_yapan?: string | null;
+  /** v33: Her DIP aktarımının bağımsız kaydı. */
+  dip_aktarilan_adet?: number | null;
+  dip_aktarimlari?: DizgiDipAktarimi[] | null;
   durum_gecmisi?: DizgiGecmisAdimi[] | null;
   created_at?: string | null;
   updated_at?: string | null;
@@ -459,22 +647,50 @@ export function dizgiRaporHesapla(
   };
 
   kayitlar.forEach((kayit) => {
-    if (!kayit.part_id || kayit.durum === 'smd_ara_stokta') return;
+    if (!kayit.part_id) return;
+    const aktarimlar = Array.isArray(kayit.dip_aktarimlari) ? kayit.dip_aktarimlari : [];
+    // `smd_ara_stokta` paketinin adedi DIP ara stok satırında da bulunur; çift
+    // sayılmaması için aktarımsız bu kayıt atlanır. Kısmi aktarım başlamış
+    // paketlerde talep bir kez sayılır, DIP/KK adetleri aktarımlardan gelir.
+    if (kayit.durum === 'smd_ara_stokta' && aktarimlar.length === 0) return;
     const satir = satirAl(kayit);
     const adet = pozitifAdet(kayit.adet);
     satir.talep += adet;
 
     if (DIZGI_SMD_DURUMLARI.includes(kayit.durum || '')) satir.smd += adet;
-    if (DIZGI_DIP_DURUMLARI.includes(kayit.durum || '')) satir.dip += adet;
-    if (kayit.durum === 'ewatt_devredildi') satir.kkBekleyen += adet;
 
-    if (kayit.durum === 'stok_onaylandi') {
-      const kabul = pozitifAdet(kayit.kk_kabul_adet ?? kayit.saglam_adet ?? kayit.adet);
-      const red = pozitifAdet(kayit.kk_red_adet ?? kayit.hatali_adet);
-      satir.kabul += kabul;
-      satir.red += red;
-      satir.hazirStok += kabul;
-      satir.tamamlanan += kabul;
+    if (aktarimlar.length > 0) {
+      aktarimlar.forEach((aktarim) => {
+        const aktarimAdedi = dizgiAktarimAdedi(aktarim);
+        if (aktarim.durum === 'dip_devredildi' || aktarim.durum === 'dip_diziliyor') {
+          satir.dip += aktarimAdedi;
+        }
+        if (aktarim.durum === 'ewatt_devredildi') satir.kkBekleyen += aktarimAdedi;
+        if (aktarim.durum === 'kk_tamamlandi') {
+          const kabul = pozitifAdet(
+            aktarim.kk_kabul_adet === null || aktarim.kk_kabul_adet === undefined
+              ? aktarimAdedi
+              : aktarim.kk_kabul_adet
+          );
+          const red = pozitifAdet(aktarim.kk_red_adet);
+          satir.kabul += kabul;
+          satir.red += red;
+          satir.hazirStok += kabul;
+          satir.tamamlanan += kabul;
+        }
+      });
+    } else {
+      if (DIZGI_DIP_DURUMLARI.includes(kayit.durum || '')) satir.dip += adet;
+      if (kayit.durum === 'ewatt_devredildi') satir.kkBekleyen += adet;
+
+      if (kayit.durum === 'stok_onaylandi') {
+        const kabul = pozitifAdet(kayit.kk_kabul_adet ?? kayit.saglam_adet ?? kayit.adet);
+        const red = pozitifAdet(kayit.kk_red_adet ?? kayit.hatali_adet);
+        satir.kabul += kabul;
+        satir.red += red;
+        satir.hazirStok += kabul;
+        satir.tamamlanan += kabul;
+      }
     }
   });
 
@@ -503,7 +719,24 @@ export function dizgiGecmisKayitlari(
 
   kayitlar.forEach((kayit) => {
     const adimlar = Array.isArray(kayit.durum_gecmisi) ? kayit.durum_gecmisi : [];
+    const aktarimlar = Array.isArray(kayit.dip_aktarimlari) ? kayit.dip_aktarimlari : [];
     const sonAsama = adimlar.length > 0 ? adimlar[adimlar.length - 1]?.asama : null;
+    // v33: DIP aktarım adımları paket `adet`i yerine aktarımın kendi adedini
+    // gösterir. SQL aynı transaction içinde `now()` yazdığı için zaman eşleşir.
+    const aktarimAdetHaritasi = new Map<string, number>();
+    aktarimlar.forEach((aktarim) => {
+      const adet = dizgiAktarimAdedi(aktarim);
+      [aktarim.zaman, aktarim.kk_zaman].forEach((zaman) => {
+        if (zaman) aktarimAdetHaritasi.set(String(zaman), adet);
+      });
+    });
+    const adimAdedi = (adim: DizgiGecmisAdimi, asama: string): number => {
+      if (!DIZGI_DIP_DURUMLARI.includes(asama) && asama !== 'kk_tamamlandi') {
+        return kayit.adet;
+      }
+      return aktarimAdetHaritasi.get(String(adim.zaman || '')) ?? kayit.adet;
+    };
+
     adimlar.forEach((adim, index) => {
       kayitlarList.push({
         id: `${kayit.id}-${index}`,
@@ -514,13 +747,15 @@ export function dizgiGecmisKayitlari(
         asama: dizgiDurumLabel(adim.asama),
         not: adim.not,
         yapan: adim.yapan,
-        adet: kayit.adet,
+        adet: adimAdedi(adim, String(adim.asama || '')),
         kaynak: 'paket',
       });
     });
 
-    // B2: durum_gecmisi son adımı zaten stok_onaylandi ise KK satırını tekrar ekleme.
-    if (kayit.durum === 'stok_onaylandi' && sonAsama !== 'stok_onaylandi') {
+    // B2: durum_gecmisi son adımı zaten stok_onaylandi ise KK satırını tekrar
+    // ekleme. v33'te KK adımı aktarım bazında durum_gecmisi'ne yazılır; ayrıca
+    // paket toplamı eklenirse adet çift sayılır.
+    if (kayit.durum === 'stok_onaylandi' && sonAsama !== 'stok_onaylandi' && aktarimlar.length === 0) {
       const kabul = pozitifAdet(kayit.kk_kabul_adet ?? kayit.saglam_adet ?? kayit.adet);
       const red = pozitifAdet(kayit.kk_red_adet ?? kayit.hatali_adet);
       kayitlarList.push({

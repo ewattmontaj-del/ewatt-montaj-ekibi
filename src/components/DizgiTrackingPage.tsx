@@ -9,6 +9,9 @@ import { CorporateTitle } from './BrandLogo';
 import {
   DIZGI_ALICI_BIRIM,
   dizgiAksiyonEtiketi,
+  dizgiAktarimDurumLabel,
+  dizgiAktarimOzeti,
+  dizgiAktarimSonrakiAdim,
   dizgiAsamaSirasi,
   dizgiDurumLabel,
   dizgiSaltOkunurMu,
@@ -120,14 +123,14 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
     }
   };
 
-  const ilerlet = async (adet?: number) => {
+  const ilerlet = async (adet?: number, aktarimNo?: number) => {
     if (!kayit || islemYapiliyor) return;
-    const sonraki = dizgiSonrakiAdim(kayit.durum);
+    const sonraki = dizgiAktarimSonrakiAdim(kayit) || dizgiSonrakiAdim(kayit.durum);
     if (!sonraki) return;
     setIslemYapiliyor(true);
     setHata(null);
     try {
-      const guncel = await updateDizgiPublic(token, sonraki.durum, not, adet);
+      const guncel = await updateDizgiPublic(token, sonraki.durum, not, adet, aktarimNo);
       setKayit(guncel);
       setNot('');
       setKismiAdet(null);
@@ -175,8 +178,22 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
 
   const mevcutSira = dizgiAsamaSirasi(kayit.durum);
   const saltOkunur = dizgiSaltOkunurMu(kayit.durum);
-  const sonraki = dizgiSonrakiAdim(kayit.durum);
+  const aktarimSonraki = dizgiAktarimSonrakiAdim(kayit);
+  const eskiSonraki = dizgiSonrakiAdim(kayit.durum);
+  const aktarimOzeti = dizgiAktarimOzeti(kayit);
   const gecmis = Array.isArray(kayit.durum_gecmisi) ? kayit.durum_gecmisi : [];
+  // Yeni DIP aktarımında en fazla pakette kalan adet seçilebilir; eski kısmi
+  // mantıktaki gibi ana `adet` değişmez.
+  const aktarimMaxAdet =
+    aktarimSonraki && aktarimSonraki.tur === 'yeni' ? aktarimSonraki.maxAdet ?? aktarimOzeti.kalan : null;
+  const kismiGoster =
+    !!aktarimSonraki && aktarimSonraki.tur === 'yeni' && aktarimSonraki.durum === 'dip_devredildi';
+  const aksiyonEtiketi =
+    aktarimSonraki && (aktarimSonraki.tur === 'baslat' || aktarimSonraki.tur === 'bitir')
+      ? aktarimSonraki.label
+      : eskiSonraki
+      ? dizgiAksiyonEtiketi(kayit.durum, eskiSonraki.label)
+      : '';
 
   return (
     <div className="min-h-screen bg-[#F6F8F6] flex flex-col font-sans text-[#3A3A3A]">
@@ -282,7 +299,7 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
 
           <div className="grid grid-cols-2 gap-3 text-xs">
             <div>
-              <div className="text-[11px] text-[#6B7280]">Adet</div>
+              <div className="text-[11px] text-[#6B7280]">Üretim Adedi</div>
               <div className="font-black font-mono text-[#2B2B2B]">{kayit.adet} adet</div>
             </div>
             <div>
@@ -291,8 +308,66 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
                 {dizgiDurumLabel(kayit.durum)}
               </div>
             </div>
+            <div>
+              <div className="text-[11px] text-[#6B7280]">DIP'e Aktarılan</div>
+              <div className="font-black font-mono text-[#2B2B2B]">
+                {aktarimOzeti.toplamAktarilan} adet
+              </div>
+            </div>
+            <div>
+              <div className="text-[11px] text-[#6B7280]">DIP Bekleyen</div>
+              <div className="font-black font-mono text-[#2B2B2B]">{aktarimOzeti.kalan} adet</div>
+            </div>
           </div>
         </section>
+
+        {/* DIP aktarımları: her aktarım kendi DIP/KK durumunu taşır. */}
+        {aktarimOzeti.aktarimlar.length > 0 && (
+          <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <h2 className="text-sm font-black text-[#2B2B2B]">DIP Aktarımları</h2>
+              <span className="text-[11px] font-bold text-[#6B7280]">
+                {aktarimOzeti.kkTamamlanan.length}/{aktarimOzeti.aktarimlar.length} tamamlandı
+              </span>
+            </div>
+            <div className="space-y-2">
+              {aktarimOzeti.aktarimlar.map((aktarim) => {
+                const siradaki =
+                  !!aktarimSonraki &&
+                  (aktarimSonraki.tur === 'baslat' || aktarimSonraki.tur === 'bitir') &&
+                  aktarimSonraki.aktarimNo === aktarim.no;
+                return (
+                  <div
+                    key={aktarim.no}
+                    className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2 ${
+                      siradaki
+                        ? 'border-[#0090D9] bg-[#0090D9]/5'
+                        : 'border-slate-200 bg-slate-50'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-black text-[#2B2B2B]">
+                        #{aktarim.no} · {aktarim.adet} adet
+                      </div>
+                      <div className="text-[11px] text-[#6B7280]">
+                        {dizgiAktarimDurumLabel(aktarim.durum)}
+                        {aktarim.durum === 'kk_tamamlandi' &&
+                        (aktarim.kk_kabul_adet !== null && aktarim.kk_kabul_adet !== undefined)
+                          ? ` · ${aktarim.kk_kabul_adet} kabul / ${aktarim.kk_red_adet ?? 0} red`
+                          : ''}
+                      </div>
+                    </div>
+                    {siradaki && (
+                      <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-[#0090D9] text-white whitespace-nowrap">
+                        Sıradaki
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         {/* Süreç aşama kartları: SMD → DIP Ara Stok → DIP → KK/Hazır Kart Stoğu */}
         <div className="space-y-4">
@@ -382,7 +457,7 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
                   </div>
                 )}
 
-                {buAsamada && sonraki && !saltOkunur && (
+                {buAsamada && aktarimSonraki && !saltOkunur && (
                   <div className="mt-3 pt-3 border-t border-slate-100 space-y-2">
                     <input
                       value={not}
@@ -390,28 +465,28 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
                       placeholder="Aşama notu (opsiyonel)"
                       className="w-full min-h-11 sm:min-h-0 rounded-xl bg-white border border-slate-200 px-3 py-2 text-base sm:text-xs text-[#2B2B2B] placeholder-slate-400 focus:outline-none focus:border-[#0090D9]"
                     />
-                    {/* Kısmi DIP başlangıcı: smd_ara_stokta → dip_devredildi */}
-                    {kayit.durum === 'smd_ara_stokta' && sonraki.durum === 'dip_devredildi' && (
+                    {/* Kısmi DIP aktarımı: ana adet değişmez, seçilen adet ayrı izlenir. */}
+                    {kismiGoster && aktarimMaxAdet !== null && (
                       <div className="space-y-2">
                         <label className="flex items-center gap-2 text-xs font-semibold text-[#2B2B2B]">
                           <span className="w-7 h-7 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center font-black text-[10px]">i</span>
-                          DIP Dizgiye Alınacak Adet (varsayılan: tamamı)
+                          DIP Dizgiye Alınacak Adet (en fazla {aktarimMaxAdet})
                         </label>
                         <input
                           type="number"
                           min={1}
-                          max={kayit.adet}
-                          value={kismiAdet ?? kayit.adet}
+                          max={aktarimMaxAdet}
+                          value={kismiAdet ?? aktarimMaxAdet}
                           onChange={(e) => {
-                            const val = e.target.value === '' ? null : Math.min(Math.max(1, parseInt(e.target.value) || 1), kayit.adet);
+                            const val = e.target.value === '' ? null : Math.min(Math.max(1, parseInt(e.target.value) || 1), aktarimMaxAdet);
                             setKismiAdet(val);
                           }}
-                          placeholder={`Varsayılan: ${kayit.adet} adet (tamamı)`}
+                          placeholder={`Varsayılan: ${aktarimMaxAdet} adet (kalanın tamamı)`}
                           className="w-full min-h-11 sm:min-h-0 rounded-xl bg-white border border-slate-200 px-3 py-2 text-base sm:text-xs text-[#2B2B2B] placeholder-slate-400 focus:outline-none focus:border-[#0090D9]"
                         />
-                        {kismiAdet !== null && kismiAdet < kayit.adet && (
+                        {kismiAdet !== null && kismiAdet < aktarimMaxAdet && (
                           <p className="text-[11px] text-amber-700 bg-amber-50 rounded-lg px-3 py-2 border border-amber-200">
-                            Kısmi seçim: <b>{kismiAdet}</b> adet DIP'e gidecek, <b>{kayit.adet - kismiAdet}</b> adet DIP Ara Stokta beklemeye devam edecek.
+                            Kısmi seçim: <b>{kismiAdet}</b> adet DIP'e gidecek, <b>{aktarimMaxAdet - kismiAdet}</b> adet sonraki DIP aktarımı için pakette kalacak.
                           </p>
                         )}
                       </div>
@@ -429,14 +504,21 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
                       </button>
                     ) : (
                       <button
-                        onClick={() => void ilerlet(kayit.durum === 'smd_ara_stokta' && sonraki.durum === 'dip_devredildi' ? (kismiAdet ?? kayit.adet) : undefined)}
+                        onClick={() =>
+                          void ilerlet(
+                            aktarimSonraki.tur === 'yeni'
+                              ? kismiAdet ?? aktarimMaxAdet ?? undefined
+                              : undefined,
+                            aktarimSonraki.tur === 'baslat' || aktarimSonraki.tur === 'bitir'
+                              ? aktarimSonraki.aktarimNo
+                              : undefined
+                          )
+                        }
                         disabled={islemYapiliyor}
                         className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-[#5EBE2F] hover:bg-[#4fa327] active:bg-[#438e21] text-white font-black text-sm rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <CheckCircle2 className="w-4 h-4" />
-                        {islemYapiliyor
-                          ? 'Güncelleniyor...'
-                          : dizgiAksiyonEtiketi(kayit.durum, sonraki.label)}
+                        {islemYapiliyor ? 'Güncelleniyor...' : aksiyonEtiketi}
                       </button>
                     )}
                   </div>

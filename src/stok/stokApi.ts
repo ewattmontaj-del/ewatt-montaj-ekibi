@@ -1336,7 +1336,7 @@ export function computeBottlenecks(
 function dizgiRpcError(error: { message?: string } | null, fallback: string): Error {
   if (/could not find the function|function .* does not exist/i.test(error?.message || '')) {
     return new Error(
-      'Dizgi takip fonksiyonları bulunamadı. Supabase SQL Editor üzerinde supabase/stok_schema_v17_kart_dizgi.sql, supabase/stok_schema_v20_dizgi_portal_ara_stok.sql, supabase/stok_schema_v23_kk_kabul_red_ve_uretim_talebi.sql ve supabase/stok_schema_v26_dizgi_ara_stok_ekle.sql dosyalarını sırayla çalıştırın.'
+      'Dizgi takip fonksiyonları bulunamadı. Supabase SQL Editor üzerinde supabase/stok_schema_v17_kart_dizgi.sql, supabase/stok_schema_v20_dizgi_portal_ara_stok.sql, supabase/stok_schema_v23_kk_kabul_red_ve_uretim_talebi.sql, supabase/stok_schema_v26_dizgi_ara_stok_ekle.sql ve supabase/stok_schema_v33_dip_aktarimlari.sql dosyalarını sırayla çalıştırın.'
     );
   }
   return new Error(error?.message || fallback);
@@ -1353,6 +1353,13 @@ function normalizeDizgiPublic(data: unknown): DizgiPublicKayit {
     firma_sorumlu: dizgiFirmaAdi(raw.firma_sorumlu),
     durum: (raw.durum || 'gonderildi') as DizgiDurumu,
     hatali_adet: Number(raw.hatali_adet || 0),
+    ara_stok_karsilanan_adet: Number(raw.ara_stok_karsilanan_adet || 0),
+    dip_aktarilan_adet: Number(raw.dip_aktarilan_adet || 0),
+    dip_kalan_adet:
+      raw.dip_kalan_adet === null || raw.dip_kalan_adet === undefined
+        ? Math.max(0, Number(raw.adet || 0) - Number(raw.dip_aktarilan_adet || 0))
+        : Number(raw.dip_kalan_adet),
+    dip_aktarimlari: Array.isArray(raw.dip_aktarimlari) ? raw.dip_aktarimlari : [],
     durum_gecmisi: Array.isArray(raw.durum_gecmisi) ? raw.durum_gecmisi : [],
   } as DizgiPublicKayit;
 }
@@ -1380,22 +1387,45 @@ export async function getDizgiPublic(token: string): Promise<DizgiPublicKayit> {
 }
 
 /** Dış link: yalnızca sıradaki aşamaya geçiş (sunucu tarafı kilitli).
- *  `smd_ara_stokta` → `dip_devredildi` geçişinde opsiyonel `adet` ile kısmi DIP başlangıcı desteklenir. */
+ *  `smd_ara_stokta` → `dip_devredildi` geçişinde opsiyonel `adet` ile kısmi DIP
+ *  başlangıcı desteklenir. v33'te `aktarimNo` ile tek bir DIP aktarımı ilerletilir. */
 export async function updateDizgiPublic(
   token: string,
   durum: DizgiDurumu,
   not?: string | null,
-  adet?: number | null
+  adet?: number | null,
+  aktarimNo?: number | null
 ): Promise<DizgiPublicKayit> {
   requireDizgiStepAccess();
   const { data, error } = await supabase.rpc('stok_dizgi_public_update', {
     p_token: token.trim(),
     p_durum: durum,
     p_not: not?.trim() || null,
-    p_adet: adet ?? null,
+    p_adet: adet === null || adet === undefined ? null : Math.trunc(Number(adet)),
+    p_aktarim_no:
+      aktarimNo === null || aktarimNo === undefined ? null : Math.trunc(Number(aktarimNo)),
   });
   if (error) throw dizgiRpcError(error, 'Aşama güncellenemedi.');
   return normalizeDizgiPublic(data);
+}
+
+/** Yönetim ekranı: tek bir DIP aktarımını ilerletir (aktarım bazlı kilit). */
+export async function guncelleDizgiDipAktarim(input: {
+  id: string;
+  aktarimNo: number;
+  durum: 'dip_diziliyor' | 'ewatt_devredildi';
+  not?: string | null;
+  yapan: string;
+}): Promise<void> {
+  requireStokAdmin();
+  const { error } = await supabase.rpc('stok_dizgi_dip_aktarim_guncelle', {
+    p_id: input.id,
+    p_aktarim_no: Math.trunc(Number(input.aktarimNo)),
+    p_durum: input.durum,
+    p_not: input.not?.trim() || null,
+    p_yapan: input.yapan.trim() || null,
+  });
+  if (error) throw dizgiRpcError(error, 'DIP aktarımı güncellenemedi.');
 }
 
 export interface DizgiQcInput {
@@ -1499,6 +1529,8 @@ export interface DizgiAraStokCekInput {
   adet: number;
   firmaSorumlu: string;
   not?: string | null;
+  /** v33: Verilirse yeni paket açılmaz; aynı takip numarasına yeni DIP aktarımı eklenir. */
+  dizgiId?: string | null;
 }
 
 /** Admin: ara stoktan seçilen adedi düşer ve canlı DIP iş paketi açar. */
@@ -1513,6 +1545,7 @@ export async function cekDizgiAraStok(
     p_adet: adet,
     p_firma_sorumlu: input.firmaSorumlu.trim() || DIZGI_FASON_VARSAYILAN,
     p_not: input.not?.trim() || null,
+    p_dizgi_id: input.dizgiId?.trim() || null,
   });
   if (error) throw dizgiRpcError(error, 'DIP ara stoktan adet çekilemedi.');
   return data as DizgiAraStokCekSonucu;
@@ -1604,6 +1637,8 @@ export interface DizgiKkOnayInput {
   redAdet: number;
   redNot?: string | null;
   yapan: string;
+  /** v33: Belirli bir DIP aktarımının KK'si. Boşsa tek bekleyen aktarım seçilir. */
+  aktarimNo?: number | null;
 }
 
 export interface DizgiKkOnaySonucu {
@@ -1614,11 +1649,19 @@ export interface DizgiKkOnaySonucu {
   kabul_adet: number;
   red_adet: number;
   red_not: string | null;
+  /** v33: KK'si tamamlanan DIP aktarımının sıra numarası. */
+  aktarim_no?: number | null;
+  /** v33: Paketteki tüm aktarımların kabul/red toplamları. */
+  toplam_kabul?: number | null;
+  toplam_red?: number | null;
+  /** v33: Paketteki tüm aktarımlar KK'den geçti mi? */
+  tum_aktarimlar_tamam?: boolean;
 }
 
 /**
- * KK kabul/red onayı: kabul + red parti adedine eşit olmalı; yalnızca kabul
- * edilen adet ana stoğa hareket olarak yazılır (tek transaction).
+ * KK kabul/red onayı: kabul + red aktarım adedine eşit olmalı; yalnızca kabul
+ * edilen adet ana stoğa hareket olarak yazılır (tek transaction). v33'te her
+ * DIP aktarımı ayrı ayrı doğrulanır.
  */
 export async function onaylaDizgiKk(input: DizgiKkOnayInput): Promise<DizgiKkOnaySonucu> {
   requireStokAdmin();
@@ -1628,6 +1671,10 @@ export async function onaylaDizgiKk(input: DizgiKkOnayInput): Promise<DizgiKkOna
     p_red: Math.trunc(Number(input.redAdet) || 0),
     p_red_not: input.redNot?.trim() || null,
     p_yapan: input.yapan.trim() || null,
+    p_aktarim_no:
+      input.aktarimNo === null || input.aktarimNo === undefined
+        ? null
+        : Math.trunc(Number(input.aktarimNo)),
   });
   if (error) throw dizgiRpcError(error, 'Kalite kontrol kabul/red kaydedilemedi.');
   return data as DizgiKkOnaySonucu;
@@ -1655,7 +1702,7 @@ export async function fetchDizgiKkDetaylari(): Promise<DizgiKkDetay[]> {
   const { data, error } = await supabase
     .from('stok_kart_dizgi')
     .select(
-      'id,takip_kodu,part_id,adet,durum,saglam_adet,hatali_adet,qc_notu,qc_yapan,kk_kabul_adet,kk_red_adet,kk_red_notu,durum_gecmisi,created_at,updated_at,completed_at,stok_parts(ad,kod)'
+      'id,takip_kodu,part_id,adet,durum,saglam_adet,hatali_adet,qc_notu,qc_yapan,kk_kabul_adet,kk_red_adet,kk_red_notu,dip_aktarilan_adet,dip_aktarimlari,durum_gecmisi,created_at,updated_at,completed_at,stok_parts(ad,kod)'
     )
     .order('created_at', { ascending: false });
   if (error) {

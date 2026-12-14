@@ -245,6 +245,36 @@ export interface DizgiGecmisAdimi {
   yapan?: string | null;
 }
 
+/**
+ * Tek bir DIP aktarımının bağımsız durumu (v33).
+ * Ana iş paketinin `adet` değerinden ayrıdır; her aktarım kendi DIP/KK
+ * sürecini taşır ve aynı takip numarası altında izlenir.
+ */
+export type DizgiAktarimDurumu =
+  | 'dip_devredildi'
+  | 'dip_diziliyor'
+  | 'ewatt_devredildi'
+  | 'kk_tamamlandi';
+
+/** `dip_aktarimlari` jsonb dizisindeki tek aktarım kaydı. */
+export interface DizgiDipAktarimi {
+  /** Paket içindeki sıra numarası (1'den başlar). */
+  no: number;
+  /** Bu aktarımın adedi; ana parti adedini değiştirmez. */
+  adet: number;
+  /** Aktarımın kaynağı: smd_ara_stok, ara_stok_cek veya legacy. */
+  kaynak?: string | null;
+  durum: DizgiAktarimDurumu | string;
+  zaman?: string | null;
+  yapan?: string | null;
+  not?: string | null;
+  kk_kabul_adet?: number | null;
+  kk_red_adet?: number | null;
+  kk_notu?: string | null;
+  kk_zaman?: string | null;
+  kk_yapan?: string | null;
+}
+
 /** İç yönetim ekranındaki dizgi iş paketi (public_token yönetim için de görünür). */
 export interface StokDizgi {
   id: string;
@@ -256,6 +286,10 @@ export interface StokDizgi {
   durum: DizgiDurumu;
   /** Talep oluşturulurken mevcut DIP ara stoktan karşılanan adet. */
   ara_stok_karsilanan_adet?: number | null;
+  /** v33: DIP dizgiye aktarılan toplam adet (ana `adet` değişmez). */
+  dip_aktarilan_adet?: number | null;
+  /** v33: Her DIP aktarımının bağımsız kayıtları. */
+  dip_aktarimlari?: DizgiDipAktarimi[] | null;
   saglam_adet: number | null;
   hatali_adet: number;
   firma_notu: string | null;
@@ -282,6 +316,14 @@ export interface DizgiPublicKayit {
   adet: number;
   firma_sorumlu: string;
   durum: DizgiDurumu;
+  /** Talep oluşturulurken ara stoktan karşılanan adet. */
+  ara_stok_karsilanan_adet?: number | null;
+  /** v33: DIP dizgiye aktarılan toplam adet. */
+  dip_aktarilan_adet?: number | null;
+  /** v33: DIP dizgiye aktarılmayı bekleyen kalan adet. */
+  dip_kalan_adet?: number | null;
+  /** v33: Her DIP aktarımının bağımsız kayıtları. */
+  dip_aktarimlari?: DizgiDipAktarimi[] | null;
   saglam_adet: number | null;
   hatali_adet: number;
   firma_notu: string | null;
@@ -320,6 +362,10 @@ export interface DizgiPortalKayit {
   adet: number;
   /** KK sonrası gerçekten stoğa giren adet (besleme v23 ile taşınır). */
   saglam_adet?: number | null;
+  /** v33: DIP dizgiye aktarılan toplam adet. */
+  dip_aktarilan_adet?: number | null;
+  /** v33: Her DIP aktarımının bağımsız kayıtları. */
+  dip_aktarimlari?: DizgiDipAktarimi[] | null;
   kk_kabul_adet?: number | null;
   kk_red_adet?: number | null;
   kk_red_notu?: string | null;
@@ -340,6 +386,12 @@ export interface DizgiAraStokCekSonucu {
   adet: number;
   kalan_bakiye: number;
   durum: DizgiDurumu;
+  /** v33: Hedef paket verildiyse aynı takip numarası; yeni pakette de dolu. */
+  dizgi_id?: string;
+  /** v33: Eklenen DIP aktarımının sıra numarası. */
+  aktarim_no?: number | null;
+  /** v33: Hedef pakette aktarım sonrası kalan adet. */
+  kalan_adet?: number | null;
 }
 
 /** DIP ara stoğa manuel adet ekleme sonucu. */
@@ -366,6 +418,8 @@ export type DizgiKkDetay = Pick<
   | 'kk_kabul_adet'
   | 'kk_red_adet'
   | 'kk_red_notu'
+  | 'dip_aktarilan_adet'
+  | 'dip_aktarimlari'
   | 'durum_gecmisi'
   | 'created_at'
   | 'updated_at'
@@ -396,7 +450,7 @@ export interface DizgiHareketKaydi {
   not?: string | null;
   yapan?: string | null;
   adet?: number | null;
-  kaynak: 'paket' | 'ara_stok' | 'kk';
+  kaynak: 'paket' | 'ara_stok' | 'kk' | 'aktarim';
 }
 
 /** Kart/model bazlı üretim raporu satırı. */
