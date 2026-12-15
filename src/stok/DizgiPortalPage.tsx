@@ -22,7 +22,6 @@ import {
   ShieldCheck,
   Sun,
   X,
-  Zap,
 } from 'lucide-react';
 import { EWATT_LOGO_SRC } from '../lib/brand';
 import {
@@ -47,7 +46,7 @@ import {
 import { isDipRole, isSmdRole, notificationUnit, normalizeRole } from '../lib/roles';
 import { formatDateTimeTR } from '../utils/dateFormat';
 import { normalizeSerialSearch } from '../utils/serialNormalize';
-import { testBildirimGonder } from '../../utils/bildirim';
+
 import { formatDateTime } from './ui';
 import {
   dizgiBolumGrubu,
@@ -337,8 +336,6 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
   const [izinDurumu, setIzinDurumu] = useState('');
   const [bildirimPanel, setBildirimPanel] = useState(false);
   const [bildirimVersion, setBildirimVersion] = useState(0);
-  const [testDurum, setTestDurum] = useState('');
-  const [testGonderiliyor, setTestGonderiliyor] = useState(false);
   const ilkYuklemeRef = useRef(true);
   const bilinenIdRef = useRef<Set<string>>(new Set());
   const bildirimRef = useRef<HTMLDivElement>(null);
@@ -649,19 +646,7 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
     }
   };
 
-  /** Dizgi cihazlarına gerçek test push'ı gönderir ve sunucu yanıtını gösterir. */
-  const handleTestBildirim = async () => {
-    if (testGonderiliyor) return;
-    setTestGonderiliyor(true);
-    setTestDurum('Gönderiliyor…');
-    const result = await testBildirimGonder('dizgi');
-    setTestDurum(
-      result.ok
-        ? `Gönderildi${typeof result.recipients === 'number' ? ` · ${result.recipients} alıcı` : ''}. Cihazınıza düşmelidir.`
-        : `Hata: ${result.error || 'bilinmeyen hata'}`
-    );
-    setTestGonderiliyor(false);
-  };
+
 
   const dizgiBildirimleri = useMemo(() => {
     void bildirimVersion;
@@ -1079,39 +1064,18 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
             <span className={`min-w-0 flex-1 text-[11px] ${altMetin}`}>
               {izinDurumu || `Push izni: ${getPushPermissionState()}`}
             </span>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => void handleTestBildirim()}
-                disabled={testGonderiliyor}
-                title="Dizgi cihazlarına test bildirimi gönder"
-                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold disabled:opacity-50 ${
-                  koyu
-                    ? 'border-sky-400/40 bg-sky-400/10 text-sky-200 hover:bg-sky-400/20'
-                    : 'border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100'
-                }`}
-              >
-                <Zap className="h-3.5 w-3.5" /> {testGonderiliyor ? 'Gönderiliyor…' : 'Test Bildirimi'}
-              </button>
-              <button
-                type="button"
-                onClick={() => void bildirimAc()}
-                className={`shrink-0 rounded-lg border px-2 py-1 text-[11px] font-bold ${
-                  koyu
-                    ? 'border-sky-400/40 bg-sky-400/10 text-sky-200 hover:bg-sky-400/20'
-                    : 'border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100'
-                }`}
-              >
-                Bildirimleri Aç
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => void bildirimAc()}
+              className={`shrink-0 rounded-lg border px-2 py-1 text-[11px] font-bold ${
+                koyu
+                  ? 'border-sky-400/40 bg-sky-400/10 text-sky-200 hover:bg-sky-400/20'
+                  : 'border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100'
+              }`}
+            >
+              Bildirimleri Aç
+            </button>
           </div>
-
-          {testDurum && (
-            <div className={`border-b px-3 py-1.5 text-[11px] ${koyu ? 'border-slate-700 text-emerald-300' : 'border-slate-200 text-emerald-700'}`}>
-              {testDurum}
-            </div>
-          )}
 
           <div className="max-h-[calc(70vh-112px)] overflow-y-auto sm:max-h-[55vh]">
             {dizgiBildirimleri.length === 0 ? (

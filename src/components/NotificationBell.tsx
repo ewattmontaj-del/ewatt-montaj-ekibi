@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, CheckCheck, Zap } from 'lucide-react';
+import { Bell, CheckCheck } from 'lucide-react';
 import {
   AppNotificationType,
   getAppNotifications,
@@ -9,7 +9,6 @@ import {
   startNotificationSync,
 } from '../lib/appNotifications';
 import { formatDateTimeTR } from '../utils/dateFormat';
-import { testBildirimGonder } from '../../utils/bildirim';
 
 const TYPE_META: Record<AppNotificationType, { label: string; dot: string }> = {
   record: { label: 'Kayıt', dot: 'bg-[#2ED9A0]' },
@@ -33,8 +32,6 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ dizgiOnly = 
   const scope = dizgiOnly ? ('dizgi' as const) : undefined;
   const [version, setVersion] = useState(0);
   const [open, setOpen] = useState(false);
-  const [testDurum, setTestDurum] = useState('');
-  const [testGonderiliyor, setTestGonderiliyor] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -65,20 +62,6 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ dizgiOnly = 
     return getUnreadCount(scope);
   }, [version, scope]);
 
-  /** Sunucuya gerçek test isteği atar; yanıtı popup içinde gösterir. */
-  const handleTest = async () => {
-    if (testGonderiliyor) return;
-    setTestGonderiliyor(true);
-    setTestDurum('Gönderiliyor…');
-    const result = await testBildirimGonder();
-    setTestDurum(
-      result.ok
-        ? `Gönderildi${typeof result.recipients === 'number' ? ` · ${result.recipients} alıcı` : ''}${result.notice ? ` · ${result.notice}` : ''}. Cihazınıza düşmelidir.`
-        : `Hata: ${result.error || 'bilinmeyen hata'}`
-    );
-    setTestGonderiliyor(false);
-  };
-
   return (
     <div ref={containerRef} className="shrink-0 relative">
       <button
@@ -107,34 +90,17 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ dizgiOnly = 
                 </span>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-1.5">
+            {unread > 0 && (
               <button
-                onClick={() => void handleTest()}
-                disabled={testGonderiliyor}
-                title="Sunucuya test bildirimi gönder"
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold text-[#2D9CDB] hover:bg-[#2D9CDB]/10 disabled:opacity-50 cursor-pointer"
+                onClick={() => markAllRead(scope)}
+                title="Tümünü okundu işaretle"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold text-[#2ED9A0] hover:bg-[#2ED9A0]/10"
               >
-                <Zap className="w-3.5 h-3.5" />
-                {testGonderiliyor ? 'Gönderiliyor…' : 'Test Bildirimi Gönder'}
+                <CheckCheck className="w-3.5 h-3.5" />
+                Tümünü okundu yap
               </button>
-              {unread > 0 && (
-                <button
-                  onClick={() => markAllRead(scope)}
-                  title="Tümünü okundu işaretle"
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold text-[#2ED9A0] hover:bg-[#2ED9A0]/10"
-                >
-                  <CheckCheck className="w-3.5 h-3.5" />
-                  Tümünü okundu yap
-                </button>
-              )}
-            </div>
+            )}
           </div>
-
-          {testDurum && (
-            <div className="px-3.5 py-1.5 text-[11px] text-[#2ED9A0] bg-[#2ED9A0]/5 border-b border-slate-800">
-              {testDurum}
-            </div>
-          )}
 
           {notifications.length === 0 ? (
             <div className="px-4 py-8 text-center text-xs text-gray-400">
