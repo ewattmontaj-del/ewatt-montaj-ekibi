@@ -479,7 +479,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
                     icon:
                       opt.value === 'Montaj Ekibi' ? <Wrench className="w-4 h-4" /> :
                       opt.value === 'Müdür' ? <ShieldCheck className="w-4 h-4" /> :
-                      opt.value === 'dizgi' ? <CircuitBoard className="w-4 h-4" /> :
                       opt.value === 'smd' ? <Cpu className="w-4 h-4" /> :
                       opt.value === 'dip' ? <Layers3 className="w-4 h-4" /> :
                       null

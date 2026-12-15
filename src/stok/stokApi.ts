@@ -1491,22 +1491,26 @@ export async function onaylaDizgiQc(input: DizgiQcInput): Promise<void> {
 }
 
 /** SMD bitişi: tüm adet doğrudan DIP'e veya DIP ara stoğa alınır. */
+/** SMD bitişi: tüm adet doğrudan DIP'e veya DIP ara stoğa alınır.
+ *  v35: opsiyonel sağlam/fire ayrımı; null ise paket tamamı sağlam kabul edilir. */
 export async function tamamlaDizgiSmd(
   token: string,
   secenek: 'direkt' | 'ara_stok',
-  not?: string | null
+  not?: string | null,
+  saglamAdet?: number | null,
+  fireAdet?: number
 ): Promise<DizgiPublicKayit> {
   requireSmdStepAccess();
   const { data, error } = await supabase.rpc('stok_dizgi_smd_tamamla', {
     p_token: token.trim(),
     p_secenek: secenek,
     p_not: not?.trim() || null,
+    p_saglam_adet: saglamAdet === null || saglamAdet === undefined ? null : Math.trunc(Number(saglamAdet)),
+    p_fire_adet: fireAdet === null || fireAdet === undefined ? 0 : Math.trunc(Number(fireAdet)),
   });
   if (error) throw dizgiRpcError(error, 'SMD tamamlama kaydedilemedi.');
   return normalizeDizgiPublic(data);
 }
-
-/** Yönetim ekranı: DIP ara stok bakiyeleri (ürün / kart bazında). */
 export async function fetchDizgiAraStok(): Promise<DizgiAraStokBakiyesi[]> {
   const { data, error } = await supabase
     .from('ewatt_dizgi_portal_feed')

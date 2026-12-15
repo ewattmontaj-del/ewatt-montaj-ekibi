@@ -235,6 +235,10 @@ export const KartDizgiScreen: React.FC<Props> = ({
   /** Çift tıklama koruması: state güncellenmeden gelen ikinci tıklamayı engeller. */
   const araStokSubmittingRef = useRef(false);
   const [smdBusyId, setSmdBusyId] = useState<string | null>(null);
+  // v35: SMD tamamlama sağlam/fire ayrımı (paket id -> değerler)
+  const [smdSaglam, setSmdSaglam] = useState<Record<string, string>>({});
+  const [smdFire, setSmdFire] = useState<Record<string, string>>({});
+  const [smdFireNot, setSmdFireNot] = useState<Record<string, string>>({});
   const [sonDipPaketi, setSonDipPaketi] = useState<DizgiAraStokCekSonucu | null>(null);
 
   // Manuel DIP ara stok ekleme: bakiye artırımı + hareket geçmişi.
@@ -855,27 +859,42 @@ export const KartDizgiScreen: React.FC<Props> = ({
   };
 
   const handleSmdTamamla = async (order: StokDizgi, secenek: 'direkt' | 'ara_stok') => {
+    const sagHam = smdSaglam[order.id];
+    const fireHam = smdFire[order.id];
+    const sagVal = sagHam === undefined || sagHam === '' ? order.adet : Math.max(0, Math.trunc(Number(sagHam) || 0));
+    const fireVal = fireHam === undefined || fireHam === '' ? 0 : Math.max(0, Math.trunc(Number(fireHam) || 0));
+    const fireNot = (smdFireNot[order.id] || '').trim();
+    if (sagVal + fireVal !== order.adet || sagVal <= 0) {
+      onShowToast('Sağlam + arızalı/fire toplamı paket adedine eşit olmalı (sağlam > 0).', 'error');
+      return;
+    }
+    if (fireVal > 0 && !fireNot) {
+      onShowToast('Arızalı/fire adedi girildiğinde arıza/fire notu zorunludur.', 'error');
+      return;
+    }
     setSmdBusyId(order.id);
     try {
-      await tamamlaDizgiSmd(order.public_token, secenek, null);
-      const smdAdet = Math.max(
-        0,
-        order.adet - Math.max(0, Number(order.ara_stok_karsilanan_adet || 0))
-      );
+      await tamamlaDizgiSmd(order.public_token, secenek, fireNot || null, sagVal, fireVal);
+      const smdAdet = Math.max(0, order.adet - Math.max(0, Number(order.ara_stok_karsilanan_adet || 0)));
+      const araStogaEklenen = Math.max(0, Math.min(sagVal - Math.max(0, Number(order.ara_stok_karsilanan_adet || 0)), smdAdet));
+      const ozet = fireVal > 0 ? `${order.adet} adet -> ${sagVal} sağlam, ${fireVal} arızalı/fire` : `${order.adet} adet -> ${sagVal} sağlam`;
       onShowToast(
         secenek === 'direkt'
-          ? `${order.takip_kodu} doğrudan DIP dizgiye devredildi.`
-          : `${order.takip_kodu} · ${smdAdet} adet DIP ara stoğa alındı.`,
+          ? `${order.takip_kodu}: ${ozet}. Doğrudan DIP dizgiye devredildi.`
+          : `${order.takip_kodu}: ${ozet}. ${araStogaEklenen} adet DIP ara stoğa alındı.`,
         'success'
       );
       notifyApp({
         type: 'order',
         category: 'dizgi',
         target: 'dip',
-        title: secenek === 'direkt' ? 'SMD Tamamlandı — DIP Devri' : 'SMD Tamamlandı — DIP Ara Stoğa Alındı',
-        body: `${order.takip_kodu} · ${smdAdet} adet · ${secenek === 'direkt' ? 'Doğrudan DIP dizgiye devredildi.' : 'DIP ara stok bakiyesine eklendi.'}`,
+        title: fireVal > 0 ? 'SMD Tamamlandı - Fire Ayrıldı' : (secenek === 'direkt' ? 'SMD Tamamlandı - DIP Devri' : 'SMD Tamamlandı - DIP Ara Stoğa Alındı'),
+        body: `${order.takip_kodu} - ${ozet}.${fireNot ? ` Not: ${fireNot}` : ''} ${secenek === 'direkt' ? 'Doğrudan DIP dizgiye devredildi.' : 'DIP ara stok bakiyesine eklendi.'}`,
         actor: currentUser.fullName || currentUser.email,
       });
+      setSmdSaglam((p) => { const n = { ...p }; delete n[order.id]; return n; });
+      setSmdFire((p) => { const n = { ...p }; delete n[order.id]; return n; });
+      setSmdFireNot((p) => { const n = { ...p }; delete n[order.id]; return n; });
       await onReload();
     } catch (err: any) {
       onShowToast(err?.message || 'SMD tamamlama kaydedilemedi.', 'error');
@@ -1907,6 +1926,11 @@ export const KartDizgiScreen: React.FC<Props> = ({
                           {formatDateTime(adim.zaman)}
                           {adim.yapan ? ` · ${dizgiFirmaAdi(adim.yapan)}` : ''}
                         </div>
+                        {(adim.fire_adet ?? 0) > 0 && (
+                          <div className="text-[10px] font-semibold text-amber-300">
+                            {adim.saglam_adet != null ? `${adim.saglam_adet} sağlam` : ''}{adim.saglam_adet != null ? ', ' : ''}{adim.fire_adet} arızalı/fire
+                          </div>
+                        )}
                         {adim.not && <div className="text-[10px] italic text-gray-400">"{adim.not}"</div>}
                       </li>
                     ))}
@@ -1968,32 +1992,58 @@ export const KartDizgiScreen: React.FC<Props> = ({
                 >
                   <Printer className="h-3.5 w-3.5" /> Etiket Yazdır
                 </button>
-                {detayOrder && canExecuteSmd && detayOrder.durum === 'smd_diziliyor' && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setOnayTarget({
-                          baslik: 'Emin misiniz?',
-                          aciklama: `${detayOrder.takip_kodu} doğrudan DIP dizgiye devredilecek; DIP ara stok bakiyesine eklenmeyecek.`,
-                          onayla: () => void handleSmdTamamla(detayOrder, 'direkt'),
-                        })
-                      }
-                      disabled={smdBusyId === detayOrder.id}
-                      className={btnPrimary}
-                    >
-                      <Truck className="h-3.5 w-3.5" /> Direkt DIP
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleSmdTamamla(detayOrder, 'ara_stok')}
-                      disabled={smdBusyId === detayOrder.id}
-                      className={btnSecondary}
-                    >
-                      <Layers3 className="h-3.5 w-3.5" /> Ara Stoğa Al
-                    </button>
-                  </>
-                )}
+                {detayOrder && canExecuteSmd && detayOrder.durum === 'smd_diziliyor' && (() => {
+                  const sagHam = smdSaglam[detayOrder.id];
+                  const fireHam = smdFire[detayOrder.id];
+                  const sagVal = sagHam === undefined || sagHam === '' ? detayOrder.adet : Math.max(0, Math.trunc(Number(sagHam) || 0));
+                  const fireVal = fireHam === undefined || fireHam === '' ? 0 : Math.max(0, Math.trunc(Number(fireHam) || 0));
+                  const toplamOk = sagVal + fireVal === detayOrder.adet && sagVal > 0;
+                  const fireNot = (smdFireNot[detayOrder.id] || '').trim();
+                  const fireNotOk = !(fireVal > 0 && !fireNot);
+                  const disabled = smdBusyId === detayOrder.id || !toplamOk || !fireNotOk;
+                  return (
+                    <div className="w-full space-y-2 border-t border-gray-700/60 pt-2">
+                      <div className="text-[10px] font-bold text-gray-300">SMD Tamamlama (Sağlam / Fire)</div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="inline-flex items-center gap-2 rounded-lg border border-gray-700 bg-[#111317] px-2 py-1.5 text-[11px] text-gray-200">
+                          <span className="text-[10px] uppercase tracking-wide text-gray-400">Sağlam</span>
+                          <input type="number" min={1} max={detayOrder.adet} value={sagHam ?? String(detayOrder.adet)}
+                            onChange={(e) => {
+                              const v = e.target.value; const n = v === '' ? NaN : Math.max(0, Math.trunc(Number(v) || 0));
+                              setSmdSaglam((p) => ({ ...p, [detayOrder.id]: v }));
+                              if (v !== '' && !Number.isNaN(n)) setSmdFire((p) => ({ ...p, [detayOrder.id]: String(Math.max(0, detayOrder.adet - n)) }));
+                            }}
+                            className="w-16 rounded border border-gray-600 bg-[#0B0D10] px-1.5 py-1 text-center font-mono text-xs text-white" />
+                        </label>
+                        <label className="inline-flex items-center gap-2 rounded-lg border border-gray-700 bg-[#111317] px-2 py-1.5 text-[11px] text-gray-200">
+                          <span className="text-[10px] uppercase tracking-wide text-gray-400">Arızalı/Fire</span>
+                          <input type="number" min={0} max={detayOrder.adet} value={fireHam ?? '0'}
+                            onChange={(e) => {
+                              const v = e.target.value; const n = v === '' ? NaN : Math.max(0, Math.trunc(Number(v) || 0));
+                              setSmdFire((p) => ({ ...p, [detayOrder.id]: v }));
+                              if (v !== '' && !Number.isNaN(n)) setSmdSaglam((p) => ({ ...p, [detayOrder.id]: String(Math.max(0, detayOrder.adet - n)) }));
+                            }}
+                            className="w-16 rounded border border-gray-600 bg-[#0B0D10] px-1.5 py-1 text-center font-mono text-xs text-white" />
+                        </label>
+                        <span className="text-[10px] text-gray-400">/ Paket: {detayOrder.adet}</span>
+                      </div>
+                      {fireVal > 0 && (
+                        <input value={smdFireNot[detayOrder.id] ?? ''} onChange={(e) => setSmdFireNot((p) => ({ ...p, [detayOrder.id]: e.target.value }))}
+                          placeholder="Arıza / fire notu (zorunlu)" className="w-full rounded-lg border border-amber-500/40 bg-[#111317] px-2 py-2 text-[11px] text-gray-100 placeholder:text-gray-500" />
+                      )}
+                      {!toplamOk && <div className="text-[10px] font-semibold text-rose-400">Sağlam + arızalı/fire = paket adedi olmalı (sağlam &gt; 0).</div>}
+                      {fireVal > 0 && !fireNotOk && <div className="text-[10px] font-semibold text-amber-300">Arızalı/fire için not zorunlu.</div>}
+                      <div className="flex flex-wrap gap-2">
+                        <button type="button" disabled={disabled}
+                          onClick={() => setOnayTarget({ baslik: 'Emin misiniz?', aciklama: `${detayOrder.takip_kodu}: ${sagVal} sağlam / ${fireVal} fire. Doğrudan DIP'e devredilecek.`, onayla: () => void handleSmdTamamla(detayOrder, 'direkt') })}
+                          className={btnPrimary}><Truck className="h-3.5 w-3.5" /> Direkt DIP</button>
+                        <button type="button" disabled={disabled} onClick={() => void handleSmdTamamla(detayOrder, 'ara_stok')} className={btnSecondary}>
+                          <Layers3 className="h-3.5 w-3.5" /> Ara Stoğa Al
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
                 {detayOrder && isStokAdmin && detayOrder.durum === 'ewatt_devredildi' && (
                   <button
                     type="button"

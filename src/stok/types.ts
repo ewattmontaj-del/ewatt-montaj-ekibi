@@ -243,6 +243,9 @@ export interface DizgiGecmisAdimi {
   asama: string;
   not?: string | null;
   yapan?: string | null;
+  /** v35: SMD tamamlama sırasında girilen sağlam/fire adetleri (varsa). */
+  saglam_adet?: number | null;
+  fire_adet?: number | null;
 }
 
 /**
@@ -299,6 +302,9 @@ export interface StokDizgi {
   kk_kabul_adet?: number | null;
   kk_red_adet?: number | null;
   kk_red_notu?: string | null;
+  /** v35: SMD tamamlama sağlam/fire ayrımı (eski kayıtlarda null/0). */
+  smd_saglam_adet?: number | null;
+  smd_fire_adet?: number | null;
   durum_gecmisi: DizgiGecmisAdimi[] | null;
   created_at: string;
   updated_at?: string;
@@ -369,6 +375,9 @@ export interface DizgiPortalKayit {
   kk_kabul_adet?: number | null;
   kk_red_adet?: number | null;
   kk_red_notu?: string | null;
+  /** v35: SMD tamamlama sağlam/fire ayrımı. */
+  smd_saglam_adet?: number | null;
+  smd_fire_adet?: number | null;
   durum?: string | null;
   firma_sorumlu?: string | null;
   created_at?: string | null;

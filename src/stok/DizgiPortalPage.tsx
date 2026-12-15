@@ -44,7 +44,7 @@ import {
   startNotificationSync,
   type NotificationAudience,
 } from '../lib/appNotifications';
-import { notificationUnit } from '../lib/roles';
+import { isDipRole, isSmdRole, notificationUnit, normalizeRole } from '../lib/roles';
 import { formatDateTimeTR } from '../utils/dateFormat';
 import { normalizeSerialSearch } from '../utils/serialNormalize';
 import { testBildirimGonder } from '../../utils/bildirim';
@@ -330,6 +330,10 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
   const [notlar, setNotlar] = useState<Record<string, string>>({});
   /** `smd_ara_stokta` paketlerinde DIP'e alınacak kısmi adet. */
   const [dipAdetler, setDipAdetler] = useState<Record<string, string>>({});
+  /** v35: SMD tamamlama sırasında girilen sağlam/fire/not değerleri. */
+  const [smdSaglam, setSmdSaglam] = useState<Record<string, string>>({});
+  const [smdFire, setSmdFire] = useState<Record<string, string>>({});
+  const [smdFireNot, setSmdFireNot] = useState<Record<string, string>>({});
   const [izinDurumu, setIzinDurumu] = useState('');
   const [bildirimPanel, setBildirimPanel] = useState(false);
   const [bildirimVersion, setBildirimVersion] = useState(0);
@@ -354,6 +358,10 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
   const koyu = tema === 'dark';
   /** Bu oturumun bildirim birimi (smd / dip / dizgi / montaj / yonetici). */
   const bildirimKapsami: NotificationAudience = user ? notificationUnit(user.role) : 'dizgi';
+  const rolNorm = normalizeRole(user?.role);
+  const isSmdOnly = isSmdRole(rolNorm);
+  const isDipOnly = isDipRole(rolNorm);
+  const portalModu: 'smd' | 'dip' | 'full' = isSmdOnly ? 'smd' : isDipOnly ? 'dip' : 'full';
 
   useEffect(() => {
     if (theme) {
@@ -469,7 +477,7 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
       .includes(aramaMetni);
   };
 
-  const paketler = useMemo(
+  const paketlerTum = useMemo(
     () =>
       kayitlar.filter(
         (k) =>
@@ -481,18 +489,34 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
       ),
     [kayitlar, aramaMetni]
   );
-  const araStoklar = useMemo(
-    () =>
-      kayitlar.filter(
-        (k) =>
-          k.kayit_turu === 'ara_stok' &&
-          Number(k.adet) > 0 &&
-          `${k.takip_kodu || ''} ${k.part_ad} ${k.part_kod || ''}`
-            .toLocaleLowerCase('tr')
-            .includes(aramaMetni)
-      ),
-    [kayitlar, aramaMetni]
-  );
+  // Rol bazlı görünüm: SMD sadece SMD aşamalarını (ara stoğa alınanlar aktif listeden çıkar),
+  // DIP sadece DIP aşamalarını görür. Eski 'dizgi'/admin tam görünümü korur.
+  const paketler = useMemo(() => {
+    if (portalModu === 'smd') {
+      return paketlerTum.filter((p) => ['gonderildi', 'smd_teslim_alindi', 'smd_diziliyor'].includes(String(p.durum || '')));
+    }
+    if (portalModu === 'dip') {
+      return paketlerTum.filter((p) => ['smd_ara_stokta', 'dip_devredildi', 'dip_diziliyor'].includes(String(p.durum || '')));
+    }
+    return paketlerTum;
+  }, [paketlerTum, portalModu]);
+  const smdAraStogaGonderilenler = useMemo(() => {
+    if (portalModu !== 'smd') return [] as (DizgiPortalKayit & { kayit_turu: 'paket' })[];
+    return paketlerTum
+      .filter((p) => p.durum === 'smd_ara_stokta')
+      .sort((a, b) => String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')));
+  }, [paketlerTum, portalModu]);
+  const araStoklar = useMemo(() => {
+    if (portalModu === 'smd') return [] as (DizgiPortalKayit & { kayit_turu: 'ara_stok' })[];
+    return kayitlar.filter(
+      (k) =>
+        k.kayit_turu === 'ara_stok' &&
+        Number(k.adet) > 0 &&
+        `${k.takip_kodu || ''} ${k.part_ad} ${k.part_kod || ''}`
+          .toLocaleLowerCase('tr')
+          .includes(aramaMetni)
+    ) as (DizgiPortalKayit & { kayit_turu: 'ara_stok' })[];
+  }, [kayitlar, aramaMetni, portalModu]);
   const enYuksekAraStok = useMemo(
     () => Math.max(1, ...araStoklar.map((k) => Number(k.adet || 0))),
     [araStoklar]
@@ -703,26 +727,102 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
             <CheckCircle2 className="h-4 w-4" /> SMD Dizgiyi Başlat
           </button>
         );
-      case 'smd_diziliyor':
+      case 'smd_diziliyor': {
+        const sagHam = smdSaglam[anahtar];
+        const fireHam = smdFire[anahtar];
+        const sagVal = sagHam === undefined || sagHam === '' ? p.adet : Math.max(0, Math.trunc(Number(sagHam) || 0));
+        const fireVal = fireHam === undefined || fireHam === '' ? 0 : Math.max(0, Math.trunc(Number(fireHam) || 0));
+        const toplamGecerli = sagVal + fireVal === p.adet && sagVal > 0 && fireVal >= 0;
+        const fireNot = (smdFireNot[anahtar] ?? not ?? '').trim();
+        const fireNotGerekli = fireVal > 0 && !fireNot;
+        const devreDisiSmd = devreDisi || !toplamGecerli || fireNotGerekli;
+        const ozetSonuc = fireVal > 0
+          ? `${p.adet} adet -> ${sagVal} sağlam ara stoğa, ${fireVal} arızalı/fire`
+          : `${p.adet} adet -> ${sagVal} sağlam ara stoğa`;
         return (
-          <button
-            type="button"
-            className={btn}
-            disabled={devreDisi}
-            onClick={() => void calistir(
-              anahtar,
-              () => tamamlaDizgiSmd(token, 'ara_stok', not),
-              `${p.takip_kodu} DIP ara stoğa alındı.`,
-              {
-                target: 'dip',
-                title: 'SMD Tamamlandı — DIP Ara Stoğa Aktarıldı',
-                body: `${ozet} · SMD tamamlandı, DIP dizgi bekliyor.`,
-              }
+          <div className="flex min-w-0 flex-col gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <label className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-3 text-xs font-bold ${koyu ? 'border-slate-600 bg-slate-800 text-slate-200' : 'border-slate-300 bg-white text-slate-700'}`}>
+                <span className="whitespace-nowrap text-[10px] uppercase tracking-wide opacity-80">Sağlam</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={p.adet}
+                  inputMode="numeric"
+                  value={sagHam ?? String(p.adet)}
+                  onChange={(event) => {
+                    const v = event.target.value;
+                    const n = v === '' ? NaN : Math.max(0, Math.trunc(Number(v) || 0));
+                    setSmdSaglam((prev) => ({ ...prev, [anahtar]: v }));
+                    if (v !== '' && !Number.isNaN(n)) {
+                      setSmdFire((prev) => ({ ...prev, [anahtar]: String(Math.max(0, p.adet - n)) }));
+                    }
+                  }}
+                  aria-label={`${p.takip_kodu} sağlam adet`}
+                  className={`w-16 min-w-0 rounded-lg border px-2 py-1 text-center font-mono text-sm font-black tabular-nums outline-none ${koyu ? 'border-slate-600 bg-slate-900 text-white' : 'border-slate-300 bg-slate-50 text-slate-900'}`}
+                />
+              </label>
+              <label className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-3 text-xs font-bold ${koyu ? 'border-slate-600 bg-slate-800 text-slate-200' : 'border-slate-300 bg-white text-slate-700'}`}>
+                <span className="whitespace-nowrap text-[10px] uppercase tracking-wide opacity-80">Arızalı/Fire</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={p.adet}
+                  inputMode="numeric"
+                  value={fireHam ?? '0'}
+                  onChange={(event) => {
+                    const v = event.target.value;
+                    const n = v === '' ? NaN : Math.max(0, Math.trunc(Number(v) || 0));
+                    setSmdFire((prev) => ({ ...prev, [anahtar]: v }));
+                    if (v !== '' && !Number.isNaN(n)) {
+                      setSmdSaglam((prev) => ({ ...prev, [anahtar]: String(Math.max(0, p.adet - n)) }));
+                    }
+                  }}
+                  aria-label={`${p.takip_kodu} arızalı/fire adet`}
+                  className={`w-16 min-w-0 rounded-lg border px-2 py-1 text-center font-mono text-sm font-black tabular-nums outline-none ${koyu ? 'border-slate-600 bg-slate-900 text-white' : 'border-slate-300 bg-slate-50 text-slate-900'}`}
+                />
+              </label>
+              <span className={`text-[10px] font-semibold ${altMetin}`}>/ Paket: {p.adet}</span>
+            </div>
+            {fireVal > 0 && (
+              <input
+                value={smdFireNot[anahtar] ?? ''}
+                onChange={(event) => setSmdFireNot((prev) => ({ ...prev, [anahtar]: event.target.value }))}
+                placeholder="Arıza / fire notu (zorunlu)"
+                aria-label={`${p.takip_kodu} arıza/fire notu`}
+                className={`min-h-[44px] w-full rounded-xl border px-3 text-xs outline-none ${koyu ? 'border-amber-500/40 bg-slate-900 text-slate-100 placeholder:text-slate-500' : 'border-amber-300 bg-amber-50 text-slate-800 placeholder:text-slate-400'}`}
+              />
             )}
-          >
-            <Layers3 className="h-4 w-4" /> SMD Tamamlandı → DIP Ara Stoğa Aktar
-          </button>
+            {!toplamGecerli && (
+              <div className={`text-[11px] font-semibold ${koyu ? 'text-rose-300' : 'text-rose-600'}`}>
+                Sağlam + arızalı/fire toplamı paket adedine eşit olmalı (ve sağlam &gt; 0).
+              </div>
+            )}
+            {fireNotGerekli && (
+              <div className={`text-[11px] font-semibold ${koyu ? 'text-amber-300' : 'text-amber-700'}`}>
+                Arızalı/fire adedi girildiğinde not zorunludur.
+              </div>
+            )}
+            <button
+              type="button"
+              className={btn}
+              disabled={devreDisiSmd}
+              onClick={() => void calistir(
+                anahtar,
+                () => tamamlaDizgiSmd(token, 'ara_stok', fireNot || not || null, sagVal, fireVal),
+                `${p.takip_kodu}: ${ozetSonuc}.`,
+                {
+                  target: 'dip',
+                  title: fireVal > 0 ? 'SMD Tamamlandı - Fire Ayrıldı' : 'SMD Tamamlandı - DIP Ara Stoğa Aktarıldı',
+                  body: `${ozet} - ${ozetSonuc}.${fireNot ? ` Not: ${fireNot}` : ''}`,
+                }
+              )}
+            >
+              <Layers3 className="h-4 w-4" /> SMD Tamamlandı → DIP Ara Stoğa Aktar
+            </button>
+          </div>
         );
+      }
       case 'smd_ara_stokta': {
         const ham = dipAdetler[anahtar];
         const secilen = ham === undefined || ham === '' ? p.adet : Math.trunc(Number(ham) || 0);
@@ -1147,8 +1247,12 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
           </div>
         )}
 
-        <section aria-label="DIP Ara Stok & Süreç Özeti" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {istatistikler.map((kutu) => {
+        <section aria-label="DIP Ara Stok & Süreç Özeti" className={`grid grid-cols-2 gap-3 ${portalModu === 'full' ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
+          {istatistikler.filter((k) => {
+            if (portalModu === 'smd') return ['smd', 'tamamlandi'].includes(k.anahtar);
+            if (portalModu === 'dip') return ['dip', 'kk', 'araStok'].includes(k.anahtar);
+            return true;
+          }).map((kutu) => {
             const secili = hizliFiltre === kutu.anahtar;
             return (
               <button
@@ -1222,6 +1326,45 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
 
         {hizliFiltre === 'hepsi' && (
         <>
+        {portalModu === 'smd' && (
+        <section className={kart}>
+          <div className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3.5 ${koyu ? 'border-slate-700/70' : 'border-slate-200'}`}>
+            <div>
+              <h2 className={`text-sm font-black sm:text-base ${metin}`}>Ara Stoğa Gönderilenler ✓</h2>
+              <p className={`mt-0.5 text-[11px] ${altMetin}`}>SMD tamamlanıp DIP ara stoğa aktarılan işler (bilgi amaçlı).</p>
+            </div>
+            <span className={`rounded-lg px-2 py-1 text-[10px] font-bold tabular-nums ${koyu ? 'bg-emerald-500/15 text-emerald-300' : 'bg-emerald-50 text-emerald-700'}`}>
+              {smdAraStogaGonderilenler.length} paket
+            </span>
+          </div>
+          {smdAraStogaGonderilenler.length === 0 ? (
+            <p className={`px-4 py-8 text-center text-xs ${altMetin}`}>Henüz ara stoğa gönderilen iş yok.</p>
+          ) : (
+            <div className="divide-y divide-slate-700/20">
+              {smdAraStogaGonderilenler.map((p) => {
+                const sag = p.smd_saglam_adet ?? p.saglam_adet;
+                const fire = Number(p.smd_fire_adet || 0);
+                return (
+                  <div key={p.id} className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 ${koyu ? 'hover:bg-slate-800/40' : 'hover:bg-slate-50'}`}>
+                    <div className="min-w-0">
+                      <div className={`text-xs font-black ${metin}`}>{p.takip_kodu || '-'} <span className={`font-semibold ${altMetin}`}>· {p.part_ad}{p.part_kod ? ` (undefined)` : ''}</span></div>
+                      <div className={`mt-0.5 text-[11px] ${altMetin}`}>
+                        {fire > 0
+                          ? `${p.adet} adet → ${sag ?? (p.adet - fire)} sağlam ara stoğa, ${fire} arızalı/fire`
+                          : `${p.adet} adet → ara stoğa gönderildi`}
+                      </div>
+                    </div>
+                    <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-black ${koyu ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Ara stoğa gönderildi
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+        )}
+        {portalModu !== 'smd' && (
         <section className={kart}>
           <div className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3.5 ${koyu ? 'border-slate-700/70' : 'border-slate-200'}`}>
             <div>
@@ -1304,11 +1447,12 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
             </div>
           )}
         </section>
+        )}
 
         <section className={kart}>
           <div className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3.5 ${koyu ? 'border-slate-700/70' : 'border-slate-200'}`}>
             <div>
-              <h2 className={`text-sm font-black sm:text-base ${metin}`}>Aktif Dizgi Paketleri</h2>
+              <h2 className={`text-sm font-black sm:text-base ${metin}`}>{portalModu === 'dip' ? 'DIP Dizgi İşleri' : portalModu === 'smd' ? 'SMD Aktif İşler' : 'Aktif Dizgi Paketleri'}</h2>
               <p className={`mt-0.5 text-[11px] ${altMetin}`}>SMD ve DIP adımları canlı olarak yansır.</p>
             </div>
             <span className={`rounded-lg px-2 py-1 text-[10px] font-bold tabular-nums ${koyu ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>
