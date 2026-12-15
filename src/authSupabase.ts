@@ -140,11 +140,19 @@ export async function registerSupabase(payload: {
   });
 
   if (error) {
-    let msg = error.message;
-    if (msg === 'User already registered') {
-      msg = 'Bu e-posta ile zaten bir hesap var. Giriş yapmayı deneyin.';
+    const raw = (error.message || '').trim();
+    const lower = raw.toLowerCase();
+    const alreadyRegistered =
+      lower.includes('already registered') || lower.includes('already exists');
+    if (alreadyRegistered) {
+      throw new Error('Bu e-posta ile zaten bir hesap var. Giriş yapmayı deneyin.');
     }
-    throw new Error(msg);
+    // Veritabanı/trigger veya beklenmeyen hatalarda gerçek mesajı göster (körleştirme yok).
+    throw new Error(
+      raw
+        ? `Kayıt oluşturulamadı: ${raw}`
+        : 'Kayıt işlemi başarısız oldu. Lütfen tekrar deneyin.'
+    );
   }
 
   // Aynı e-posta zaten varsa Supabase sıralama amaçlı boş "identities" döndürür.

@@ -228,10 +228,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
 
         {/* Error message */}
         {error && (
-          <div
-            style={{ display: /supabase/i.test(error || '') ? 'none' : undefined }}
-            className="m-5 mb-0 p-3.5 bg-red-950/80 border border-red-500/60 text-red-200 text-xs sm:text-sm font-bold rounded-xl"
-          >
+          <div className="m-5 mb-0 p-3.5 bg-red-950/80 border border-red-500/60 text-red-200 text-xs sm:text-sm font-bold rounded-xl">
             {error}
           </div>
         )}

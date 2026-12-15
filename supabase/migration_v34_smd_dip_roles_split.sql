@@ -159,9 +159,14 @@ BEGIN
       NEW.EMAIL,
       COALESCE(NEW.RAW_USER_META_DATA->>'FULL_NAME', ''),
       CASE
-        WHEN COALESCE(NEW.RAW_USER_META_DATA->>'ROLE', 'MONTAJ EKIBI') IN ('MONTAJ EKIBI', 'MÜDÜR', 'DIZGI', 'SMD', 'DIP')
-          THEN COALESCE(NEW.RAW_USER_META_DATA->>'ROLE', 'MONTAJ EKIBI')
-        ELSE 'MONTAJ EKIBI'
+        WHEN UPPER(TRIM(COALESCE(NEW.RAW_USER_META_DATA->>'ROLE', ''))) IN ('MONTAJ EKIBI', 'MÜDÜR', 'DIZGI', 'SMD', 'DIP')
+          THEN CASE
+            -- Kanonik (küçük harf) rol değerlerini koru; görünen etiketleri aynen sakla.
+            WHEN LOWER(TRIM(COALESCE(NEW.RAW_USER_META_DATA->>'ROLE', ''))) IN ('dizgi', 'smd', 'dip')
+              THEN LOWER(TRIM(NEW.RAW_USER_META_DATA->>'ROLE'))
+            ELSE COALESCE(NEW.RAW_USER_META_DATA->>'ROLE', 'Montaj Ekibi')
+          END
+        ELSE 'Montaj Ekibi'
       END,
       NEW.RAW_USER_META_DATA->>'AVATAR',
       'PENDING',
