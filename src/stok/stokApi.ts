@@ -7,7 +7,12 @@
 // stok_parts.stok alanına uygulamadan doğrudan yazılmaz.
 import { supabase } from '../supabaseClient';
 import { getCurrentUser } from '../authService';
-import { assertDizgiExecutionAccess, assertStokAdmin } from './permissions';
+import { 
+  assertDizgiExecutionAccess, 
+  assertStokAdmin, 
+  assertSmdExecutionAccess, 
+  assertDipExecutionAccess 
+} from './permissions';
 import {
   BottleneckPart,
   BulkDeviceExitResult,
@@ -169,12 +174,31 @@ function requireStokAdmin(): void {
 
 /**
  * ?dizgi=TOKEN gibi oturumsuz bağlantılar, stok admini ve onaylı Dizgi
- * Atölyesi hesabı SMD/DIP adımlarını ilerletebilir. QC ve ara stok çekme
- * `requireStokAdmin()` ile admin'de kalır.
+ * Atölyesi hesabı (eski genel atölye) SMD/DIP adımlarını ilerletebilir.
+ * Yeni SMD/DIP rolleri kendi aşamalarını ilerletir.
+ * QC ve ara stok çekme `requireStokAdmin()` ile admin'de kalır.
  */
 function requireDizgiStepAccess(): void {
   const user = getCurrentUser();
   if (user) assertDizgiExecutionAccess(user);
+}
+
+/**
+ * SMD Atölyesi yetkisi: stok admin, SMD step user veya eski Dizgi step user.
+ * SMD aşamalarını (teslim alma, dizgi başlatma, tamamlama) ilerletmek için.
+ */
+function requireSmdStepAccess(): void {
+  const user = getCurrentUser();
+  if (user) assertSmdExecutionAccess(user);
+}
+
+/**
+ * DIP Dizgi yetkisi: stok admin, DIP step user veya eski Dizgi step user.
+ * DIP aşamalarını (teslim alma, dizgi başlatma, tamamlama/KK'ya gönderme) ilerletmek için.
+ */
+function requireDipStepAccess(): void {
+  const user = getCurrentUser();
+  if (user) assertDipExecutionAccess(user);
 }
 
 /**
@@ -1396,7 +1420,21 @@ export async function updateDizgiPublic(
   adet?: number | null,
   aktarimNo?: number | null
 ): Promise<DizgiPublicKayit> {
-  requireDizgiStepAccess();
+  // Hedef aşamaya göre yetki kontrolü:
+  // SMD aşamaları (sira <= 2): SMD yetkisi
+  // DIP aşamaları (siira >= 3): DIP yetkisi
+  // Eski 'dizgi' rolü her ikisini de kapsar (requireDizgiStepAccess)
+  const smdDurumlari: DizgiDurumu[] = ['smd_teslim_alindi', 'smd_diziliyor'];
+  const dipDurumlari: DizgiDurumu[] = ['dip_devredildi', 'dip_diziliyor', 'ewatt_devredildi'];
+  
+  if (smdDurumlari.includes(durum)) {
+    requireSmdStepAccess();
+  } else if (dipDurumlari.includes(durum)) {
+    requireDipStepAccess();
+  } else {
+    requireDizgiStepAccess();
+  }
+  
   const { data, error } = await supabase.rpc('stok_dizgi_public_update', {
     p_token: token.trim(),
     p_durum: durum,
@@ -1458,7 +1496,7 @@ export async function tamamlaDizgiSmd(
   secenek: 'direkt' | 'ara_stok',
   not?: string | null
 ): Promise<DizgiPublicKayit> {
-  requireDizgiStepAccess();
+  requireSmdStepAccess();
   const { data, error } = await supabase.rpc('stok_dizgi_smd_tamamla', {
     p_token: token.trim(),
     p_secenek: secenek,
@@ -1533,11 +1571,12 @@ export interface DizgiAraStokCekInput {
   dizgiId?: string | null;
 }
 
-/** Admin: ara stoktan seçilen adedi düşer ve canlı DIP iş paketi açar. */
+/** DIP yetkisi: ara stoktan seçilen adedi düşer ve canlı DIP iş paketi açar.
+ *  Stok Admin, DIP Atölyesi ve eski Dizgi Atölyesi (geri uyumluluk) erişebilir. */
 export async function cekDizgiAraStok(
   input: DizgiAraStokCekInput
 ): Promise<DizgiAraStokCekSonucu> {
-  requireStokAdmin();
+  requireDipStepAccess();
   const adet = Math.trunc(Number(input.adet) || 0);
   if (adet <= 0) throw new Error('Çekilecek adet 0’dan büyük olmalıdır.');
   const { data, error } = await supabase.rpc('stok_dizgi_ara_stok_cek', {

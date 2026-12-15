@@ -26,8 +26,11 @@ import {
   KeyRound,
   CheckCircle2,
   Send,
-  ArrowLeft
+  ArrowLeft,
+  Cpu
 } from 'lucide-react';
+import { CustomSelect } from './CustomSelect';
+import { ROLE_OPTIONS } from '../lib/roles';
 
 interface AuthScreenProps {
   onAuthSuccess: (user: AppUser, status: 'approved' | 'pending') => void;
@@ -467,65 +470,25 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
 
               {/* Görevi */}
               <div>
-                <label className="block text-xs font-bold text-gray-300 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-                  <Briefcase className="w-4 h-4 text-[#2D9CDB]" />
-                  Görevi <span className="text-red-400">*</span>
-                </label>
-                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 sm:gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setRole('Montaj Ekibi')}
-                    className={`min-w-0 rounded-xl border p-2 text-left transition-all cursor-pointer sm:p-3 ${
-                      role === 'Montaj Ekibi'
-                        ? 'border-[#2ED9A0] bg-[#1a3158] text-[#2ED9A0]'
-                        : 'border-gray-700 bg-[#0e1b33] text-gray-300 hover:bg-[#13233F]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1 font-bold text-[10px] sm:text-xs">
-                      <span className="flex min-w-0 items-center gap-1 sm:gap-1.5">
-                        <Wrench className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate">Montaj Ekibi</span>
-                      </span>
-                      {role === 'Montaj Ekibi' && <Check className="h-4 w-4 shrink-0 stroke-[3]" />}
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setRole('Müdür')}
-                    className={`min-w-0 rounded-xl border p-2 text-left transition-all cursor-pointer sm:p-3 ${
-                      role === 'Müdür' || role === 'Yönetici'
-                        ? 'border-[#2D9CDB] bg-[#1a3158] text-[#2D9CDB]'
-                        : 'border-gray-700 bg-[#0e1b33] text-gray-300 hover:bg-[#13233F]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1 font-bold text-[10px] sm:text-xs">
-                      <span className="flex min-w-0 items-center gap-1 sm:gap-1.5">
-                        <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate">Müdür / Yönetici</span>
-                      </span>
-                      {(role === 'Müdür' || role === 'Yönetici') && <Check className="h-4 w-4 shrink-0 stroke-[3]" />}
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setRole('dizgi')}
-                    className={`min-w-0 rounded-xl border p-2 text-left transition-all cursor-pointer sm:p-3 ${
-                      role === 'dizgi'
-                        ? 'border-[#8B5CF6] bg-[#1a3158] text-[#B79CFF]'
-                        : 'border-gray-700 bg-[#0e1b33] text-gray-300 hover:bg-[#13233F]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1 font-bold text-[10px] sm:text-xs">
-                      <span className="flex min-w-0 items-center gap-1 sm:gap-1.5">
-                        <CircuitBoard className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate">Dizgi Atölyesi</span>
-                      </span>
-                      {role === 'dizgi' && <Check className="h-4 w-4 shrink-0 stroke-[3]" />}
-                    </div>
-                  </button>
-                </div>
+                <CustomSelect
+                  label="Görevi"
+                  required
+                  value={role}
+                  onChange={(value) => setRole(value as UserRole)}
+                  placeholder="Görev seçiniz..."
+                  options={ROLE_OPTIONS.map((opt) => ({
+                    value: opt.value,
+                    label: opt.label,
+                    icon:
+                      opt.value === 'Montaj Ekibi' ? <Wrench className="w-4 h-4" /> :
+                      opt.value === 'Müdür' ? <ShieldCheck className="w-4 h-4" /> :
+                      opt.value === 'dizgi' ? <CircuitBoard className="w-4 h-4" /> :
+                      opt.value === 'smd' ? <Cpu className="w-4 h-4" /> :
+                      opt.value === 'dip' ? <Layers3 className="w-4 h-4" /> :
+                      null
+                  }))}
+                  icon={<Briefcase className="w-4 h-4 text-[#2D9CDB]" />}
+                />
               </div>
 
               {/* Submit */}

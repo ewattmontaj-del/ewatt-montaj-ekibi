@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   BarChart3,
@@ -20,7 +20,12 @@ import {
 } from 'lucide-react';
 import { AppUser } from '../types';
 import { normalizeSerialSearch } from '../utils/serialNormalize';
-import { isDizgiExecutionUser, isStokAdminUser } from './permissions';
+import { 
+  isSmdExecutionUser, 
+  isDipExecutionUser, 
+  isDizgiExecutionUser, 
+  isStokAdminUser 
+} from './permissions';
 import { notifyApp } from '../lib/appNotifications';
 import { playNotificationSound } from '../notifications';
 import {
@@ -44,6 +49,7 @@ import {
   olusturDizgiUretimTalebi,
   onaylaDizgiKk,
   tamamlaDizgiSmd,
+  updateDizgiPublic,
 } from './stokApi';
 import {
   DIZGI_ALICI_BIRIM,
@@ -205,7 +211,9 @@ export const KartDizgiScreen: React.FC<Props> = ({
   onShowToast,
 }) => {
   const isStokAdmin = isStokAdminUser(currentUser);
-  const canExecuteSteps = isStokAdmin || isDizgiExecutionUser(currentUser);
+  const canExecuteSmd = isStokAdmin || isSmdExecutionUser(currentUser) || isDizgiExecutionUser(currentUser);
+  const canExecuteDip = isStokAdmin || isDipExecutionUser(currentUser) || isDizgiExecutionUser(currentUser);
+  const canExecuteKk = isStokAdmin; // KK yalnızca admin
   const [talepOpen, setTalepOpen] = useState(false);
   const [talep, setTalep] = useState({
     selection: '',
@@ -598,7 +606,8 @@ export const KartDizgiScreen: React.FC<Props> = ({
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}>
-                {tur === 'smd' && canExecuteSteps && order.durum === 'smd_diziliyor' && (
+                {/* SMD Aşaması: SMD Atölyesi / Dizgi Atölyesi (eski) / Admin */}
+                {tur === 'smd' && canExecuteSmd && order.durum === 'smd_diziliyor' && (
                   <>
                     <button
                       type="button"
@@ -624,7 +633,24 @@ export const KartDizgiScreen: React.FC<Props> = ({
                     </button>
                   </>
                 )}
-                {tur === 'kk' && isStokAdmin && order.durum === 'ewatt_devredildi' && (
+                {/* DIP Aşaması: DIP Dizgi / Dizgi Atölyesi (eski) / Admin */}
+                {tur === 'dip' && canExecuteDip && order.durum === 'dip_diziliyor' && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOnayTarget({
+                        baslik: 'Emin misiniz?',
+                        aciklama: `${order.takip_kodu} DIP tamamlandı; Kalite Kontrol (KK) aşamasına gönderilecek.`,
+                        onayla: () => void handleDipTamamla(order),
+                      })
+                    }
+                    className={btnPrimary}
+                  >
+                    <Truck className="h-3.5 w-3.5" /> DIP Tamamla → KK'ya Gönder
+                  </button>
+                )}
+                {/* KK Aşaması: Yalnızca Admin */}
+                {tur === 'kk' && canExecuteKk && order.durum === 'ewatt_devredildi' && (
                   <button type="button" onClick={() => openQc(order)} className={btnPrimary}>
                     <ShieldCheck className="h-3.5 w-3.5" /> Kalite Kontrol Yap
                   </button>
@@ -855,6 +881,26 @@ export const KartDizgiScreen: React.FC<Props> = ({
       onShowToast(err?.message || 'SMD tamamlama kaydedilemedi.', 'error');
     } finally {
       setSmdBusyId(null);
+    }
+  };
+
+  /** DIP Dizgi: DIP tamamla ve KK'ya gönder (ewatt_devredildi) */
+  const handleDipTamamla = async (order: StokDizgi) => {
+    try {
+      await updateDizgiPublic(order.public_token, 'ewatt_devredildi', 'DIP tamamlandı — Kalite Kontrole gönderildi.');
+      
+      onShowToast(`${order.takip_kodu} DIP tamamlandı, Kalite Kontrol (KK) aşamasına gönderildi.`, 'success');
+      notifyApp({
+        type: 'order',
+        category: 'dizgi',
+        target: 'kk',
+        title: 'DIP Tamamlandı — Kalite Kontrole Gönderildi',
+        body: `${order.takip_kodu} · ${order.adet} adet · KK onayı bekleniyor.`,
+        actor: currentUser.fullName || currentUser.email,
+      });
+      await onReload();
+    } catch (err: any) {
+      onShowToast(err?.message || 'DIP tamamlama kaydedilemedi.', 'error');
     }
   };
 
@@ -1426,7 +1472,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
                           <ShieldCheck className="w-3.5 h-3.5" /> Kalite Kontrol Yap
                         </button>
                       )}
-                      {canExecuteSteps && order.durum === 'smd_diziliyor' && (
+                      {canExecuteSmd && order.durum === 'smd_diziliyor' && (
                         <>
                           <button
                             type="button"
@@ -1902,7 +1948,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
             <div className="shrink-0 space-y-2 border-t border-gray-800 p-3">
               {detayOrder &&
                 !(
-                  (canExecuteSteps && detayOrder.durum === 'smd_diziliyor') ||
+                  (canExecuteSmd && detayOrder.durum === 'smd_diziliyor') ||
                   (isStokAdmin && detayOrder.durum === 'ewatt_devredildi')
                 ) && (
                   <p className="text-[10px] text-gray-500">
@@ -1922,7 +1968,7 @@ export const KartDizgiScreen: React.FC<Props> = ({
                 >
                   <Printer className="h-3.5 w-3.5" /> Etiket Yazdır
                 </button>
-                {detayOrder && canExecuteSteps && detayOrder.durum === 'smd_diziliyor' && (
+                {detayOrder && canExecuteSmd && detayOrder.durum === 'smd_diziliyor' && (
                   <>
                     <button
                       type="button"

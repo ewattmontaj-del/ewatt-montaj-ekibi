@@ -5,6 +5,8 @@ export const ROLE_OPTIONS = [
   { value: 'Montaj Ekibi', label: 'Montaj Ekibi' },
   { value: 'Müdür', label: 'Müdür / Yönetici' },
   { value: 'dizgi', label: 'Dizgi Atölyesi' },
+  { value: 'smd', label: 'SMD Atölyesi' },
+  { value: 'dip', label: 'DIP Dizgi' },
 ] as const;
 
 /** Bildirim hedeflemesinde kullanılan birim etiketi. */
