@@ -13,6 +13,7 @@ import {
   DEVICE_COLORS,
   isAksesuar,
   partTypeLabel,
+  partTypeTone,
   StokKoliTipi,
   StokModel,
   StokPart,
@@ -495,7 +496,7 @@ export const ProductionEntryPanel: React.FC<Props> = ({
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-bold text-white text-sm">{part?.ad || 'Parça bulunamadı'}</span>
                       {kod && <PartCodeBadge code={kod} />}
-                      {part && <Badge tone="blue">{partTypeLabel(part.tur)}</Badge>}
+                      {part && <Badge tone={partTypeTone(part.tur)}>{partTypeLabel(part.tur)}</Badge>}
                       {line.alternatif_part_id && <Badge tone="green">alternatif</Badge>}
                       {part?.renge_bagli && <Badge tone="amber">renk zorunlu</Badge>}
                       {line.manual && <Badge tone="amber">Elle değiştirildi</Badge>}

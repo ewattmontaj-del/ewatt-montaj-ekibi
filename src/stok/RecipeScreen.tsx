@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ListChecks, Plus, Save, Trash2 } from 'lucide-react';
 import { AppUser } from '../types';
-import { isAksesuar, partTypeLabel, PART_TYPES, PART_UNITS, StokModel, StokPart } from './types';
+import { isAksesuar, partTypeLabel, partTypeTone, PART_TYPES, PART_UNITS, StokModel, StokPart } from './types';
 import { isStokAdminUser } from './permissions';
 import { BomRow, createPart, saveBom } from './stokApi';
 import {

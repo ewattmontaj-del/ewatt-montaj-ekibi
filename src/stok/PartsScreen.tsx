@@ -3,7 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { AlertTriangle, PackagePlus, Pencil, Plus, Power, Search, Trash2 } from 'lucide-react';
 import { AppUser } from '../types';
 import { isStokAdminUser } from './permissions';
-import { isAksesuar, partTypeLabel, PART_TYPES, PART_UNITS, StokPart } from './types';
+import { isAksesuar, partTypeLabel, partTypeTone, PART_TYPES, PART_UNITS, StokPart } from './types';
 import {
   createPart,
   deletePart,
@@ -496,7 +496,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
                               {parcaGorunenAd(part)}
                             </span>
                             {kod && <PartCodeBadge code={kod} />}
-                            <Badge tone="blue">{partTypeLabel(part.tur)}</Badge>
+                            <Badge tone={partTypeTone(part.tur)}>{partTypeLabel(part.tur)}</Badge>
                             {metre !== null && <Badge tone="green">{metre} metre</Badge>}
                             {part.renge_bagli && <Badge tone="amber">renge bağlı</Badge>}
                             {!part.aktif && <Badge tone="red">pasif</Badge>}

@@ -1,4 +1,4 @@
-// Stok & üretim modülü tipleri.
+﻿// Stok & üretim modülü tipleri.
 // Tablo adları supabase/stok_schema.sql ile birebir aynıdır.
 
 export interface StokPart {
@@ -498,6 +498,8 @@ export const PART_TYPES = [
   'rfid',
   'koli',
   'etiket',
+  'donusturucu_7_4kw',
+  'donusturucu_22kw',
   'aksesuar',
   'diger',
 ];
@@ -516,23 +518,42 @@ export const PART_TYPE_LABELS: Record<string, string> = {
   rfid: 'RFID',
   koli: 'Koli',
   etiket: 'Etiket',
+  donusturucu_7_4kw: '7.4kW Dönüştürücü',
+  donusturucu_22kw: '22kW Dönüştürücü',
   aksesuar: 'Aksesuar (bağımsız satış)',
   diger: 'Diğer',
   // Geriye dönük / elle girilmiş olası değerler.
   kasa: 'Kasa',
   pcb: 'PCB',
   'diğer': 'Diğer',
+  '7.4kw dönüştürücü': '7.4kW Dönüştürücü',
+  '22kw dönüştürücü': '22kW Dönüştürücü',
+  '7.4kw donusturucu': '7.4kW Dönüştürücü',
+  '22kw donusturucu': '22kW Dönüştürücü',
 };
 
 /** DB'deki tür değerinden ekranda gösterilecek standart adı üretir. */
 export function partTypeLabel(tur: unknown): string {
   const raw = String(tur ?? '').trim();
-  if (!raw) return '—';
+  if (!raw) return '-';
   const anahtar = raw.toLocaleLowerCase('tr-TR');
   return PART_TYPE_LABELS[anahtar] || PART_TYPE_LABELS[raw] || raw;
 }
 
-/** Bağımsız satılan aksesuarlar reçete/üretim/koli akışlarından hariç tutulur. */
+/** Parça türüne göre rozet tonu (liste/özet ekranlarında tutarlı görünüm). */
+export function partTypeTone(
+  tur: unknown
+): 'green' | 'red' | 'amber' | 'blue' | 'gray' {
+  const raw = String(tur ?? '').trim().toLocaleLowerCase('tr-TR');
+  if (raw === 'donusturucu_7_4kw' || raw === 'donusturucu_22kw' || raw.includes('dönüştürücü') || raw.includes('donusturucu')) return 'green';
+  if (raw === 'kablo') return 'blue';
+  if (raw === 'kutu' || raw === 'kasa') return 'amber';
+  if (raw === 'devre' || raw === 'pcb') return 'blue';
+  if (raw === 'aksesuar') return 'gray';
+  if (raw === 'diger' || raw === 'diğer') return 'gray';
+  return 'blue';
+}
+
 export const isAksesuar = (part: { tur: string }): boolean => part.tur === 'aksesuar';
 
 export const PART_UNITS = ['adet', 'metre', 'kutu', 'paket', 'set', 'kg', 'litre'];
