@@ -22,8 +22,8 @@ interface CustomSelectProps {
 
 /**
  * Koyu/turkuaz temaya uygun özelleştirilebilir açılır seçim kutusu (Custom Select).
- * - Tıklandığında aşağı açılır
- * - Seçili öğe checkbox ile işaretlenir
+ * - Tıklandığında aşağı/aşağı veya yukarı açılır (alan yoksa yukarı)
+ * - Seçili öğe check ile işaretlenir
  * - Klavye navigasyonu (ArrowUp/Down, Enter, Escape) desteklenir
  * - Dışarı tıklayınca kapanır
  */
@@ -41,8 +41,10 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [focusedIndex, setFocusedIndex] = useState(-1);
+  const [openUpward, setOpenUpward] = useState(false);
   const selectRef = useRef<HTMLDivElement>(null);
   const optionsRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
 
   // Dışarı tıklayınca kapat
   useEffect(() => {
@@ -56,14 +58,27 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const openMenu = useCallback(() => {
+    const rect = buttonRef.current?.getBoundingClientRect();
+    if (rect) {
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const spaceAbove = rect.top;
+      const menuHeight = Math.min(options.length * 44 + 16, 256);
+      setOpenUpward(spaceBelow < menuHeight && spaceAbove > spaceBelow);
+    } else {
+      setOpenUpward(false);
+    }
+    setIsOpen(true);
+    setFocusedIndex(0);
+  }, [options.length]);
+
   // Klavye navigasyonu
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent) => {
       if (!isOpen) {
         if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') {
           event.preventDefault();
-          setIsOpen(true);
-          setFocusedIndex(0);
+          openMenu();
         }
         return;
       }
@@ -97,7 +112,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
           break;
       }
     },
-    [isOpen, focusedIndex, options, onChange]
+    [isOpen, focusedIndex, options, onChange, openMenu]
   );
 
   // Seçili option'ı bul
@@ -105,9 +120,12 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
 
   const toggleOpen = () => {
     if (disabled) return;
-    setIsOpen(!isOpen);
-    if (!isOpen) setFocusedIndex(0);
-    else setFocusedIndex(-1);
+    if (isOpen) {
+      setIsOpen(false);
+      setFocusedIndex(-1);
+    } else {
+      openMenu();
+    }
   };
 
   const handleOptionClick = (optionValue: string) => {
@@ -126,6 +144,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
       <div ref={selectRef} className="relative">
         {/* Seçili değer / placeholder butonu */}
         <button
+          ref={buttonRef}
           type="button"
           onClick={toggleOpen}
           onKeyDown={handleKeyDown}
@@ -159,7 +178,9 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
             ref={optionsRef}
             role="listbox"
             aria-label={label}
-            className="absolute z-50 mt-1.5 w-full max-h-60 overflow-y-auto rounded-xl border border-[#2D9CDB]/40 bg-[#0e1b33] shadow-2xl ring-1 ring-[#2ED9A0]/20 animate-in fade-in-0 zoom-in-95 duration-150"
+            className={`absolute z-50 w-full max-h-64 overflow-y-auto overscroll-contain rounded-xl border border-[#2D9CDB]/40 bg-[#0e1b33] shadow-2xl ring-1 ring-[#2ED9A0]/20 animate-in fade-in-0 zoom-in-95 duration-150 ${
+              openUpward ? 'bottom-full mb-2' : 'top-full mt-1.5'
+            }`}
           >
             {options.map((option, index) => (
               <button

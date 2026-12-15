@@ -171,9 +171,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
       <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[550px] h-[550px] bg-gradient-to-tr from-[#2D9CDB]/15 to-[#2ED9A0]/15 rounded-full blur-3xl pointer-events-none"></div>
 
       {/* Main Login/Register Card with glowing border (neon-glow-card) */}
-      <div className="w-full max-w-md neon-glow-card rounded-3xl overflow-hidden relative z-10 transition-all">
+      <div className="w-full max-w-md neon-glow-card rounded-3xl overflow-visible relative z-10 transition-all">
         {/* Brand Header with neon frame & pulsing wave rings */}
-        <div className="bg-[#0e1b33] p-6 sm:p-7 text-center relative border-b border-[#2D9CDB]/30 overflow-visible">
+        <div className="bg-[#0e1b33] p-6 sm:p-7 text-center relative border-b border-[#2D9CDB]/30 overflow-visible rounded-t-3xl">
           {/* Logo - Giriş ekranı ortada büyük, yeni EWatt logosu; kutuya orantılı sığdır */}
           <div className="flex justify-center mb-3 pt-2 pb-2">
             <div className="logo-pulse-ring bg-white p-3.5 sm:p-4 rounded-2xl shadow-lg relative inline-flex items-center justify-center">
@@ -237,7 +237,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
         )}
 
         {/* FORM CONTENT */}
-        <div className="p-6 sm:p-7">
+        <div className={`p-6 sm:p-7 ${mode === 'register' ? 'pb-28' : ''}`}>
           {mode === 'login' ? (
             /* ================= GİRİŞ EKRANI ================= */
             <form onSubmit={handleLogin} className="space-y-4">
