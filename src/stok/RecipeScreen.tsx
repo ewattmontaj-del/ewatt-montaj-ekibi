@@ -9,8 +9,12 @@ import {
   kabloAdiOlustur,
   kabloMetre,
   kabloMetreFormatla,
+  kabloTipiEtiketi,
+  kabloTipiUygula,
   kacModeldeKullaniliyor,
   parcaAramayaUyar,
+  parseKabloBilgisi,
+  type KabloTipi,
 } from './kablo';
 import { parcaGorunenAd, parcaKodu, parcaSecimEtiketi } from './parcaKodu';
 import {
@@ -94,7 +98,9 @@ const PartPicker: React.FC<{
             <div className="px-3 py-2 text-xs text-gray-400">Eşleşen parça bulunamadı.</div>
           ) : (
             eslesenler.map((part) => {
-              const metre = isKablo(part) ? kabloMetre(part) : null;
+              const bilgi = isKablo(part) ? parseKabloBilgisi(part.ad) : null;
+              const metre = bilgi?.metre ?? null;
+              const tipEtiket = bilgi ? kabloTipiEtiketi(bilgi.tip) : '';
               const kod = parcaKodu(part);
               return (
                 <button
@@ -114,6 +120,7 @@ const PartPicker: React.FC<{
                     {parcaGorunenAd(part)}{' '}
                     {kod && <PartCodeBadge code={kod} className="mr-1" />}
                     <span className="text-gray-500">({partTypeLabel(part.tur)})</span>
+                    {tipEtiket && <span className="ml-1 text-[#93c5fd]">· {tipEtiket}</span>}
                   </span>
                   <span className="shrink-0 text-[10px] text-gray-400">
                     {metre !== null ? `${metre} metre · ` : ''}stok {part.stok}
@@ -154,6 +161,7 @@ export const RecipeScreen: React.FC<Props> = ({
     kod: '',
     kabloMetre: '',
     kabloOnEk: '',
+    kabloTip: '' as KabloTipi,
   });
   const [newPartSaving, setNewPartSaving] = useState(false);
 
@@ -310,7 +318,7 @@ export const RecipeScreen: React.FC<Props> = ({
   };
 
   const openNewPart = () => {
-    setNewPart({ ad: '', tur: 'diger', birim: 'adet', kod: '', kabloMetre: '', kabloOnEk: '' });
+    setNewPart({ ad: '', tur: 'diger', birim: 'adet', kod: '', kabloMetre: '', kabloOnEk: '', kabloTip: '' });
     setNewPartOpen(true);
   };
 
@@ -333,7 +341,7 @@ export const RecipeScreen: React.FC<Props> = ({
       const created = await createPart({
         ad:
           newPart.tur === 'kablo'
-            ? kabloAdiOlustur(newPart.ad, newPart.kabloMetre)
+            ? kabloAdiOlustur(newPart.ad, newPart.kabloMetre, newPart.kabloTip)
             : newPart.ad.trim(),
         tur: newPart.tur,
         birim: newPart.birim,
@@ -346,7 +354,7 @@ export const RecipeScreen: React.FC<Props> = ({
       setLines((prev) => [...prev, { key: nextKey(), part_id: created.id, miktar: '1' }]);
       setDirty(true);
       setNewPartOpen(false);
-      setNewPart({ ad: '', tur: 'diger', birim: 'adet', kod: '', kabloMetre: '', kabloOnEk: '' });
+      setNewPart({ ad: '', tur: 'diger', birim: 'adet', kod: '', kabloMetre: '', kabloOnEk: '', kabloTip: '' });
       onShowToast(`${created.ad} eklendi ve reçeteye dahil edildi.`, 'success');
       await onReload();
     } catch (err: any) {
@@ -566,7 +574,7 @@ export const RecipeScreen: React.FC<Props> = ({
               <select
                 value={newPart.tur}
                 onChange={(e) => {
-                  updateNewPart({ tur: e.target.value, kabloMetre: '', kabloOnEk: '' });
+                  updateNewPart({ tur: e.target.value, kabloMetre: '', kabloOnEk: '', kabloTip: '' });
                 }}
                 className={inputCls}
               >
@@ -602,9 +610,27 @@ export const RecipeScreen: React.FC<Props> = ({
                     className={inputCls}
                   />
                 </Field>
+                <Field label="Kablo Tipi (Opsiyonel)" hint="Seçerseniz parça adına eklenir. Metreyi otomatik doldurmaz.">
+                  <select
+                    value={newPart.kabloTip}
+                    onChange={(e) => {
+                      const kabloTip = e.target.value as KabloTipi;
+                      const temizAd = kabloTipiUygula(newPart.ad, '');
+                      updateNewPart({
+                        kabloTip,
+                        ad: kabloTip ? kabloTipiUygula(temizAd, kabloTip) : temizAd,
+                      });
+                    }}
+                    className={inputCls}
+                  >
+                    <option value="">Belirtilmedi</option>
+                    <option value="giris">Giriş Kablo</option>
+                    <option value="cikis">Çıkış Kablo</option>
+                  </select>
+                </Field>
                 <Field
                   label="Kablo Uzunluğu (Metre)"
-                  hint="Tüm kablolar için geçerlidir. Sayı (örn. 5) veya '5 metre' yazabilirsiniz; boş bırakırsanız rozet gösterilmez."
+                  hint="Opsiyonel. Sayı (örn. 0.5, 1.5, 5) veya '5 metre' yazabilirsiniz; boş bırakabilirsiniz."
                 >
                   <input
                     type="text"
@@ -617,7 +643,7 @@ export const RecipeScreen: React.FC<Props> = ({
                         updateNewPart({ kabloMetre: metre });
                       }
                     }}
-                    placeholder="Örn: 5, 7.5 veya 5 metre"
+                    placeholder="Örn: 0.5, 1.5, 5"
                     className={inputCls}
                   />
                 </Field>

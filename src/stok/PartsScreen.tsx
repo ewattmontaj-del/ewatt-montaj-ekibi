@@ -19,9 +19,12 @@ import {
   kabloAdiOlustur,
   kabloMetre,
   kabloMetreFormatla,
+  kabloTipiEtiketi,
+  kabloTipiUygula,
   kabloyaGoreSirala,
   parcaAramayaUyar,
   parseKabloBilgisi,
+  type KabloTipi,
 } from './kablo';
 import { alternatifParcalar, stokKritikMi } from './alternatif';
 import {
@@ -80,6 +83,8 @@ interface PartForm {
   /** Tüm kablo türleri için ortak uzunluk alanı; kayıtta adın içine yazılır. */
   kabloMetre: string;
   kabloOnEk: string;
+  /** Opsiyonel kablo tipi (giriş/çıkış). Metreye otomatik değer yazmaz. */
+  kabloTip: KabloTipi;
   /** Tedarikçi firma / kod: kayıtta stok_parts.kod kolonuna yazılır (opsiyonel). */
   kod: string;
   /** Yeni aksesuar için ilk stok; kayıt sonrası Stok Girişi hareketiyle yazılır. */
@@ -94,6 +99,7 @@ const emptyForm: PartForm = {
   kritik_esik: '0',
   kabloMetre: '',
   kabloOnEk: '',
+  kabloTip: '',
   kod: '',
   baslangicStok: '0',
   image_url: null,
@@ -176,6 +182,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
       kabloMetre:
         isKablo(part) && bilgi.metre !== null ? kabloMetreFormatla(bilgi.metre) ?? '' : '',
       kabloOnEk: isKablo(part) ? bilgi.onEk : '',
+      kabloTip: isKablo(part) ? bilgi.tip : '',
       kod,
       baslangicStok: '',
       image_url: part.image_url || null,
@@ -204,8 +211,11 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
     }
     // Kablo uzunluğu ayrı kolon tutulmaz; türe bakılmaksızın adın sonuna
     // tek bir "X metre" eki olarak yazılır (boşsa mevcut ek kaldırılır).
+    // Opsiyonel kablo tipi (giriş/çıkış) ada yazılır; metreye otomatik değer yazmaz.
     const kayitAdi =
-      form.tur === 'kablo' ? kabloAdiOlustur(form.ad, form.kabloMetre) : form.ad.trim();
+      form.tur === 'kablo'
+        ? kabloAdiOlustur(form.ad, form.kabloMetre, form.kabloTip)
+        : form.ad.trim();
     // Kod tek kolonda saklanır; kayıt standardı trim + büyük harf (boşsa null).
     const kod = normalizeParcaKodu(form.kod);
     const etiket = parcaSecimEtiketi({ ad: kayitAdi, kod });
@@ -474,7 +484,9 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
                   const alternatifler = stokKritikMi(part)
                     ? alternatifParcalar(parts, part, 2)
                     : [];
-                  const metre = isKablo(part) ? kabloMetre(part) : null;
+                  const kabloBilgi = isKablo(part) ? parseKabloBilgisi(part.ad) : null;
+                  const metre = kabloBilgi?.metre ?? null;
+                  const kabloTipEtiket = kabloBilgi ? kabloTipiEtiketi(kabloBilgi.tip) : '';
                   const kod = parcaKodu(part);
                   return (
                     <div
@@ -508,6 +520,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
                             </span>
                             {kod && <PartCodeBadge code={kod} />}
                             <Badge tone={partTypeTone(part.tur)}>{partTypeLabel(part.tur)}</Badge>
+                            {kabloTipEtiket && <Badge tone="blue">{kabloTipEtiket}</Badge>}
                             {metre !== null && <Badge tone="green">{metre} metre</Badge>}
                             {part.renge_bagli && <Badge tone="amber">renge bağlı</Badge>}
                             {!part.aktif && <Badge tone="red">pasif</Badge>}
@@ -624,7 +637,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
                 value={form.tur}
                 onChange={(e) => {
                   const tur = e.target.value;
-                  updateForm({ tur, kabloMetre: '', kabloOnEk: '' });
+                  updateForm({ tur, kabloMetre: '', kabloOnEk: '', kabloTip: '' });
                 }}
                 className={inputCls}
               >
@@ -661,9 +674,28 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
                     className={inputCls}
                   />
                 </Field>
+                <Field label="Kablo Tipi (Opsiyonel)" hint="Seçerseniz parça adına eklenir. Metreyi otomatik doldurmaz.">
+                  <select
+                    value={form.kabloTip}
+                    onChange={(e) => {
+                      const kabloTip = e.target.value as KabloTipi;
+                      const temizAd = kabloTipiUygula(form.ad, '');
+                      updateForm({
+                        kabloTip,
+                        // Tip adın içinde yoksa otomatik ekle; varsa güncelle. Metre alanına dokunma.
+                        ad: kabloTip ? kabloTipiUygula(temizAd, kabloTip) : temizAd,
+                      });
+                    }}
+                    className={inputCls}
+                  >
+                    <option value="">Belirtilmedi</option>
+                    <option value="giris">Giriş Kablo</option>
+                    <option value="cikis">Çıkış Kablo</option>
+                  </select>
+                </Field>
                 <Field
                   label="Kablo Uzunluğu (Metre)"
-                  hint="Tüm kablolar için geçerlidir. Sayı (örn. 5) veya '5 metre' yazabilirsiniz; boş bırakırsanız rozet gösterilmez."
+                  hint="Opsiyonel. Sayı (örn. 0.5, 1.5, 5) veya '5 metre' yazabilirsiniz; boş bırakabilirsiniz."
                 >
                   <input
                     type="text"
@@ -676,14 +708,14 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
                         updateForm({ kabloMetre: metre });
                       }
                     }}
-                    placeholder="Örn: 5, 7.5 veya 5 metre"
+                    placeholder="Örn: 0.5, 1.5, 5"
                     className={inputCls}
                   />
                 </Field>
               </div>
               <p className="text-[11px] text-gray-500">
-                Uzunluk ayrı bir kolon tutulmaz; "X metre" eki parça adına eklenir ve tüm kablo
-                modellerinde yeşil rozet olarak gösterilir.
+                Kablo tipi ve uzunluk parça adına yazılır. Tip seçmek metreyi otomatik doldurmaz;
+                uzunluğu isterseniz girin, isterseniz boş bırakın.
               </p>
             </div>
           )}
