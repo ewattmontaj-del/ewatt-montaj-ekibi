@@ -49,7 +49,7 @@ import {
   serialLookupCandidates,
 } from './serial';
 import { normalizeParcaKodu } from './parcaKodu';
-import { kabloAdiOlustur } from './kablo';
+import { kabloAdiOlustur, parseKabloTipi } from './kablo';
 import { DIZGI_FASON_VARSAYILAN, dizgiFirmaAdi } from './dizgi';
 import { parseGeneratedFisNo } from './fisNo';
 import type { FisImzaBelgeTuru, FisImzaVerisi } from './fisImza';
@@ -238,9 +238,13 @@ export async function fetchParts(includeInactive = true): Promise<StokPart[]> {
 }
 
 /** Kabloda uzunluk girildiyse adı "X metre" ekiyle normalize eder; diğer türlerde ad değişmez. */
+/** Kabloda uzunluk girildiyse ad?n "X metre" ekiyle normalize eder; di?er t?rlerde ad de?i?mez.
+ *  Tip (giri?/??k??) UI taraf?nda ada yaz?lm?? gelir; yeniden olu?tururken korunur,
+ *  aksi halde API katman? tipi sessizce d???r?r (kay?t ba?ar?l? g?r?n?r ama rozet kaybolur). */
 function parcaAdi(input: PartInput): string {
   const ad = input.ad.trim();
-  return input.tur === 'kablo' ? kabloAdiOlustur(ad, input.kablo_metre) : ad;
+  if (input.tur !== 'kablo') return ad;
+  return kabloAdiOlustur(ad, input.kablo_metre, parseKabloTipi(ad));
 }
 
 export async function createPart(input: PartInput): Promise<StokPart> {
