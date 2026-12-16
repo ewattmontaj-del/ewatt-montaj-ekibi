@@ -17,6 +17,7 @@ import {
 import {
   isKablo,
   kabloAdiOlustur,
+  kabloGorunenAd,
   kabloMetre,
   kabloMetreFormatla,
   kabloTipiEtiketi,
@@ -488,6 +489,9 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
                   const metre = kabloBilgi?.metre ?? null;
                   const kabloTipEtiket = kabloBilgi ? kabloTipiEtiketi(kabloBilgi.tip) : '';
                   const kod = parcaKodu(part);
+                  const gorunenAd = isKablo(part)
+                    ? kabloGorunenAd(parcaGorunenAd(part))
+                    : parcaGorunenAd(part);
                   return (
                     <div
                       key={part.id}
@@ -498,15 +502,15 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
                           type="button"
                           onClick={() =>
                             part.image_url &&
-                            setPreviewImg({ src: part.image_url, title: parcaGorunenAd(part) })
+                            setPreviewImg({ src: part.image_url, title: gorunenAd })
                           }
                           className="w-11 h-11 rounded-xl border border-[#2D9CDB]/30 bg-white/95 flex items-center justify-center overflow-hidden shrink-0"
-                          title={part.image_url ? `${parcaGorunenAd(part)} fotoğrafını büyüt` : 'Fotoğraf yok'}
+                          title={part.image_url ? `${gorunenAd} fotoğrafını büyüt` : 'Fotoğraf yok'}
                         >
                           {part.image_url ? (
                             <img
                               src={part.image_url}
-                              alt={parcaGorunenAd(part)}
+                              alt={gorunenAd}
                               className="w-full h-full object-contain p-1"
                             />
                           ) : (
@@ -516,7 +520,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="font-bold text-white text-sm">
-                              {parcaGorunenAd(part)}
+                              {gorunenAd}
                             </span>
                             {kod && <PartCodeBadge code={kod} />}
                             <Badge tone={partTypeTone(part.tur)}>{partTypeLabel(part.tur)}</Badge>

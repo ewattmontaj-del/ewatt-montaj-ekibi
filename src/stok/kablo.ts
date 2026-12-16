@@ -13,8 +13,26 @@ export type KabloTipi = '' | 'giris' | 'cikis';
 
 /** Ad içindeki metre ifadesi: "5 metre", "7.5 metre" veya "3,5 metre". */
 const METRE_IFADESI = /(?:^|\s)(\d+(?:[.,]\d+)?)\s*metre\b/i;
-/** Ad içindeki opsiyonel kablo tipi ifadesi. */
+/** Ad içindeki opsiyonel kablo tipi ifadesi (Türkçe büyük/küçük harf duyarsız). */
 const KABLO_TIPI_IFADESI = /(?:^|\s)(giriş|giris|çıkış|cikis)\s+kablo\b/i;
+
+function asciiFoldTr(s: string): string {
+  return (s || '')
+    .replace(/İ/g, 'i')
+    .replace(/I/g, 'i')
+    .replace(/ı/g, 'i')
+    .replace(/Ş/g, 's')
+    .replace(/ş/g, 's')
+    .replace(/Ğ/g, 'g')
+    .replace(/ğ/g, 'g')
+    .replace(/Ü/g, 'u')
+    .replace(/ü/g, 'u')
+    .replace(/Ö/g, 'o')
+    .replace(/ö/g, 'o')
+    .replace(/Ç/g, 'c')
+    .replace(/ç/g, 'c')
+    .toLowerCase();
+}
 
 export interface KabloBilgisi {
   metre: number | null;
@@ -39,16 +57,27 @@ export function kabloTipiEtiketi(tip: KabloTipi): string {
 }
 
 export function parseKabloTipi(ad: string): KabloTipi {
-  const eslesen = KABLO_TIPI_IFADESI.exec(ad || '');
-  return normalizeKabloTipi(eslesen?.[1]);
+  const raw = ad || '';
+  const eslesen = KABLO_TIPI_IFADESI.exec(raw) || KABLO_TIPI_IFADESI.exec(asciiFoldTr(raw));
+  // asciiFoldTr eşleşmesinde index/uzunluk korunur (aynı string uzunluğu), yakaladığı kelimeyi normalize ederiz.
+  if (!eslesen) return '';
+  return normalizeKabloTipi(eslesen[1]);
 }
 
 /** Kablo tip tokenını addan çıkarır (metreye dokunmaz). */
 export function kabloTipiKaldir(ad: string): string {
-  return (ad || '')
-    .replace(KABLO_TIPI_IFADESI, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const raw = ad || '';
+  // Orijinal üzerinde dene, olmazsa ascii-fold üzerinden indeks bulup aynı aralığı sil.
+  const m1 = KABLO_TIPI_IFADESI.exec(raw);
+  if (m1) {
+    return (raw.slice(0, m1.index) + ' ' + raw.slice(m1.index + m1[0].length)).replace(/\s+/g, ' ').trim();
+  }
+  const folded = asciiFoldTr(raw);
+  const m2 = KABLO_TIPI_IFADESI.exec(folded);
+  if (m2) {
+    return (raw.slice(0, m2.index) + ' ' + raw.slice(m2.index + m2[0].length)).replace(/\s+/g, ' ').trim();
+  }
+  return raw.replace(/\s+/g, ' ').trim();
 }
 
 /** Kablo tipini ada uygular; mevcut tip tokenı değiştirilir/eklenir, metre korunur. */
@@ -107,6 +136,18 @@ export function kabloMetreKaldir(ad: string): string {
     .replace(METRE_IFADESI, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/** Listede gösterilecek temiz kablo adı: tip ve metre tokenları çıkarılır (rozet olarak gösterilir). */
+export function kabloGorunenAd(ad: string): string {
+  const bilgi = parseKabloBilgisi(ad);
+  const temiz = (bilgi.onEk || kabloTipiKaldir(kabloMetreKaldir(ad))).trim();
+  if (temiz) return temiz;
+  // Sadece tip/metre içeren eski kayıtlarda tip adı başlıkta tekrar etmesin.
+  const tip = parseKabloTipi(ad);
+  if (tip) return 'Kablo';
+  const sadeceMetreKaldirilmis = kabloMetreKaldir(ad).trim();
+  return sadeceMetreKaldirilmis || (ad || '').trim();
 }
 
 /** Kablo adını girilen uzunlukla tek bir "X metre" ekiyle kaydeder. */
