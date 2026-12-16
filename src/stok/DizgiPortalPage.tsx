@@ -7,7 +7,6 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity,
   AlertCircle,
   Bell,
   BellRing,
@@ -282,13 +281,6 @@ function KisaDurumRozeti({ durum, koyu }: { durum: string | null | undefined; ko
   );
 }
 
-/** Rol bazlı üst başlık metni; tema renkleri dokunulmaz. */
-function atolyeBaslikMetni(rolNorm: string): string {
-  if (rolNorm === 'smd') return 'SMD Atölyesi — SMD Kart Dizgi Üretim Takip Sistemi';
-  if (rolNorm === 'dip') return 'DIP Dizgi Atölyesi — DIP Kart Dizgi Üretim Takip Sistemi';
-  return 'Elektronik Kart Dizgi & DIP Ara Stok';
-}
-
 /** Tek kompakt arama kutusu; X ile anında temizlenir. */
 function PortalArama({
   value,
@@ -328,115 +320,6 @@ function PortalArama({
   );
 }
 
-/**
- * SVG dairesel ilerleme halkası. Tema renklerini bozmamak için kenar ve metin
- * tonları `koyu` parametresiyle mevcut paletten (slate/sky/emerald) türetilir.
- */
-function DurumHalkasi({
-  pct,
-  label,
-  tamamlandi,
-  koyu,
-  accent = 'text-sky-600',
-}: {
-  pct: number;
-  label: string;
-  tamamlandi: boolean;
-  koyu: boolean;
-  accent?: string;
-}) {
-  const border = koyu ? 'border-slate-700' : 'border-slate-200';
-  const bg = koyu ? 'bg-slate-800/50' : 'bg-white';
-  const track = koyu ? 'text-slate-600' : 'text-slate-200';
-  const circleColor = tamamlandi ? 'text-emerald-500' : accent;
-  const circleBg = koyu ? 'bg-emerald-500/15' : 'bg-emerald-50';
-  const metinRenk = koyu ? 'text-slate-100' : 'text-[#2B2B2B]';
-  const metinAlt = koyu ? 'text-slate-400' : 'text-slate-500';
-  const dashOffset = 150 - (pct / 100) * 150; // r=24 -> cevre ~150.8
-  return (
-    <div className="flex flex-col items-center justify-center gap-2 p-3">
-      <div className="relative">
-        <svg className="shrink-0" viewBox="0 0 56 56">
-          <circle cx="28" cy="28" r="24" stroke="currentColor" strokeWidth="4" fill="none" className={track} />
-          <circle
-            cx="28"
-            cy="28"
-            r="24"
-            stroke="currentColor"
-            strokeWidth="4"
-            fill="none"
-            className={circleColor}
-            style={{ strokeDasharray: 150, strokeDashoffset: Math.max(0, dashOffset), transition: 'stroke-dashoffset 0.7s ease' }}
-          />
-        </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <div className={`text-[13px] font-black tabular-nums ${metinRenk}`}>
-            {tamamlandi ? '100%' : `${pct}%`}
-          </div>
-          <div className={`text-[10px] font-semibold ${metinAlt}`}>
-            {tamamlandi ? 'Tamamlandı' : 'Devam Ediyor'}
-          </div>
-        </div>
-      </div>
-      <div className={`text-[10px] font-bold tracking-wide ${tamamlandi ? (koyu ? 'text-emerald-300' : 'text-emerald-700') : metinAlt}`}>
-        {label}
-      </div>
-      <div className={`w-full h-1.5 rounded-full overflow-hidden ${koyu ? 'bg-slate-700' : 'bg-slate-200'}`}>
-        <div
-          className={`h-full rounded-full ${tamamlandi ? (koyu ? 'bg-emerald-400' : 'bg-emerald-500') : (koyu ? 'bg-sky-400' : 'bg-sky-500')}`}
-          style={{ width: `${Math.min(100, pct)}%` }}
-        />
-      </div>
-    </div>
-  );
-}
-
-/** Üst atölye başlık kartı — mevcut lacivert/beyaz tema renkleriyle. */
-function AtolyeBaslikKarti({
-  baslik,
-  koyu,
-  metin,
-  altMetin,
-  kart,
-  canliRozet,
-  bildirimButonu,
-  yenileButonu,
-  simdi,
-}: {
-  baslik: string;
-  koyu: boolean;
-  metin: string;
-  altMetin: string;
-  kart: string;
-  canliRozet: React.ReactNode;
-  bildirimButonu: React.ReactNode;
-  yenileButonu: React.ReactNode;
-  simdi: Date;
-}) {
-  const tarih = `${String(simdi.getDate()).padStart(2, '0')}.${String(simdi.getMonth() + 1).padStart(2, '0')}.${simdi.getFullYear()} • ${String(simdi.getHours()).padStart(2, '0')}:${String(simdi.getMinutes()).padStart(2, '0')}`;
-  return (
-    <div className={`${kart} mb-4 flex flex-wrap items-center justify-between gap-3 sm:flex-nowrap`}>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <Activity className={`shrink-0 h-5 w-5 ${koyu ? 'text-sky-300' : 'text-sky-600'}`} />
-          <span className={`truncate font-black tracking-tight sm:text-lg ${metin}`}>{baslik}</span>
-        </div>
-        <p className={`mt-0.5 text-[10px] font-semibold tracking-wide ${altMetin}`}>
-          Canlı üretim durumu • {tarih} (Türkiye saati)
-        </p>
-      </div>
-      <div className="flex items-center gap-2">
-        {canliRozet}
-        <span className={`hidden sm:inline-block shrink-0 text-[11px] font-bold ${altMetin}`}>
-          {tarih}
-        </span>
-        {bildirimButonu}
-        {yenileButonu}
-      </div>
-    </div>
-  );
-}
-
 export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = false, theme, user }) => {
   const [tema, setTema] = useState<Tema>(() => theme || temaBaslat());
   const [kayitlar, setKayitlar] = useState<DizgiPortalKayit[]>([]);
@@ -456,13 +339,6 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
   const ilkYuklemeRef = useRef(true);
   const bilinenIdRef = useRef<Set<string>>(new Set());
   const bildirimRef = useRef<HTMLDivElement>(null);
-  /** Canlı saat: Türkiye zaman diliminde her dakika yenilenir. */
-  const [simdi, setSimdi] = useState<Date>(new Date());
-
-  useEffect(() => {
-    const interval = window.setInterval(() => setSimdi(new Date()), 60000);
-    return () => window.clearInterval(interval);
-  }, []);
 
   // Hızlı filtre / detay çekmecesi: mevcut liste akışını bozmayan salt UI durumu.
   const [hizliFiltre, setHizliFiltre] = useState<PortalHizliFiltre>('hepsi');
@@ -628,6 +504,7 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
       .sort((a, b) => String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')));
   }, [paketlerTum, portalModu]);
   const araStoklar = useMemo(() => {
+    if (portalModu === 'smd') return [] as (DizgiPortalKayit & { kayit_turu: 'ara_stok' })[];
     return kayitlar.filter(
       (k) =>
         k.kayit_turu === 'ara_stok' &&
@@ -636,7 +513,7 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
           .toLocaleLowerCase('tr')
           .includes(aramaMetni)
     ) as (DizgiPortalKayit & { kayit_turu: 'ara_stok' })[];
-  }, [kayitlar, aramaMetni]);
+  }, [kayitlar, aramaMetni, portalModu]);
   const enYuksekAraStok = useMemo(
     () => Math.max(1, ...araStoklar.map((k) => Number(k.adet || 0))),
     [araStoklar]
@@ -645,76 +522,6 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
   // Yönetim paneliyle aynı net özet; portal beslemesinde paket ve ara stok
   // satırları birlikte geldiği için tek çağrı yeterlidir.
   const ozet = useMemo(() => dizgiOzetHesapla(kayitlar), [kayitlar]);
-
-  const paketKayitlari = useMemo(
-    () => kayitlar.filter((k) => k.kayit_turu === 'paket'),
-    [kayitlar]
-  );
-
-  const SMD_TAMAMLANAN_DURUMLAR = [
-    'smd_ara_stokta',
-    'dip_devredildi',
-    'dip_diziliyor',
-    'ewatt_devredildi',
-    'stok_onaylandi',
-  ];
-  const SMD_AKTIF_DURUMLAR = ['gonderildi', 'smd_teslim_alindi', 'smd_diziliyor'];
-  const DIP_ISLEMDE_DURUMLAR = ['dip_devredildi', 'dip_diziliyor'];
-
-  const adetTopla = (list: DizgiPortalKayit[]) =>
-    list.reduce((sum, k) => sum + Math.max(0, Math.trunc(Number(k.adet) || 0)), 0);
-
-  /** SMD Dizgi özeti metrikleri. */
-  const smdOzet = useMemo(() => {
-    const tamamlananKayitlar = paketKayitlari.filter((k) =>
-      SMD_TAMAMLANAN_DURUMLAR.includes(String(k.durum || ''))
-    );
-    const aktifKayitlar = paketKayitlari.filter((k) =>
-      SMD_AKTIF_DURUMLAR.includes(String(k.durum || ''))
-    );
-    const toplamTalep = adetTopla(paketKayitlari);
-    const tamamlanan = tamamlananKayitlar.reduce(
-      (sum, k) => sum + Math.max(0, Math.trunc(Number(k.smd_saglam_adet ?? k.adet) || 0)),
-      0
-    );
-    const devamEden = adetTopla(aktifKayitlar);
-    const fire = tamamlananKayitlar.reduce(
-      (sum, k) => sum + Math.max(0, Math.trunc(Number(k.smd_fire_adet || 0) || 0)),
-      0
-    );
-    const pct = toplamTalep > 0 ? Math.min(100, Math.round((tamamlanan / toplamTalep) * 100)) : 0;
-    return { toplamTalep, tamamlanan, devamEden, fire, aktifPaketSayisi: aktifKayitlar.length, pct };
-  }, [paketKayitlari]);
-
-  /** DIP Dizgi & DIP Ara Stok özeti metrikleri. */
-  const dipOzet = useMemo(() => {
-    const dipZincir = paketKayitlari.filter((k) =>
-      SMD_TAMAMLANAN_DURUMLAR.includes(String(k.durum || ''))
-    );
-    const toplamTalep = adetTopla(dipZincir);
-    const islemde = adetTopla(
-      paketKayitlari.filter((k) => DIP_ISLEMDE_DURUMLAR.includes(String(k.durum || '')))
-    );
-    const tamamlanan = dipZincir.reduce(
-      (sum, k) =>
-        sum + (k.durum === 'stok_onaylandi' ? Math.max(0, Math.trunc(Number(k.smd_saglam_adet ?? k.adet) || 0)) : 0),
-      0
-    );
-    const pct = toplamTalep > 0 ? Math.min(100, Math.round((tamamlanan / toplamTalep) * 100)) : 0;
-    return { toplamTalep, islemde, tamamlanan, araStok: adetTopla(araStoklar), pct };
-  }, [paketKayitlari, araStoklar]);
-
-  /** Tüm SMD'si tamamlanmış paketler (DIP'e geçenler dahil) — completed listesi. */
-  const tamamlananPaketler = useMemo(() => {
-    return paketKayitlari
-      .filter((k) => SMD_TAMAMLANAN_DURUMLAR.includes(String(k.durum || '')))
-      .sort(
-        (a, b) =>
-          String(b.updated_at || b.created_at || '').localeCompare(
-            String(a.updated_at || a.created_at || '')
-          )
-      );
-  }, [paketKayitlari]);
 
   /** KPI kartı seçiliyken tek liste tüm eşleşen kayıtları gösterir. */
   const filtreKayitlar = useMemo(
@@ -1370,17 +1177,21 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
       )}
 
       {embedded && (
-        <AtolyeBaslikKarti
-          baslik={atolyeBaslikMetni(rolNorm)}
-          koyu={koyu}
-          metin={metin}
-          altMetin={altMetin}
-          kart={kart}
-          canliRozet={canliRozet}
-          bildirimButonu={bildirimButonu}
-          yenileButonu={yenileButonu}
-          simdi={simdi}
-        />
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className={`truncate text-lg font-black tracking-tight sm:text-2xl ${metin}`}>
+              Elektronik Kart Dizgi &amp; DIP Ara Stok
+            </h1>
+            <p className={`mt-0.5 text-xs ${altMetin}`}>
+              SMD/DIP adımları ve DIP ara stok bakiyeleri canlı olarak yansır.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {canliRozet}
+            {bildirimButonu}
+            {yenileButonu}
+          </div>
+        </div>
       )}
 
       <main className="mx-auto max-w-6xl space-y-5 px-3 py-4 sm:px-5 sm:py-6">
@@ -1399,137 +1210,6 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
             <RefreshCw className="h-4 w-4 animate-spin" /> Canlı veriler yükleniyor...
           </div>
         )}
-
-        {/* İki katmanlı özet panelleri: SMD Dizgi ve DIP Dizgi / DIP Ara Stok */}
-        <section className="grid gap-4 sm:grid-cols-2">
-          {/* 1. Panel — SMD Dizgi Özeti */}
-          <section className={`${kart} flex flex-col`}>
-            <div className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3.5 ${koyu ? 'border-slate-700/70' : 'border-slate-200'}`}>
-              <div>
-                <h2 className={`text-sm font-black sm:text-base ${metin}`}>SMD Dizgi Özeti</h2>
-                <p className={`mt-0.5 text-[11px] ${altMetin}`}>
-                  SMD hattındaki işlerin tamamlanma ve adet özeti (sağlam/fire ayrımı dahil).
-                </p>
-              </div>
-              <span className={`rounded-lg px-2 py-1 text-[10px] font-bold tabular-nums ${koyu ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>
-                {smdOzet.aktifPaketSayisi} aktif paket
-              </span>
-            </div>
-            <div className="px-4 py-4">
-              <div className="flex flex-col sm:flex-row gap-4 items-start">
-                {/* Sol: dairesel ilerleme halkası */}
-                <div className="shrink-0">
-                  <DurumHalkasi
-                    pct={smdOzet.pct}
-                    label="SMD Tamamlanma"
-                    tamamlandi={smdOzet.pct >= 100 && smdOzet.toplamTalep > 0}
-                    koyu={koyu}
-                    accent="text-sky-600"
-                  />
-                </div>
-                {/* Ortada büyük metrik sütunları */}
-                <div className="flex-1 min-w-0 grid gap-3 sm:grid-cols-4">
-                  <div className="flex flex-col gap-1">
-                    <span className={`text-[10px] font-bold ${altMetin}`}>Toplam Talep</span>
-                    <span className={`text-2xl font-black tabular-nums sm:text-3xl ${metin}`}>{smdOzet.toplamTalep}</span>
-                    <span className="text-[10px] font-semibold text-slate-500">adet</span>
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <span className={`text-[10px] font-bold ${altMetin}`}>Tamamlanan</span>
-                    <span className={`text-2xl font-black tabular-nums sm:text-3xl ${metin}`}>{smdOzet.tamamlanan}</span>
-                    <span className="text-[10px] font-semibold text-emerald-600">sağlam</span>
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <span className={`text-[10px] font-bold ${altMetin}`}>Devam Eden</span>
-                    <span className={`text-2xl font-black tabular-nums sm:text-3xl ${metin}`}>{smdOzet.devamEden}</span>
-                    <span className="text-[10px] font-semibold text-sky-600">adet</span>
-                  </div>
-                  {smdOzet.fire > 0 && (
-                    <div className="flex flex-col gap-1">
-                      <span className={`text-[10px] font-bold ${altMetin}`}>Fire / Arızalı</span>
-                      <span className={`text-2xl font-black tabular-nums sm:text-3xl ${metin}`}>{smdOzet.fire}</span>
-                      <span className="text-[10px] font-semibold text-rose-600">adet</span>
-                    </div>
-                  )}
-                </div>
-                {/* Sağ: durum kutusu */}
-                <div className="shrink-0 sm:shrink-0 mt-4 sm:mt-0">
-                  <div className={`rounded-xl border p-3 ${koyu ? 'border-slate-700 bg-slate-800/50' : 'border-slate-200 bg-slate-50'}`}>
-                    <div className={`text-[10px] font-bold uppercase tracking-wide ${altMetin}`}>Durum</div>
-                    <div className={`mt-1 text-sm font-black leading-snug ${metin}`}>
-                      {smdOzet.aktifPaketSayisi === 0
-                        ? "SMD Üretimi Tamamlandı / Tüm aktif kartlar DIP Ara Stoğu'na aktarıldı"
-                        : `${smdOzet.aktifPaketSayisi} adet paket işlemde`}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* 2. Panel — DIP Dizgi & DIP Ara Stok Özeti */}
-          <section className={`${kart} flex flex-col`}>
-            <div className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3.5 ${koyu ? 'border-slate-700/70' : 'border-slate-200'}`}>
-              <div>
-                <h2 className={`text-sm font-black sm:text-base ${metin}`}>DIP Dizgi & DIP Ara Stok Özeti</h2>
-                <p className={`mt-0.5 text-[11px] ${altMetin}`}>
-                  DIP dizgi işleri ve DIP ara stok bakiyesi (bilgi amaçlı, SMD kullanıcısı da görür).
-                </p>
-              </div>
-              <span className={`rounded-lg px-2 py-1 text-[10px] font-bold tabular-nums ${koyu ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>
-                {dipOzet.araStok} adet bakiye
-              </span>
-            </div>
-            <div className="px-4 py-4">
-              <div className="flex flex-col sm:flex-row gap-4 items-start">
-                {/* Sol: dairesel ilerleme halkası */}
-                <div className="shrink-0">
-                  <DurumHalkasi
-                    pct={dipOzet.pct}
-                    label="DIP Tamamlanma"
-                    tamamlandi={dipOzet.pct >= 100 && dipOzet.toplamTalep > 0}
-                    koyu={koyu}
-                    accent="text-emerald-600"
-                  />
-                </div>
-                {/* Ortada büyük metrik sütunları */}
-                <div className="flex-1 min-w-0 grid gap-3 sm:grid-cols-3">
-                  <div className="flex flex-col gap-1">
-                    <span className={`text-[10px] font-bold ${altMetin}`}>Toplam Talep</span>
-                    <span className={`text-2xl font-black tabular-nums sm:text-3xl ${metin}`}>{dipOzet.toplamTalep}</span>
-                    <span className="text-[10px] font-semibold text-slate-500">adet</span>
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <span className={`text-[10px] font-bold ${altMetin}`}>İşlemde</span>
-                    <span className={`text-2xl font-black tabular-nums sm:text-3xl ${metin}`}>{dipOzet.islemde}</span>
-                    <span className="text-[10px] font-semibold text-amber-600">aktif aktarım</span>
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <span className={`text-[10px] font-bold ${altMetin}`}>Ara Stok</span>
-                    <span className={`text-2xl font-black tabular-nums sm:text-3xl ${metin}`}>{dipOzet.araStok}</span>
-                    <span className="text-[10px] font-semibold text-amber-600">bakiye</span>
-                  </div>
-                </div>
-                {/* Sağ: DIP Üretim Detayları ilerleme çubuğu */}
-                <div className="shrink-0 sm:shrink-0 mt-4 sm:mt-0 w-full sm:w-64">
-                  <div className={`rounded-xl border p-3 ${koyu ? 'border-slate-700 bg-slate-800/50' : 'border-slate-200 bg-slate-50'}`}>
-                    <div className={`text-[10px] font-bold uppercase tracking-wide ${altMetin}`}>DIP Üretim Detayları</div>
-                    <div className="mt-2 flex items-center justify-between text-[10px] font-bold">
-                      <span className={metin}>{dipOzet.tamamlanan} / {dipOzet.toplamTalep}</span>
-                      <span className={metin}>{dipOzet.toplamTalep > 0 ? `${dipOzet.pct}%` : '—'}</span>
-                    </div>
-                    <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-200/60">
-                      <div
-                        className="h-full rounded-full bg-emerald-500"
-                        style={{ width: `${Math.min(100, dipOzet.pct)}%` }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
-        </section>
 
         <section aria-label="DIP Ara Stok & Süreç Özeti" className={`grid grid-cols-2 gap-3 ${portalModu === 'full' ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
           {istatistikler.filter((k) => {
@@ -1610,13 +1290,133 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
 
         {hizliFiltre === 'hepsi' && (
         <>
-        {/* AKTİF İŞLER — en üstte (SMD kullanıcısı sadece kendi SMD butonlarını görür) */}
+        {portalModu === 'smd' && (
         <section className={kart}>
           <div className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3.5 ${koyu ? 'border-slate-700/70' : 'border-slate-200'}`}>
             <div>
-              <h2 className={`text-sm font-black sm:text-base ${metin}`}>
-                {portalModu === 'dip' ? 'DIP Dizgi İşleri' : portalModu === 'smd' ? 'SMD Aktif İşler' : 'Aktif Dizgi Paketleri'}
-              </h2>
+              <h2 className={`text-sm font-black sm:text-base ${metin}`}>Ara Stoğa Gönderilenler ✓</h2>
+              <p className={`mt-0.5 text-[11px] ${altMetin}`}>SMD tamamlanıp DIP ara stoğa aktarılan işler (bilgi amaçlı).</p>
+            </div>
+            <span className={`rounded-lg px-2 py-1 text-[10px] font-bold tabular-nums ${koyu ? 'bg-emerald-500/15 text-emerald-300' : 'bg-emerald-50 text-emerald-700'}`}>
+              {smdAraStogaGonderilenler.length} paket
+            </span>
+          </div>
+          {smdAraStogaGonderilenler.length === 0 ? (
+            <p className={`px-4 py-8 text-center text-xs ${altMetin}`}>Henüz ara stoğa gönderilen iş yok.</p>
+          ) : (
+            <div className="divide-y divide-slate-700/20">
+              {smdAraStogaGonderilenler.map((p) => {
+                const sag = p.smd_saglam_adet ?? p.saglam_adet;
+                const fire = Number(p.smd_fire_adet || 0);
+                return (
+                  <div key={p.id} className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 ${koyu ? 'hover:bg-slate-800/40' : 'hover:bg-slate-50'}`}>
+                    <div className="min-w-0">
+                      <div className={`text-xs font-black ${metin}`}>{p.takip_kodu || '-'} <span className={`font-semibold ${altMetin}`}>· {p.part_ad}{p.part_kod ? ` (undefined)` : ''}</span></div>
+                      <div className={`mt-0.5 text-[11px] ${altMetin}`}>
+                        {fire > 0
+                          ? `${p.adet} adet → ${sag ?? (p.adet - fire)} sağlam ara stoğa, ${fire} arızalı/fire`
+                          : `${p.adet} adet → ara stoğa gönderildi`}
+                      </div>
+                    </div>
+                    <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-black ${koyu ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Ara stoğa gönderildi
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+        )}
+        {portalModu !== 'smd' && (
+        <section className={kart}>
+          <div className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3.5 ${koyu ? 'border-slate-700/70' : 'border-slate-200'}`}>
+            <div>
+              <h2 className={`text-sm font-black sm:text-base ${metin}`}>DIP Ara Stoktaki Bekleyen Kart Bakiyeleri</h2>
+              <p className={`mt-0.5 text-[11px] ${altMetin}`}>SMD tamamlanan kartlar DIP dizgisi için hazır bekler.</p>
+            </div>
+            <span className={`rounded-lg px-2 py-1 text-[10px] font-bold tabular-nums ${koyu ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>
+              {araStoklar.length} kart
+            </span>
+          </div>
+          {araStoklar.length === 0 ? (
+            <p className={`px-4 py-8 text-center text-xs ${altMetin}`}>Şu anda bekleyen DIP ara stok bakiyesi yok.</p>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
+              {araStoklar.map((row) => (
+                <div
+                  key={row.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setDetayTarget({ tur: 'araStok', id: row.id })}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      setDetayTarget({ tur: 'araStok', id: row.id });
+                    }
+                  }}
+                  className={`cursor-pointer rounded-xl border p-4 transition-colors hover:border-emerald-400/50 ${koyu ? 'border-slate-700 bg-slate-800/50 hover:bg-slate-800' : 'border-slate-200 bg-slate-50/70 hover:bg-slate-100'}`}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className={`text-[10px] font-black uppercase tracking-wide ${altMetin}`}>
+                        Tam Model / Kart İsmi
+                      </div>
+                      <div
+                        className={`mt-0.5 break-words text-sm font-black leading-snug ${metin}`}
+                        title={row.part_ad || 'Parça'}
+                      >
+                        {row.part_ad?.trim() || 'Parça'}
+                      </div>
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <span className={`text-[10px] font-bold ${altMetin}`}>Kart Kodu:</span>
+                        {row.part_kod?.trim() ? (
+                          <span className={`inline-flex max-w-full break-all rounded-md border px-1.5 py-0.5 font-mono tabular-nums text-[10px] font-bold ${
+                            koyu ? 'border-amber-400/30 bg-amber-400/10 text-amber-200' : 'border-amber-200 bg-amber-50 text-amber-700'
+                          }`}>
+                            {row.part_kod}
+                          </span>
+                        ) : (
+                          <span className={`font-mono text-[10px] font-bold ${altMetin}`}>—</span>
+                        )}
+                      </div>
+                      <div className="mt-1.5">
+                        <KisaDurumRozeti durum="smd_ara_stokta" koyu={koyu} />
+                      </div>
+                    </div>
+                    <div className={`shrink-0 rounded-xl border px-3 py-2 text-right ${
+                      koyu ? 'border-amber-400/30 bg-amber-400/10' : 'border-amber-200 bg-amber-50'
+                    }`}>
+                      <div className={`text-[10px] font-black uppercase tracking-wide ${altMetin}`}>Kalan Adet</div>
+                      <div className="mt-0.5 text-xl font-black tabular-nums text-amber-500">{row.adet}</div>
+                      <div className={`text-[10px] font-bold ${altMetin}`}>adet</div>
+                    </div>
+                  </div>
+                  <div className={`mt-3 h-1.5 overflow-hidden rounded-full ${koyu ? 'bg-slate-700' : 'bg-slate-200'}`}>
+                    <div
+                      className="h-full rounded-full bg-amber-500"
+                      style={{ width: `${Math.min(100, (Number(row.adet) / enYuksekAraStok) * 100)}%` }}
+                    />
+                  </div>
+                  <div className={`mt-2 flex items-center justify-between gap-2 text-[10px] ${altMetin}`}>
+                    <span className="min-w-0 truncate" title={row.takip_kodu || ''}>
+                      Son SMD paketi: <span className="font-semibold tabular-nums">{row.takip_kodu || '—'}</span>
+                    </span>
+                    <span className={`inline-flex shrink-0 items-center gap-0.5 font-bold ${koyu ? 'text-emerald-300' : 'text-emerald-700'}`}>
+                      Detay <ChevronRight className="h-3 w-3" />
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+        )}
+
+        <section className={kart}>
+          <div className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3.5 ${koyu ? 'border-slate-700/70' : 'border-slate-200'}`}>
+            <div>
+              <h2 className={`text-sm font-black sm:text-base ${metin}`}>{portalModu === 'dip' ? 'DIP Dizgi İşleri' : portalModu === 'smd' ? 'SMD Aktif İşler' : 'Aktif Dizgi Paketleri'}</h2>
               <p className={`mt-0.5 text-[11px] ${altMetin}`}>SMD ve DIP adımları canlı olarak yansır.</p>
             </div>
             <span className={`rounded-lg px-2 py-1 text-[10px] font-bold tabular-nums ${koyu ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>
@@ -1699,134 +1499,6 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
                   </article>
                 );
               })}
-            </div>
-          )}
-        </section>
-
-        {/* TAMAMLANAN — DIP Ara Stoğuna Aktarılanlar ✓ (SMD'si tamamlanmış TÜM paketler) */}
-        <section className={kart}>
-          <div className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3.5 ${koyu ? 'border-slate-700/70' : 'border-slate-200'}`}>
-            <div>
-              <h2 className={`text-sm font-black sm:text-base ${metin}`}>DIP Ara Stoğuna Aktarılanlar ✓</h2>
-              <p className={`mt-0.5 text-[11px] ${altMetin}`}>
-                SMD'si tamamlanmış tüm paketler (ara stokta, DIP'de, KK'de ve stoğa alınanlar) güncel durum rozetiyle listelenir.
-              </p>
-            </div>
-            <span className={`rounded-lg px-2 py-1 text-[10px] font-bold tabular-nums ${koyu ? 'bg-emerald-500/15 text-emerald-300' : 'bg-emerald-50 text-emerald-700'}`}>
-              {tamamlananPaketler.length} paket
-            </span>
-          </div>
-          {tamamlananPaketler.length === 0 ? (
-            <p className={`px-4 py-8 text-center text-xs ${altMetin}`}>Henüz tamamlanmış / DIP'e aktarılmış iş yok.</p>
-          ) : (
-            <div className="divide-y divide-slate-700/20">
-              {tamamlananPaketler.map((p) => {
-                const sag = p.smd_saglam_adet ?? p.saglam_adet;
-                const fire = Number(p.smd_fire_adet || 0);
-                const parcaKoduSatiri = p.part_kod?.trim() ? ` · ${p.part_kod}` : '';
-                return (
-                  <div key={p.id} className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 ${koyu ? 'hover:bg-slate-800/40' : 'hover:bg-slate-50'}`}>
-                    <div className="min-w-0">
-                      <div className={`text-xs font-black ${metin}`}>
-                        {p.takip_kodu || '-'} <span className={`font-semibold ${altMetin}`}>· {p.part_ad}{parcaKoduSatiri}</span>
-                      </div>
-                      <div className={`mt-0.5 text-[11px] ${altMetin}`}>
-                        {fire > 0
-                          ? `${p.adet} adet → ${sag ?? (p.adet - fire)} sağlam, ${fire} arızalı/fire`
-                          : `${p.adet} adet → tamamlandı`}
-                      </div>
-                    </div>
-                    <KisaDurumRozeti durum={p.durum} koyu={koyu} />
-                    <span className={`text-[10px] font-bold ${altMetin}`} title={formatDateTime(p.updated_at || p.created_at || '')}>
-                      {formatDateTime(p.updated_at || p.created_at || '')}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        {/* DIP Ara Stok Bakiyeleri — salt-okunur bilgi amaçlı (SMD kullanıcısı da görür) */}
-        <section className={kart}>
-          <div className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3.5 ${koyu ? 'border-slate-700/70' : 'border-slate-200'}`}>
-            <div>
-              <h2 className={`text-sm font-black sm:text-base ${metin}`}>DIP Ara Stoktaki Kart Bakiyeleri</h2>
-              <p className={`mt-0.5 text-[11px] ${altMetin}`}>SMD tamamlanan kartlar DIP dizgisi için hazır bekler.</p>
-            </div>
-            <span className={`rounded-lg px-2 py-1 text-[10px] font-bold tabular-nums ${koyu ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>
-              {araStoklar.length} kart
-            </span>
-          </div>
-          {araStoklar.length === 0 ? (
-            <p className={`px-4 py-8 text-center text-xs ${altMetin}`}>Şu anda bekleyen DIP ara stok bakiyesi yok.</p>
-          ) : (
-            <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
-              {araStoklar.map((row) => (
-                <div
-                  key={row.id}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setDetayTarget({ tur: 'araStok', id: row.id })}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      setDetayTarget({ tur: 'araStok', id: row.id });
-                    }
-                  }}
-                  className={`cursor-pointer rounded-xl border p-4 transition-colors hover:border-emerald-400/50 ${koyu ? 'border-slate-700 bg-slate-800/50 hover:bg-slate-800' : 'border-slate-200 bg-slate-50/70 hover:bg-slate-100'}`}
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div className={`text-[10px] font-black uppercase tracking-wide ${altMetin}`}>
-                        Tam Model / Kart İsmi
-                      </div>
-                      <div
-                        className={`mt-0.5 break-words text-sm font-black leading-snug ${metin}`}
-                        title={row.part_ad || 'Parça'}
-                      >
-                        {row.part_ad?.trim() || 'Parça'}
-                      </div>
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                        <span className={`text-[10px] font-bold ${altMetin}`}>Kart Kodu:</span>
-                        {row.part_kod?.trim() ? (
-                          <span className={`inline-flex max-w-full break-all rounded-md border px-1.5 py-0.5 font-mono tabular-nums text-[10px] font-bold ${
-                            koyu ? 'border-amber-400/30 bg-amber-400/10 text-amber-200' : 'border-amber-200 bg-amber-50 text-amber-700'
-                          }`}>
-                            {row.part_kod}
-                          </span>
-                        ) : (
-                          <span className={`font-mono text-[10px] font-bold ${altMetin}`}>—</span>
-                        )}
-                      </div>
-                      <div className="mt-1.5">
-                        <KisaDurumRozeti durum="smd_ara_stokta" koyu={koyu} />
-                      </div>
-                    </div>
-                    <div className={`shrink-0 rounded-xl border px-3 py-2 text-right ${
-                      koyu ? 'border-amber-400/30 bg-amber-400/10' : 'border-amber-200 bg-amber-50'
-                    }`}>
-                      <div className={`text-[10px] font-black uppercase tracking-wide ${altMetin}`}>Kalan Adet</div>
-                      <div className="mt-0.5 text-xl font-black tabular-nums text-amber-500">{row.adet}</div>
-                      <div className={`text-[10px] font-bold ${altMetin}`}>adet</div>
-                    </div>
-                  </div>
-                  <div className={`mt-3 h-1.5 overflow-hidden rounded-full ${koyu ? 'bg-slate-700' : 'bg-slate-200'}`}>
-                    <div
-                      className="h-full rounded-full bg-amber-500"
-                      style={{ width: `${Math.min(100, (Number(row.adet) / enYuksekAraStok) * 100)}%` }}
-                    />
-                  </div>
-                  <div className={`mt-2 flex items-center justify-between gap-2 text-[10px] ${altMetin}`}>
-                    <span className="min-w-0 truncate" title={row.takip_kodu || ''}>
-                      Son SMD paketi: <span className="font-semibold tabular-nums">{row.takip_kodu || '—'}</span>
-                    </span>
-                    <span className={`inline-flex shrink-0 items-center gap-0.5 font-bold ${koyu ? 'text-emerald-300' : 'text-emerald-700'}`}>
-                      Detay <ChevronRight className="h-3 w-3" />
-                    </span>
-                  </div>
-                </div>
-              ))}
             </div>
           )}
         </section>
