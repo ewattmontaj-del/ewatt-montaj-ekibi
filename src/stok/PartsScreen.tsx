@@ -169,10 +169,11 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
     setFormOpen(true);
   };
 
-  const openEdit = (part: StokPart) => {
+    const openEdit = (part: StokPart) => {
     const bilgi = parseKabloBilgisi(part.ad);
     // Yeni kayıtlarda kod kolondan, eski aksesuarlarda adın [KOD] ekinden okunur.
-    const ad = parcaGorunenAd(part);
+    // Kablo için: temel adı (tip/metre/tekrar "kablo" temizlenmiş) göster; tip ve metre ayrı alanlara ayrılır.
+    const ad = isKablo(part) ? (bilgi.onEk || kabloGorunenAd(part.ad)) : parcaGorunenAd(part);
     const kod = parcaKodu(part) ?? '';
     setEditing(part);
     setForm({
@@ -212,7 +213,8 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
     }
     // Kablo uzunluğu ayrı kolon tutulmaz; türe bakılmaksızın adın sonuna
     // tek bir "X metre" eki olarak yazılır (boşsa mevcut ek kaldırılır).
-    // Opsiyonel kablo tipi (giriş/çıkış) ada yazılır; metreye otomatik değer yazmaz.
+    // Opsiyonel kablo tipi (giriş/çıkış) formdaki seçime göre tek merkezden yazılır.
+    // Mevcut addaki eski tip/metre/"kablo" artıkları temizlenip seçilen değerler uygulanır.
     const kayitAdi =
       form.tur === 'kablo'
         ? kabloAdiOlustur(form.ad, form.kabloMetre, form.kabloTip)
@@ -678,17 +680,14 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
                     className={inputCls}
                   />
                 </Field>
-                <Field label="Kablo Tipi (Opsiyonel)" hint="Seçerseniz parça adına eklenir. Metreyi otomatik doldurmaz.">
+                                <Field label="Kablo Tipi (Opsiyonel)" hint="Seçerseniz kayıt adında Giriş/Çıkış Kablo olarak eklenir. Metreyi otomatik doldurmaz.">
                   <select
                     value={form.kabloTip}
                     onChange={(e) => {
                       const kabloTip = e.target.value as KabloTipi;
-                      const temizAd = kabloTipiUygula(form.ad, '');
-                      updateForm({
-                        kabloTip,
-                        // Tip adın içinde yoksa otomatik ekle; varsa güncelle. Metre alanına dokunma.
-                        ad: kabloTip ? kabloTipiUygula(temizAd, kabloTip) : temizAd,
-                      });
+                      // Tipi ayrı alanda tut; ad alanını kirletme (kayıt tek merkezden birleştirilir).
+                      const temelAd = kabloTipiUygula(form.ad, '');
+                      updateForm({ kabloTip, ad: temelAd });
                     }}
                     className={inputCls}
                   >

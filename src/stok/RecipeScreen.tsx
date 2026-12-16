@@ -341,6 +341,7 @@ export const RecipeScreen: React.FC<Props> = ({
       const created = await createPart({
         ad:
           newPart.tur === 'kablo'
+            // Tip/metre/"kablo" artıkları temizlenip seçilen değerler tek merkezden uygulanır.
             ? kabloAdiOlustur(newPart.ad, newPart.kabloMetre, newPart.kabloTip)
             : newPart.ad.trim(),
         tur: newPart.tur,
@@ -610,16 +611,14 @@ export const RecipeScreen: React.FC<Props> = ({
                     className={inputCls}
                   />
                 </Field>
-                <Field label="Kablo Tipi (Opsiyonel)" hint="Seçerseniz parça adına eklenir. Metreyi otomatik doldurmaz.">
+                                <Field label="Kablo Tipi (Opsiyonel)" hint="Seçerseniz kayıt adında Giriş/Çıkış Kablo olarak eklenir. Metreyi otomatik doldurmaz.">
                   <select
                     value={newPart.kabloTip}
                     onChange={(e) => {
                       const kabloTip = e.target.value as KabloTipi;
-                      const temizAd = kabloTipiUygula(newPart.ad, '');
-                      updateNewPart({
-                        kabloTip,
-                        ad: kabloTip ? kabloTipiUygula(temizAd, kabloTip) : temizAd,
-                      });
+                      // Tipi ayrı alanda tut; ad alanını kirletme (kayıt tek merkezden birleştirilir).
+                      const temelAd = kabloTipiUygula(newPart.ad, '');
+                      updateNewPart({ kabloTip, ad: temelAd });
                     }}
                     className={inputCls}
                   >

@@ -82,18 +82,11 @@ export function kabloTipiKaldir(ad: string): string {
 
 /** Kablo tipini ada uygular; mevcut tip tokenı değiştirilir/eklenir, metre korunur. */
 export function kabloTipiUygula(ad: string, tip: KabloTipi): string {
-  const temiz = kabloTipiKaldir(ad).trim();
+  const temel = kabloTemelAd(ad);
   const etiket = kabloTipiEtiketi(tip);
-  if (!etiket) return temiz;
-  if (!temiz) return etiket;
-  // Metre eki varsa tipten önce, temel adın sonuna yerleştir.
-  const metreEslesen = METRE_IFADESI.exec(temiz);
-  if (metreEslesen) {
-    const on = temiz.slice(0, metreEslesen.index).trim();
-    const metre = temiz.slice(metreEslesen.index).trim();
-    return [on, etiket, metre].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
-  }
-  return `${temiz} ${etiket}`.replace(/\s+/g, ' ').trim();
+  const metreHam = METRE_IFADESI.exec((ad || '').trim());
+  const metre = metreHam ? metreHam[0].trim() : '';
+  return [temel, etiket, metre].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
 }
 
 /** Parça adından uzunluk, tip ve önek çıkarır (tüm kablo modelleri için). */
@@ -101,20 +94,14 @@ export function parseKabloBilgisi(ad: string): KabloBilgisi {
   const metin = (ad || '').trim();
   const tip = parseKabloTipi(metin);
   const eslesen = METRE_IFADESI.exec(metin);
+  const onEk = kabloTemelAd(metin);
   if (!eslesen) {
-    const onEk = kabloTipiKaldir(metin).replace(/\s+kablo$/i, '').trim();
     return { metre: null, onEk, tip };
   }
   const metre = Number(eslesen[1].replace(',', '.'));
   if (!Number.isFinite(metre) || metre < 0) {
-    const onEk = kabloTipiKaldir(metin).replace(/\s+kablo$/i, '').trim();
     return { metre: null, onEk, tip };
   }
-  // Metre bölümünü adın içinden çıkarır; "5 metre" gibi tek başına uzunluk
-  // yazılmış eski kayıtlarda da önek boş kalır.
-  const onEkHam = (metin.slice(0, eslesen.index) + metin.slice(eslesen.index + eslesen[0].length))
-    .trim();
-  const onEk = kabloTipiKaldir(onEkHam).replace(/\s+kablo$/i, '').trim();
   return { metre, onEk, tip };
 }
 
@@ -138,10 +125,25 @@ export function kabloMetreKaldir(ad: string): string {
     .trim();
 }
 
+/**
+ * Kablo adından tip, metre ve tek başına kalan "kablo" kelimesini temizler.
+ * Düzenleme/kaydetme için güvenli temel adı verir (örn. "BATHU 22KW").
+ * Sadece "kablo" kalan adlarda boş döner; görünen ad fallback'i ayrıca ele alınır.
+ */
+export function kabloTemelAd(ad: string): string {
+  const tipVeMetreTemiz = kabloMetreKaldir(kabloTipiKaldir(ad || '')).replace(/\s+/g, ' ').trim();
+  // Tip/metre çıkarıldıktan sonra tek başına kalan "kablo" kelimesi anlamsız tekrar oluşturur.
+  const yalnizKabloKaldir = tipVeMetreTemiz
+    .replace(/(^|\s)kablo(?=\s|$)/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return yalnizKabloKaldir;
+}
+
 /** Listede gösterilecek temiz kablo adı: tip ve metre tokenları çıkarılır (rozet olarak gösterilir). */
 export function kabloGorunenAd(ad: string): string {
   const bilgi = parseKabloBilgisi(ad);
-  const temiz = (bilgi.onEk || kabloTipiKaldir(kabloMetreKaldir(ad))).trim();
+  const temiz = (bilgi.onEk || '').trim();
   if (temiz) return temiz;
   // Sadece tip/metre içeren eski kayıtlarda tip adı başlıkta tekrar etmesin.
   const tip = parseKabloTipi(ad);
@@ -156,10 +158,14 @@ export function kabloAdiOlustur(
   metreGirdi: string | number | null | undefined,
   tip: KabloTipi = ''
 ): string {
-  const tipUygulanmis = kabloTipiUygula(ad, tip);
-  const temel = kabloMetreKaldir(tipUygulanmis);
+  // Temel ad: tip/metre ve tekrar eden "kablo" kelimesi temizlenmiş kullanıcı girdisi.
+  const temel = kabloTemelAd(ad);
+  const etiket = kabloTipiEtiketi(tip);
   const metre = kabloMetreFormatla(metreGirdi);
-  return metre && temel ? `${temel} ${metre}` : metre || temel;
+  // Temel boşsa (sadece "kablo"/tip/metre vardı) ve tip seçili değilse,
+  // kablo kimliğini korumak için "Kablo" temelini kullan.
+  const temelSon = temel || (!etiket ? 'Kablo' : '');
+  return [temelSon, etiket, metre].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
 }
 
 export function kabloMetre(part: StokPart): number | null {
