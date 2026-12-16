@@ -500,6 +500,7 @@ export const PART_TYPES = [
   'etiket',
   'donusturucu_7_4kw',
   'donusturucu_22kw',
+  'type2_soket_22kw',
   'aksesuar',
   'diger',
 ];
@@ -520,6 +521,7 @@ export const PART_TYPE_LABELS: Record<string, string> = {
   etiket: 'Etiket',
   donusturucu_7_4kw: '7.4kW Dönüştürücü',
   donusturucu_22kw: '22kW Dönüştürücü',
+  type2_soket_22kw: 'Type 2 Soket (22kW)',
   aksesuar: 'Aksesuar (bağımsız satış)',
   diger: 'Diğer',
   // Geriye dönük / elle girilmiş olası değerler.
@@ -530,6 +532,8 @@ export const PART_TYPE_LABELS: Record<string, string> = {
   '22kw dönüştürücü': '22kW Dönüştürücü',
   '7.4kw donusturucu': '7.4kW Dönüştürücü',
   '22kw donusturucu': '22kW Dönüştürücü',
+  'type 2 soket (22kw)': 'Type 2 Soket (22kW)',
+  'type2 soket 22kw': 'Type 2 Soket (22kW)',
 };
 
 /** DB'deki tür değerinden ekranda gösterilecek standart adı üretir. */

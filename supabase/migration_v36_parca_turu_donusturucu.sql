@@ -1,4 +1,4 @@
--- supabase/migration_v36_parca_turu_donusturucu.sql
+﻿-- supabase/migration_v36_parca_turu_donusturucu.sql
 -- Par?a t?rlerine "7.4kW D?n??t?r?c?" ve "22kW D?n??t?r?c?" se?enekleri eklenir.
 --
 -- * DB'de saklanan de?erler (canonical): donusturucu_7_4kw, donusturucu_22kw
@@ -41,7 +41,7 @@ begin
   v_degerler :=
     coalesce(v_degerler, '') ||
     case when coalesce(v_degerler, '') = '' then '' else ', ' end ||
-    $list$'kutu', 'kablo', 'devre', 'ekran', 'led', 'rfid', 'koli', 'etiket', 'donusturucu_7_4kw', 'donusturucu_22kw', 'aksesuar', 'diger',
+    $list$'kutu', 'kablo', 'devre', 'ekran', 'led', 'rfid', 'koli', 'etiket', 'donusturucu_7_4kw', 'donusturucu_22kw', 'type2_soket_22kw', 'aksesuar', 'diger',
       'Kasa', 'Kablo', 'PCB', 'Ekran', 'LED', 'RFID', 'Koli', 'Etiket', '7.4kW D?n??t?r?c?', '22kW D?n??t?r?c?', 'Aksesuar (ba??ms?z sat??)', 'Di?er'$list$;
 
   for v_kisit in
@@ -64,3 +64,4 @@ begin
 
   raise notice 'stok_parts.tur CHECK k?s?tlamas? g?ncellendi (7.4kW/22kW D?n??t?r?c? eklendi).';
 end $$;
+
