@@ -16,7 +16,9 @@ import {
 } from './stokApi';
 import {
   isKablo,
+  kabloAdiOlustur,
   kabloMetre,
+  kabloMetreFormatla,
   kabloyaGoreSirala,
   parcaAramayaUyar,
   parseKabloBilgisi,
@@ -75,7 +77,7 @@ interface PartForm {
   tur: string;
   birim: string;
   kritik_esik: string;
-  /** Kablo uzunluğu yalnızca formda tutulur; kayıtta adın içine yazılır. */
+  /** Tüm kablo türleri için ortak uzunluk alanı; kayıtta adın içine yazılır. */
   kabloMetre: string;
   kabloOnEk: string;
   /** Tedarikçi firma / kod: kayıtta stok_parts.kod kolonuna yazılır (opsiyonel). */
@@ -171,7 +173,8 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
       tur: part.tur,
       birim: part.birim,
       kritik_esik: String(part.kritik_esik),
-      kabloMetre: isKablo(part) && bilgi.metre !== null ? String(bilgi.metre) : '',
+      kabloMetre:
+        isKablo(part) && bilgi.metre !== null ? kabloMetreFormatla(bilgi.metre) ?? '' : '',
       kabloOnEk: isKablo(part) ? bilgi.onEk : '',
       kod,
       baslangicStok: '',
@@ -189,13 +192,20 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
       onShowToast('Parça adı zorunludur.', 'error');
       return;
     }
+    if (form.tur === 'kablo' && form.kabloMetre.trim() && !kabloMetreFormatla(form.kabloMetre)) {
+      onShowToast('Kablo uzunluğu sayı (örn. 5) veya "5 metre" biçiminde olmalıdır.', 'error');
+      return;
+    }
     const aksesuar = isAksesuar(form);
     const baslangic = aksesuar && !editing ? Math.trunc(Number(form.baslangicStok) || 0) : 0;
     if (aksesuar && !editing && baslangic < 0) {
       onShowToast('Başlangıç stoğu negatif olamaz.', 'error');
       return;
     }
-    const kayitAdi = form.ad.trim();
+    // Kablo uzunluğu ayrı kolon tutulmaz; türe bakılmaksızın adın sonuna
+    // tek bir "X metre" eki olarak yazılır (boşsa mevcut ek kaldırılır).
+    const kayitAdi =
+      form.tur === 'kablo' ? kabloAdiOlustur(form.ad, form.kabloMetre) : form.ad.trim();
     // Kod tek kolonda saklanır; kayıt standardı trim + büyük harf (boşsa null).
     const kod = normalizeParcaKodu(form.kod);
     const etiket = parcaSecimEtiketi({ ad: kayitAdi, kod });
@@ -212,6 +222,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
         renge_bagli: aksesuar ? false : editing ? editing.renge_bagli : false,
         kod,
         image_url: form.image_url,
+        kablo_metre: form.tur === 'kablo' ? form.kabloMetre : null,
       };
       if (editing) {
         await updatePart(editing.id, payload);
@@ -650,21 +661,29 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
                     className={inputCls}
                   />
                 </Field>
-                <Field label="Uzunluk (metre)" hint="Opsiyonel, sayısal">
+                <Field
+                  label="Kablo Uzunluğu (Metre)"
+                  hint="Tüm kablolar için geçerlidir. Sayı (örn. 5) veya '5 metre' yazabilirsiniz; boş bırakırsanız rozet gösterilmez."
+                >
                   <input
-                    type="number"
-                    min={0}
-                    step="any"
+                    type="text"
+                    inputMode="decimal"
                     value={form.kabloMetre}
                     onChange={(e) => updateForm({ kabloMetre: e.target.value })}
-                    placeholder="7"
+                    onBlur={() => {
+                      const metre = kabloMetreFormatla(form.kabloMetre);
+                      if (metre && metre !== form.kabloMetre.trim()) {
+                        updateForm({ kabloMetre: metre });
+                      }
+                    }}
+                    placeholder="Örn: 5, 7.5 veya 5 metre"
                     className={inputCls}
                   />
                 </Field>
               </div>
               <p className="text-[11px] text-gray-500">
-                Uzunluk ayrı bir kolon tutulmaz; ad alanına yalnızca sizin yazdığınız metin kaydedilir.
-                İsterseniz uzunluğu adın içine ekleyebilirsiniz.
+                Uzunluk ayrı bir kolon tutulmaz; "X metre" eki parça adına eklenir ve tüm kablo
+                modellerinde yeşil rozet olarak gösterilir.
               </p>
             </div>
           )}

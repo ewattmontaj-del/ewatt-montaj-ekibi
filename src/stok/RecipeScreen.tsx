@@ -6,7 +6,9 @@ import { isStokAdminUser } from './permissions';
 import { BomRow, createPart, saveBom } from './stokApi';
 import {
   isKablo,
+  kabloAdiOlustur,
   kabloMetre,
+  kabloMetreFormatla,
   kacModeldeKullaniliyor,
   parcaAramayaUyar,
 } from './kablo';
@@ -322,15 +324,23 @@ export const RecipeScreen: React.FC<Props> = ({
       onShowToast('Parça adı zorunludur.', 'error');
       return;
     }
+    if (newPart.tur === 'kablo' && newPart.kabloMetre.trim() && !kabloMetreFormatla(newPart.kabloMetre)) {
+      onShowToast('Kablo uzunluğu sayı (örn. 5) veya "5 metre" biçiminde olmalıdır.', 'error');
+      return;
+    }
     setNewPartSaving(true);
     try {
       const created = await createPart({
-        ad: newPart.ad.trim(),
+        ad:
+          newPart.tur === 'kablo'
+            ? kabloAdiOlustur(newPart.ad, newPart.kabloMetre)
+            : newPart.ad.trim(),
         tur: newPart.tur,
         birim: newPart.birim,
         kritik_esik: 0,
         renge_bagli: false,
         kod: newPart.kod,
+        kablo_metre: newPart.tur === 'kablo' ? newPart.kabloMetre : null,
       });
       setExtraParts((prev) => [...prev, created]);
       setLines((prev) => [...prev, { key: nextKey(), part_id: created.id, miktar: '1' }]);
@@ -592,14 +602,22 @@ export const RecipeScreen: React.FC<Props> = ({
                     className={inputCls}
                   />
                 </Field>
-                <Field label="Uzunluk (metre)" hint="Opsiyonel, sayısal">
+                <Field
+                  label="Kablo Uzunluğu (Metre)"
+                  hint="Tüm kablolar için geçerlidir. Sayı (örn. 5) veya '5 metre' yazabilirsiniz; boş bırakırsanız rozet gösterilmez."
+                >
                   <input
-                    type="number"
-                    min={0}
-                    step="any"
+                    type="text"
+                    inputMode="decimal"
                     value={newPart.kabloMetre}
                     onChange={(e) => updateNewPart({ kabloMetre: e.target.value })}
-                    placeholder="7"
+                    onBlur={() => {
+                      const metre = kabloMetreFormatla(newPart.kabloMetre);
+                      if (metre && metre !== newPart.kabloMetre.trim()) {
+                        updateNewPart({ kabloMetre: metre });
+                      }
+                    }}
+                    placeholder="Örn: 5, 7.5 veya 5 metre"
                     className={inputCls}
                   />
                 </Field>
@@ -607,8 +625,8 @@ export const RecipeScreen: React.FC<Props> = ({
             </div>
           )}
           <p className="text-[11px] text-gray-500">
-            Kritik eşik ve renk bağımlılığını Parçalar sekmesinden düzenleyebilirsiniz. Parça adı
-            yalnızca sizin yazdığınız metinle kaydedilir.
+            Kritik eşik ve renk bağımlılığını Parçalar sekmesinden düzenleyebilirsiniz. Kablo
+            uzunluğu girilirse "X metre" eki parça adına eklenir.
           </p>
         </div>
       </Modal>

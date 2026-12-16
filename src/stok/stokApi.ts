@@ -49,6 +49,7 @@ import {
   serialLookupCandidates,
 } from './serial';
 import { normalizeParcaKodu } from './parcaKodu';
+import { kabloAdiOlustur } from './kablo';
 import { DIZGI_FASON_VARSAYILAN, dizgiFirmaAdi } from './dizgi';
 import { parseGeneratedFisNo } from './fisNo';
 import type { FisImzaBelgeTuru, FisImzaVerisi } from './fisImza';
@@ -74,6 +75,11 @@ export interface PartInput {
   /** İsteğe bağlı malzeme / kayıt kodu; boşsa null olarak yazılır. */
   kod?: string | null;
   image_url?: string | null;
+  /**
+   * Yalnızca türü "kablo" olan parçalar için geçerli uzunluk alanı.
+   * DB kolonu değildir; kayıt sırasında adın sonuna "X metre" olarak yazılır.
+   */
+  kablo_metre?: string | number | null;
 }
 
 export interface ModelInput {
@@ -231,15 +237,23 @@ export async function fetchParts(includeInactive = true): Promise<StokPart[]> {
   return (data || []) as StokPart[];
 }
 
+/** Kabloda uzunluk girildiyse adı "X metre" ekiyle normalize eder; diğer türlerde ad değişmez. */
+function parcaAdi(input: PartInput): string {
+  const ad = input.ad.trim();
+  return input.tur === 'kablo' ? kabloAdiOlustur(ad, input.kablo_metre) : ad;
+}
+
 export async function createPart(input: PartInput): Promise<StokPart> {
   requireStokAdmin();
+  // kablo_metre yalnızca form alanıdır; DB'ye kolon olarak gönderilmez.
+  const { kablo_metre: _kabloMetre, ...payload } = input;
   const { data, error } = await supabase
     .from('stok_parts')
     // Yeni parça her zaman 0 stokla açılır; stok girişi hareket olarak eklenir.
     // Kod standardı tek noktada uygulanır: trim + büyük harf, boşsa null.
     .insert({
-      ...input,
-      ad: input.ad.trim(),
+      ...payload,
+      ad: parcaAdi(input),
       kod: normalizeParcaKodu(input.kod),
       // Fotoğraf alanı her kayıtta açıkça yazılır; null gönderilirse temizlenir.
       image_url: input.image_url ?? null,
@@ -256,11 +270,13 @@ export async function createPart(input: PartInput): Promise<StokPart> {
 
 export async function updatePart(id: string, input: PartInput): Promise<StokPart> {
   requireStokAdmin();
+  // kablo_metre yalnızca form alanıdır; DB'ye kolon olarak gönderilmez.
+  const { kablo_metre: _kabloMetre, ...payload } = input;
   const { data, error } = await supabase
     .from('stok_parts')
     .update({
-      ...input,
-      ad: input.ad.trim(),
+      ...payload,
+      ad: parcaAdi(input),
       kod: normalizeParcaKodu(input.kod),
       // Fotoğraf alanı her güncellemede açıkça yazılır; null gönderilirse temizlenir.
       image_url: input.image_url ?? null,
