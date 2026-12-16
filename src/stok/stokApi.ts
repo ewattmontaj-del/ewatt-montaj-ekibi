@@ -266,7 +266,7 @@ export async function createPart(input: PartInput): Promise<StokPart> {
     .select('*')
     .single();
   if (error) {
-    if (error.code === '23505') throw new Error('Bu parça adı zaten kayıtlı.');
+    if (error.code === '23505') throw new Error('Bu parça adı ve tedarikçi kodu kombinasyonu zaten kayıtlı.');
     fail(error, 'Parça eklenemedi.');
   }
   return data as StokPart;
@@ -289,7 +289,7 @@ export async function updatePart(id: string, input: PartInput): Promise<StokPart
     .select('*')
     .single();
   if (error) {
-    if (error.code === '23505') throw new Error('Bu parça adı zaten kayıtlı.');
+    if (error.code === '23505') throw new Error('Bu parça adı ve tedarikçi kodu kombinasyonu zaten kayıtlı.');
     fail(error, 'Parça güncellenemedi.');
   }
   return data as StokPart;
