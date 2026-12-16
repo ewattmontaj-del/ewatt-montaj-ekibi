@@ -16,6 +16,7 @@ import {
   parseKabloBilgisi,
   type KabloTipi,
 } from './kablo';
+import { isKasaPart, kasaAdiOlustur, KASA_RENK_ONERILERI } from './kasa';
 import { parcaGorunenAd, parcaKodu, parcaSecimEtiketi } from './parcaKodu';
 import {
   Badge,
@@ -162,6 +163,7 @@ export const RecipeScreen: React.FC<Props> = ({
     kabloMetre: '',
     kabloOnEk: '',
     kabloTip: '' as KabloTipi,
+    kasaRenk: '',
   });
   const [newPartSaving, setNewPartSaving] = useState(false);
 
@@ -318,7 +320,7 @@ export const RecipeScreen: React.FC<Props> = ({
   };
 
   const openNewPart = () => {
-    setNewPart({ ad: '', tur: 'diger', birim: 'adet', kod: '', kabloMetre: '', kabloOnEk: '', kabloTip: '' });
+    setNewPart({ ad: '', tur: 'diger', birim: 'adet', kod: '', kabloMetre: '', kabloOnEk: '', kabloTip: '', kasaRenk: '' });
     setNewPartOpen(true);
   };
 
@@ -338,12 +340,15 @@ export const RecipeScreen: React.FC<Props> = ({
     }
     setNewPartSaving(true);
     try {
+      const kayitAdi =
+        newPart.tur === 'kablo'
+          // Tip/metre/"kablo" artıkları temizlenip seçilen değerler tek merkezden uygulanır.
+          ? kabloAdiOlustur(newPart.ad, newPart.kabloMetre, newPart.kabloTip)
+          : isKasaPart(newPart.tur)
+            ? kasaAdiOlustur(newPart.ad, newPart.kasaRenk)
+            : newPart.ad.trim();
       const created = await createPart({
-        ad:
-          newPart.tur === 'kablo'
-            // Tip/metre/"kablo" artıkları temizlenip seçilen değerler tek merkezden uygulanır.
-            ? kabloAdiOlustur(newPart.ad, newPart.kabloMetre, newPart.kabloTip)
-            : newPart.ad.trim(),
+        ad: kayitAdi,
         tur: newPart.tur,
         birim: newPart.birim,
         kritik_esik: 0,
@@ -355,7 +360,7 @@ export const RecipeScreen: React.FC<Props> = ({
       setLines((prev) => [...prev, { key: nextKey(), part_id: created.id, miktar: '1' }]);
       setDirty(true);
       setNewPartOpen(false);
-      setNewPart({ ad: '', tur: 'diger', birim: 'adet', kod: '', kabloMetre: '', kabloOnEk: '', kabloTip: '' });
+      setNewPart({ ad: '', tur: 'diger', birim: 'adet', kod: '', kabloMetre: '', kabloOnEk: '', kabloTip: '', kasaRenk: '' });
       onShowToast(`${created.ad} eklendi ve reçeteye dahil edildi.`, 'success');
       await onReload();
     } catch (err: any) {
@@ -575,7 +580,7 @@ export const RecipeScreen: React.FC<Props> = ({
               <select
                 value={newPart.tur}
                 onChange={(e) => {
-                  updateNewPart({ tur: e.target.value, kabloMetre: '', kabloOnEk: '', kabloTip: '' });
+                  updateNewPart({ tur: e.target.value, kabloMetre: '', kabloOnEk: '', kabloTip: '', kasaRenk: '' });
                 }}
                 className={inputCls}
               >
@@ -647,6 +652,31 @@ export const RecipeScreen: React.FC<Props> = ({
                   />
                 </Field>
               </div>
+            </div>
+          )}
+          {isKasaPart(newPart.tur) && (
+            <div className="rounded-xl border border-amber-500/30 bg-[#0e1b33] p-3 space-y-3">
+              <Field
+                label="Kasa Rengi (Opsiyonel)"
+                hint="Örn: Siyah, Beyaz, Pembe, Gri. İsterseniz listeden seçin, isterseniz kendi renginizi yazın; boş da bırakabilirsiniz."
+              >
+                <input
+                  type="text"
+                  value={newPart.kasaRenk}
+                  onChange={(e) => updateNewPart({ kasaRenk: e.target.value })}
+                  placeholder="Örn: Siyah, Beyaz, Pembe, Gri"
+                  className={inputCls}
+                  list="kasa-renk-onerileri-recete"
+                />
+              </Field>
+              <datalist id="kasa-renk-onerileri-recete">
+                {KASA_RENK_ONERILERI.map((renk) => (
+                  <option key={renk} value={renk} />
+                ))}
+              </datalist>
+              <p className="text-[11px] text-gray-500">
+                Renk yazılırsa parça adına eklenir (örn. PT-22EC Siyah Kasa). Boş bırakırsanız yalnızca temel ad kaydedilir.
+              </p>
             </div>
           )}
           <p className="text-[11px] text-gray-500">

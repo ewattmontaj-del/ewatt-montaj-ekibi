@@ -27,6 +27,7 @@ import {
   parseKabloBilgisi,
   type KabloTipi,
 } from './kablo';
+import { isKasaPart, kasaAdiOlustur, KASA_RENK_ONERILERI, parseKasaBilgisi } from './kasa';
 import { alternatifParcalar, stokKritikMi } from './alternatif';
 import {
   normalizeParcaKodu,
@@ -86,6 +87,8 @@ interface PartForm {
   kabloOnEk: string;
   /** Opsiyonel kablo tipi (giriş/çıkış). Metreye otomatik değer yazmaz. */
   kabloTip: KabloTipi;
+  /** Opsiyonel kasa rengi (serbest yazılabilir). */
+  kasaRenk: string;
   /** Tedarikçi firma / kod: kayıtta stok_parts.kod kolonuna yazılır (opsiyonel). */
   kod: string;
   /** Yeni aksesuar için ilk stok; kayıt sonrası Stok Girişi hareketiyle yazılır. */
@@ -101,6 +104,7 @@ const emptyForm: PartForm = {
   kabloMetre: '',
   kabloOnEk: '',
   kabloTip: '',
+  kasaRenk: '',
   kod: '',
   baslangicStok: '0',
   image_url: null,
@@ -171,9 +175,15 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
 
     const openEdit = (part: StokPart) => {
     const bilgi = parseKabloBilgisi(part.ad);
+    const kasaBilgi = isKasaPart(part) ? parseKasaBilgisi(parcaGorunenAd(part)) : null;
     // Yeni kayıtlarda kod kolondan, eski aksesuarlarda adın [KOD] ekinden okunur.
     // Kablo için: temel adı (tip/metre/tekrar "kablo" temizlenmiş) göster; tip ve metre ayrı alanlara ayrılır.
-    const ad = isKablo(part) ? (bilgi.onEk || kabloGorunenAd(part.ad)) : parcaGorunenAd(part);
+    // Kasa için: renk + "Kasa" eki ayrıştırılıp temel ad ve renk ayrı alanlara doldurulur.
+    const ad = isKablo(part)
+      ? (bilgi.onEk || kabloGorunenAd(part.ad))
+      : isKasaPart(part)
+        ? (kasaBilgi?.temelAd || parcaGorunenAd(part))
+        : parcaGorunenAd(part);
     const kod = parcaKodu(part) ?? '';
     setEditing(part);
     setForm({
@@ -185,6 +195,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
         isKablo(part) && bilgi.metre !== null ? kabloMetreFormatla(bilgi.metre) ?? '' : '',
       kabloOnEk: isKablo(part) ? bilgi.onEk : '',
       kabloTip: isKablo(part) ? bilgi.tip : '',
+      kasaRenk: isKasaPart(part) ? (kasaBilgi?.renk || '') : '',
       kod,
       baslangicStok: '',
       image_url: part.image_url || null,
@@ -215,10 +226,13 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
     // tek bir "X metre" eki olarak yazılır (boşsa mevcut ek kaldırılır).
     // Opsiyonel kablo tipi (giriş/çıkış) formdaki seçime göre tek merkezden yazılır.
     // Mevcut addaki eski tip/metre/"kablo" artıkları temizlenip seçilen değerler uygulanır.
+    // Kasa için: opsiyonel renk girildiyse ad "Temel Renk Kasa" biçiminde birleştirilir; boşsa sadece temel ad.
     const kayitAdi =
       form.tur === 'kablo'
         ? kabloAdiOlustur(form.ad, form.kabloMetre, form.kabloTip)
-        : form.ad.trim();
+        : isKasaPart(form.tur)
+          ? kasaAdiOlustur(form.ad, form.kasaRenk)
+          : form.ad.trim();
     // Kod tek kolonda saklanır; kayıt standardı trim + büyük harf (boşsa null).
     const kod = normalizeParcaKodu(form.kod);
     const etiket = parcaSecimEtiketi({ ad: kayitAdi, kod });
@@ -490,10 +504,14 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
                   const kabloBilgi = isKablo(part) ? parseKabloBilgisi(part.ad) : null;
                   const metre = kabloBilgi?.metre ?? null;
                   const kabloTipEtiket = kabloBilgi ? kabloTipiEtiketi(kabloBilgi.tip) : '';
+                  const kasaBilgi = isKasaPart(part) ? parseKasaBilgisi(parcaGorunenAd(part)) : null;
+                  const kasaRenk = kasaBilgi?.renk || '';
                   const kod = parcaKodu(part);
                   const gorunenAd = isKablo(part)
                     ? kabloGorunenAd(parcaGorunenAd(part))
-                    : parcaGorunenAd(part);
+                    : isKasaPart(part)
+                      ? (kasaBilgi?.temelAd || parcaGorunenAd(part))
+                      : parcaGorunenAd(part);
                   return (
                     <div
                       key={part.id}
@@ -529,6 +547,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
                               <Badge tone={partTypeTone(part.tur)}>{partTypeLabel(part.tur)}</Badge>
                             )}
                             {kabloTipEtiket && <Badge tone="blue">{kabloTipEtiket}</Badge>}
+                            {isKasaPart(part) && kasaRenk && <Badge tone="amber">{kasaRenk}</Badge>}
                             {metre !== null && <Badge tone="green">{metre} metre</Badge>}
                             {part.renge_bagli && <Badge tone="amber">renge bağlı</Badge>}
                             {!part.aktif && <Badge tone="red">pasif</Badge>}
@@ -645,7 +664,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
                 value={form.tur}
                 onChange={(e) => {
                   const tur = e.target.value;
-                  updateForm({ tur, kabloMetre: '', kabloOnEk: '', kabloTip: '' });
+                  updateForm({ tur, kabloMetre: '', kabloOnEk: '', kabloTip: '', kasaRenk: '' });
                 }}
                 className={inputCls}
               >
@@ -721,6 +740,32 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
               <p className="text-[11px] text-gray-500">
                 Kablo tipi ve uzunluk parça adına yazılır. Tip seçmek metreyi otomatik doldurmaz;
                 uzunluğu isterseniz girin, isterseniz boş bırakın.
+              </p>
+            </div>
+          )}
+
+          {isKasaPart(form.tur) && (
+            <div className="rounded-xl border border-amber-500/30 bg-[#0e1b33] p-3 space-y-3">
+              <Field
+                label="Kasa Rengi (Opsiyonel)"
+                hint="Örn: Siyah, Beyaz, Pembe, Gri. İsterseniz listeden seçin, isterseniz kendi renginizi yazın; boş da bırakabilirsiniz."
+              >
+                <input
+                  type="text"
+                  value={form.kasaRenk}
+                  onChange={(e) => updateForm({ kasaRenk: e.target.value })}
+                  placeholder="Örn: Siyah, Beyaz, Pembe, Gri"
+                  className={inputCls}
+                  list="kasa-renk-onerileri"
+                />
+              </Field>
+              <datalist id="kasa-renk-onerileri">
+                {KASA_RENK_ONERILERI.map((renk) => (
+                  <option key={renk} value={renk} />
+                ))}
+              </datalist>
+              <p className="text-[11px] text-gray-500">
+                Renk yazılırsa parça adına eklenir (örn. PT-22EC Siyah Kasa). Boş bırakırsanız yalnızca temel ad kaydedilir.
               </p>
             </div>
           )}
