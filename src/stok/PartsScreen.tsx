@@ -525,7 +525,9 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
                               {gorunenAd}
                             </span>
                             {kod && <PartCodeBadge code={kod} />}
-                            <Badge tone={partTypeTone(part.tur)}>{partTypeLabel(part.tur)}</Badge>
+                            {!(isKablo(part) && kabloTipEtiket) && (
+                              <Badge tone={partTypeTone(part.tur)}>{partTypeLabel(part.tur)}</Badge>
+                            )}
                             {kabloTipEtiket && <Badge tone="blue">{kabloTipEtiket}</Badge>}
                             {metre !== null && <Badge tone="green">{metre} metre</Badge>}
                             {part.renge_bagli && <Badge tone="amber">renge bağlı</Badge>}
