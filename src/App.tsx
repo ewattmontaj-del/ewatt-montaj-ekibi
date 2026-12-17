@@ -48,6 +48,7 @@ import { AuditLog } from './components/AuditLog';
 import { StokModule } from './stok/StokModule';
 import { WifiOff, RefreshCw } from 'lucide-react';
 import { formatTimeTR } from './utils/dateFormat';
+import { GunlukDuaModal } from './components/GunlukDuaModal';
 
 /** TEKNİK SERVİS içindeki bölümler. */
 type ServisSection = 'servis' | 'cihaz_takip' | 'musteriler';
@@ -1095,6 +1096,9 @@ export default function App() {
         }}
         onShowToast={showToast}
       />
+
+      {/* Günün Duası - ilk açılış / yeni oturum karşılama */}
+      <GunlukDuaModal userName={user.fullName} theme={userTheme} />
 
       {/* Toast Notifications */}
       <Toast toasts={toasts} onDismiss={dismissToast} />
