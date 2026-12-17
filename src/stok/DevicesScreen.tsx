@@ -51,11 +51,31 @@ const REASON_LABELS: Record<string, string> = {
   giris: 'Stok Girişi',
 };
 
+/**
+ * "Üretim / Çıkış" sekmesi yalnızca üretim ve çıkış işlemlerini gösterir.
+ * Tedarikçi mal kabul girişleri hedef alanıyla veya tedarikçi/fatura bilgisiyle
+ * kaydedilmiş olsa da buradan hariç tutulur; bunlar "Stok Hareketleri" sekmesinde
+ * (giriş hareketi olarak) ve "Fişler > Tedarikçi Mal Kabul Faturaları" tablosunda yer alır.
+ */
+function uretimCikisIslemleri(transactions: StokIslem[]): StokIslem[] {
+  return transactions.filter((islem) => {
+    if (islem.hedef === 'tedarikci_mal_kabul') return false;
+    if (islem.tedarikci?.trim()) return false;
+    return (
+      islem.hedef === 'hazir_stok' ||
+      islem.hedef === 'musteriye' ||
+      islem.hedef === 'parca_satis'
+    );
+  });
+}
+
 export const DevicesScreen: React.FC<Props> = ({ devices, movements, transactions, onShowToast }) => {
   const [view, setView] = useState<View>('cihazlar');
   const [search, setSearch] = useState('');
   const [detail, setDetail] = useState<StokCihaz | null>(null);
   const [registry, setRegistry] = useState<StokCihaz | null>(null);
+
+  const islemler = useMemo(() => uretimCikisIslemleri(transactions), [transactions]);
 
   const filteredDevices = useMemo(() => {
     const q = search.trim().toLocaleLowerCase('tr-TR');
@@ -133,7 +153,7 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
               : btnGhost
           }
         >
-          <ArrowDownCircle className="w-3.5 h-3.5 inline mr-1" /> Üretim / Çıkış ({transactions.length})
+          <ArrowDownCircle className="w-3.5 h-3.5 inline mr-1" /> Üretim / Çıkış ({islemler.length})
         </button>
         <button
           onClick={() => setView('test')}
@@ -317,7 +337,7 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
 
       {view === 'islemler' && (
         <div className={`${cardCls} overflow-hidden`}>
-          {transactions.length === 0 ? (
+          {islemler.length === 0 ? (
             <EmptyState
               icon={<ArrowDownCircle className="w-10 h-10" />}
               title="Henüz üretim / çıkış kaydı yok"
@@ -325,7 +345,7 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
             />
           ) : (
             <div className="divide-y divide-gray-800/80">
-              {transactions.map((islem) => (
+              {islemler.map((islem) => (
                 <div key={islem.id} className="p-3 sm:p-4 space-y-2">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-bold text-white text-sm">
