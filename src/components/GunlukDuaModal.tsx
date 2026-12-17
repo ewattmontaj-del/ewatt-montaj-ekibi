@@ -186,32 +186,34 @@ const GeometricBanner: React.FC = () => {
         <rect x="0" y="0" width="100%" height="2" fill="url(#goldLine)" opacity="0.7" />
       </svg>
 
-      {/* Center medallion */}
+      {/* Center medallion - Turkish flag */}
       <div className="absolute inset-0 flex items-center justify-center">
         <div className="relative flex flex-col items-center justify-center">
-          <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full border border-[#D4AF37]/60 bg-[#0B162B]/60 backdrop-blur-[1px] flex items-center justify-center shadow-[0_0_24px_rgba(212,175,55,0.12)]">
-            <div className="w-11 h-11 sm:w-[52px] sm:h-[52px] rounded-full border border-[#D4AF37]/35 flex items-center justify-center">
-              <svg viewBox="0 0 64 64" className="w-7 h-7 sm:w-8 sm:h-8" aria-hidden="true">
-                <defs>
-                  <linearGradient id="crescentGold" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#F6E27A" />
-                    <stop offset="100%" stopColor="#C9A227" />
-                  </linearGradient>
-                </defs>
-                {/* Crescent */}
-                <path
-                  d="M42 14 A18 18 0 1 0 42 50 A14 14 0 1 1 42 14 Z"
-                  fill="url(#crescentGold)"
-                  opacity="0.95"
-                />
-                {/* Star */}
-                <polygon
-                  points="46,22 48.2,28 54.5,28 49.4,32 51.6,38 46,34.2 40.4,38 42.6,32 37.5,28 43.8,28"
-                  fill="#F6E27A"
-                  opacity="0.95"
-                />
-              </svg>
-            </div>
+          <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 border-[#D4AF37]/85 overflow-hidden shadow-[0_0_24px_rgba(212,175,55,0.22)] ring-1 ring-[#F6E27A]/30 bg-[#E30A17]">
+            <svg
+              viewBox="0 0 120 120"
+              className="w-full h-full block"
+              xmlns="http://www.w3.org/2000/svg"
+              role="img"
+              aria-label="Türk Bayrağı"
+            >
+              <defs>
+                <radialGradient id="flagSheen" cx="35%" cy="30%" r="80%">
+                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.1" />
+                  <stop offset="100%" stopColor="#000000" stopOpacity="0.12" />
+                </radialGradient>
+              </defs>
+              <rect width="120" height="120" fill="#E30A17" />
+              {/* Crescent */}
+              <circle cx="46" cy="60" r="26" fill="#FFFFFF" />
+              <circle cx="52.5" cy="60" r="21" fill="#E30A17" />
+              {/* Star (pointing left, toward crescent opening) */}
+              <polygon
+                fill="#FFFFFF"
+                points="66,60 73.6,57.53 73.6,49.54 78.3,56.01 85.9,53.53 81.2,60 85.9,66.47 78.3,63.99 73.6,70.46 73.6,62.47"
+              />
+              <rect width="120" height="120" fill="url(#flagSheen)" />
+            </svg>
           </div>
         </div>
       </div>
@@ -449,7 +451,7 @@ export const GunlukDuaModal: React.FC<GunlukDuaModalProps> = ({ userName, theme 
 
           {/* Bottom row: checkbox + brand line */}
           <div className={`mt-3 pt-3 border-t border-dashed flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
-            <label className={`inline-flex items-center gap-2 text-[10px] sm:text-[11px] cursor-pointer select-none ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+            <label className={`inline-flex items-center gap-2 text-[10px] sm:text-[11px] cursor-pointer select-none whitespace-nowrap ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
               <input
                 type="checkbox"
                 checked={neverShow}
