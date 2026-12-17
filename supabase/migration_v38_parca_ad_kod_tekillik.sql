@@ -1,7 +1,8 @@
 -- supabase/migration_v38_parca_ad_kod_tekillik.sql
--- Parça adının tekilliği, aynı tedarikçi kodu kombinasyonunda sağlanır.
--- Aynı Parça Adı (ad) farklı Tedarikçi Firma / Kod (kod) ile tekrar kaydedilebilir (örn. BATHU / EASON).
--- Hem ad hem kod aynıysa yine engellenir.
+-- Parça adının tekilliği, parça türü ve tedarikçi kodu kombinasyonunda sağlanır.
+-- Aynı Parça Adı (ad) farklı Parça Türü (tur) veya farklı Tedarikçi Firma / Kod (kod) ile
+-- tekrar kaydedilebilir (örn. PT-22E / PCBA Kart ve PT-22E / 22kW Dönüştürücü; BATHU / EASON).
+-- Ad + tür + kod aynıysa yine engellenir.
 
 do $$
 declare
@@ -22,6 +23,14 @@ begin
   end loop;
 end $$;
 
--- Tekillik: (LOWER(TRIM(ad)), COALESCE(UPPER(TRIM(kod)), ''))
+-- Önceki sürümde oluşturulmuş (ad, kod) indeksi kaldır; aksi halde aşağıdaki
+-- "if not exists" yeni 3 kolonlu tanımı atlar ve aynı türdeki kayıtlar engellenir.
+drop index if exists public.stok_parts_ad_kod_tekillik_ux;
+
+-- Tekillik: (LOWER(TRIM(ad)), LOWER(TRIM(tur)), COALESCE(UPPER(TRIM(kod)), ''))
 create unique index if not exists stok_parts_ad_kod_tekillik_ux
-  on public.stok_parts ((lower(trim(ad))), (coalesce(upper(trim(kod)), '')));
+  on public.stok_parts (
+    (lower(trim(ad))),
+    (lower(trim(tur))),
+    (coalesce(upper(trim(kod)), ''))
+  );

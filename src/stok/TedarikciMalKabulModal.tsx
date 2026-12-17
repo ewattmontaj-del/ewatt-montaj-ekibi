@@ -7,7 +7,7 @@ import {
   tedarikciMalKabul,
   uploadFaturaDosyasi,
 } from './stokApi';
-import { StokPart } from './types';
+import { partTypeLabel, StokPart } from './types';
 import { btnGhost, btnPrimary, btnSecondary, Field, inputCls, Modal } from './ui';
 
 interface Props {
@@ -113,6 +113,12 @@ export const TedarikciMalKabulModal: React.FC<Props> = ({
 
   const toplamAdet = gecerliSatirlar.reduce((toplam, satir) => toplam + satir.miktar, 0);
 
+  // Pasif parçalar mal kabul seçiminde gösterilmez.
+  const secilebilirParts = useMemo(
+    () => parts.filter((part) => part.aktif !== false),
+    [parts]
+  );
+
   const dosyaSec = (secilen: File | null | undefined) => {
     if (!secilen) return;
     if (!FATURA_UZANTILARI.test(secilen.name) && !FATURA_MIME.includes(secilen.type)) {
@@ -212,7 +218,7 @@ export const TedarikciMalKabulModal: React.FC<Props> = ({
           <button
             onClick={() => void handleKaydet()}
             className={btnPrimary}
-            disabled={kaydediliyor || parts.length === 0}
+            disabled={kaydediliyor || secilebilirParts.length === 0}
           >
             {kaydediliyor ? 'Kaydediliyor...' : 'Stoğa İşle ve Faturayı Kaydet'}
           </button>
@@ -360,10 +366,10 @@ export const TedarikciMalKabulModal: React.FC<Props> = ({
                     disabled={kaydediliyor}
                   >
                     <option value="">Parça seçin</option>
-                    {parts.map((part) => (
+                    {secilebilirParts.map((part) => (
                       <option key={part.id} value={part.id}>
-                        {parcaSecimEtiketi(part)} · Stok: {part.stok} {part.birim}
-                        {part.aktif ? '' : ' (pasif)'}
+                        {parcaSecimEtiketi(part)} — {partTypeLabel(part.tur)} · Stok: {part.stok}{' '}
+                        {part.birim}
                       </option>
                     ))}
                   </select>
@@ -395,9 +401,9 @@ export const TedarikciMalKabulModal: React.FC<Props> = ({
             ))}
           </div>
 
-          {parts.length === 0 && (
+          {secilebilirParts.length === 0 && (
             <p className="text-[11px] text-amber-300">
-              Önce Parçalar Deposu'na en az bir parça ekleyin.
+              Önce Parçalar Deposu'na en az bir aktif parça ekleyin.
             </p>
           )}
 

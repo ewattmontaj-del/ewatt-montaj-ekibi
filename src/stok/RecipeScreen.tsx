@@ -62,9 +62,14 @@ const PartPicker: React.FC<{
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const secili = parts.find((part) => part.id === value);
+  // Pasif parçalar seçim listesinde gösterilmez.
+  const secilebilirParts = useMemo(
+    () => parts.filter((part) => part.aktif !== false),
+    [parts]
+  );
   const eslesenler = useMemo(
-    () => parts.filter((part) => parcaAramayaUyar(part, q)).slice(0, 100),
-    [parts, q]
+    () => secilebilirParts.filter((part) => parcaAramayaUyar(part, q)).slice(0, 100),
+    [secilebilirParts, q]
   );
 
   return (
@@ -78,7 +83,9 @@ const PartPicker: React.FC<{
       }}
     >
       <input
-        value={open ? q : secili ? `${parcaSecimEtiketi(secili)} (${secili.tur})` : ''}
+        value={
+          open ? q : secili ? `${parcaSecimEtiketi(secili)} (${partTypeLabel(secili.tur)})` : ''
+        }
         onFocus={() => {
           if (disabled) return;
           setQ('');
@@ -222,7 +229,10 @@ export const RecipeScreen: React.FC<Props> = ({
   const selectedModel = models.find((m) => m.id === modelId) || null;
 
   // StokModule fetchParts(true) ile pasif parçaları da yükler; panel yalnızca aktifleri gösterir.
-  const pickerParts = useMemo(() => allParts.filter((part) => part.aktif), [allParts]);
+  const pickerParts = useMemo(
+    () => allParts.filter((part) => part.aktif !== false),
+    [allParts]
+  );
   const usedPartIds = useMemo(() => new Set(lines.map((line) => line.part_id)), [lines]);
   const filteredPickerParts = useMemo(
     () => pickerParts.filter((part) => parcaAramayaUyar(part, pickerSearch)),
