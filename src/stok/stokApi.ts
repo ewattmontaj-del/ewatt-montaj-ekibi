@@ -39,6 +39,7 @@ import {
   StokTestRaporu,
   StokTestRaporuInput,
   StockCorrectionResult,
+  TedarikciMalKabulResult,
   SerialAssignExitPayload,
   SerialGeneratePayload,
   StokDizgi,
@@ -164,6 +165,25 @@ export interface PartSalePayload {
   notMetni?: string;
   /** Renk bilgisi kullanılmaz; her satır parça + miktar. */
   kalemler: { part_id: string; miktar: number }[];
+}
+
+export interface TedarikciMalKabulPayload {
+  tedarikci: string;
+  faturaNo: string;
+  /** YYYY-AA-GG (RPC 'date' parametresi). */
+  faturaTarihi: string;
+  notMetni?: string;
+  /** stok-faturalar bucket'ına yüklendiyse herkese açık dosya URL'si. */
+  faturaUrl?: string | null;
+  faturaDosyaAdi?: string | null;
+  kalemler: { part_id: string; miktar: number }[];
+  olusturan?: string;
+}
+
+export interface FaturaDosyasiYuklemeSonucu {
+  url: string;
+  path: string;
+  dosyaAdi: string;
 }
 
 function fail(error: { message?: string } | null, fallback: string): never {
@@ -460,6 +480,95 @@ export async function stockEntry(
     fail(error, 'Stok hareketi kaydedilemedi.');
   }
   return Number(data ?? 0);
+}
+
+// ---------------------------------------------------------------- MAL KABUL
+
+const FATURA_BUCKET = 'stok-faturalar';
+
+/**
+ * Fatura PDF/görselini stok-faturalar bucket'ına yükler ve herkese açık URL'yi döner.
+ * Kamera kullanılmaz; dosya yalnızca standart file picker / drag-drop ile gelir.
+ */
+export async function uploadFaturaDosyasi(
+  file: File
+): Promise<FaturaDosyasiYuklemeSonucu> {
+  requireStokAdmin();
+  const dosyaAdi = (file.name || 'fatura').trim();
+  const guvenliAd =
+    dosyaAdi
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9._-]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(-80) || 'fatura';
+  const rastgele =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().slice(0, 8)
+      : Math.random().toString(36).slice(2, 10);
+  const path = `${new Date().toISOString().slice(0, 10)}/${Date.now()}-${rastgele}-${guvenliAd}`;
+
+  const { error } = await supabase.storage.from(FATURA_BUCKET).upload(path, file, {
+    contentType: file.type || 'application/octet-stream',
+    upsert: false,
+  });
+
+  if (error) {
+    if (/bucket|row-level security|permission|not found/i.test(error.message || '')) {
+      throw new Error(
+        'Fatura yüklenemedi. supabase/migration_v39_tedarikci_mal_kabul_fatura.sql dosyasını Supabase SQL Editor üzerinde çalıştırın.'
+      );
+    }
+    fail(error, 'Fatura dosyası yüklenemedi.');
+  }
+
+  const { data: publicData } = supabase.storage.from(FATURA_BUCKET).getPublicUrl(path);
+  if (!publicData?.publicUrl) throw new Error('Fatura dosyası URL\'si alınamadı.');
+
+  return { url: publicData.publicUrl, path, dosyaAdi };
+}
+
+/**
+ * Tedarikçi mal kabulü: fatura bilgisi + çoklu parça girişi tek transaction'da
+ * stok_islemler, stok_islem_kalemleri, stok_hareketler ve stok_parts üzerine yazılır.
+ */
+export async function tedarikciMalKabul(
+  payload: TedarikciMalKabulPayload
+): Promise<TedarikciMalKabulResult> {
+  requireStokAdmin();
+
+  const kalemler = payload.kalemler
+    .map((kalem) => ({
+      part_id: String(kalem.part_id || '').trim(),
+      miktar: Math.trunc(Number(kalem.miktar) || 0),
+    }))
+    .filter((kalem) => !!kalem.part_id && kalem.miktar > 0);
+
+  if (kalemler.length === 0) {
+    throw new Error('En az bir malzeme satırı ve pozitif miktar gerekir.');
+  }
+
+  const { data, error } = await supabase.rpc('stok_tedarikci_mal_kabul', {
+    p_tedarikci: payload.tedarikci.trim(),
+    p_fatura_no: payload.faturaNo.trim(),
+    p_fatura_tarihi: payload.faturaTarihi || null,
+    p_not: payload.notMetni?.trim() || null,
+    p_fatura_url: payload.faturaUrl?.trim() || null,
+    p_fatura_dosya_adi: payload.faturaDosyaAdi?.trim() || null,
+    p_kalemler: kalemler,
+    p_olusturan: payload.olusturan?.trim() || null,
+  });
+
+  if (error) {
+    if (/could not find the function|function .* does not exist/i.test(error.message || '')) {
+      throw new Error(
+        'Mal kabul fonksiyonu bulunamadı. supabase/migration_v39_tedarikci_mal_kabul_fatura.sql dosyasını Supabase SQL Editor üzerinde çalıştırın.'
+      );
+    }
+    fail(error, 'Mal kabul kaydedilemedi.');
+  }
+
+  return (data || {}) as TedarikciMalKabulResult;
 }
 
 // ---------------------------------------------------------------- MODELLER

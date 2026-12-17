@@ -99,11 +99,17 @@ export interface StokIslemKalemi {
 export interface StokIslem {
   id: string;
   model_id: string | null;
-  hedef: 'musteriye' | 'hazir_stok' | 'parca_satis';
+  hedef: 'musteriye' | 'hazir_stok' | 'parca_satis' | 'tedarikci_mal_kabul';
   musteri_adi: string | null;
   not_metni: string | null;
   fatura_no?: string | null;
   fatura_tarihi?: string | null;
+  /** Tedarikçi mal kabulünde fatura/irsaliyeyi veren firma (serbest metin). */
+  tedarikci?: string | null;
+  /** stok-faturalar bucket'ındaki dosyanın herkese açık URL'si. */
+  fatura_url?: string | null;
+  /** Yüklenen orijinal fatura dosya adı. */
+  fatura_dosya_adi?: string | null;
   seri_nolar?: string[] | null;
   seri_takip?: boolean;
   /** Parça çıkışında fişe yazılan teslim eden adı. */
@@ -169,6 +175,17 @@ export interface PartSaleResult {
   toplam_adet: number;
   /** Sistem tarafından üretilen fiş numarası. */
   fatura_no?: string | null;
+}
+
+/** Tedarikçi mal kabulünün (fatura + çoklu parça girişi) tek transaction sonucu. */
+export interface TedarikciMalKabulResult {
+  islem_id: string;
+  hedef: 'tedarikci_mal_kabul';
+  kalem_sayisi: number;
+  toplam_adet: number;
+  fatura_no?: string | null;
+  tedarikci?: string | null;
+  fatura_url?: string | null;
 }
 
 /** Çoklu hazır cihaz çıkışının tek transaction sonucu. */

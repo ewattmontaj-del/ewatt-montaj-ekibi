@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { FileDown, Printer, ReceiptText, Search } from 'lucide-react';
+import { Download, ExternalLink, FileDown, FileText, Printer, ReceiptText, Search, Truck } from 'lucide-react';
 import { FisData, formatFisDate, printFis } from './fisYazdir';
 import { islemToFisData } from './fisMapper';
 import type { FisImzaVerisi } from './fisImza';
@@ -30,6 +30,15 @@ function fisIleri(transactions: StokIslem[]): StokIslem[] {
   );
 }
 
+/** Fiş no, müşteri ve tedarikçi alanlarında arama yapar. */
+function aramaEslesiyor(islem: StokIslem, q: string): boolean {
+  if (!q) return true;
+  return [islem.fatura_no || '', islem.musteri_adi || '', islem.tedarikci || '']
+    .join(' ')
+    .toLocaleLowerCase('tr-TR')
+    .includes(q);
+}
+
 export const FislerScreen: React.FC<Props> = ({
   transactions,
   devices,
@@ -40,15 +49,16 @@ export const FislerScreen: React.FC<Props> = ({
   const [imzaHedefi, setImzaHedefi] = useState<ImzaHedefi | null>(null);
 
   const fisler = useMemo(() => {
-    const liste = fisIleri(transactions);
     const q = arama.trim().toLocaleLowerCase('tr-TR');
-    if (!q) return liste;
-    return liste.filter((islem) =>
-      [islem.fatura_no || '', islem.musteri_adi || '']
-        .join(' ')
-        .toLocaleLowerCase('tr-TR')
-        .includes(q)
-    );
+    return fisIleri(transactions).filter((islem) => aramaEslesiyor(islem, q));
+  }, [transactions, arama]);
+
+  /** Tedarikçi mal kabul kayıtları (fatura + çoklu parça girişi). */
+  const malKabuller = useMemo(() => {
+    const q = arama.trim().toLocaleLowerCase('tr-TR');
+    return transactions
+      .filter((islem) => islem.hedef === 'tedarikci_mal_kabul')
+      .filter((islem) => aramaEslesiyor(islem, q));
   }, [transactions, arama]);
 
   /** Kayıtlı fiş yeniden yazdırılırken de imza zorunludur; önce sheet açılır. */
@@ -109,8 +119,7 @@ export const FislerScreen: React.FC<Props> = ({
             <ReceiptText className="w-4 h-4 text-[#2ED9A0]" /> Kayıtlı Çıkış Fişleri
           </h2>
           <p className="text-[11px] text-gray-400 mt-0.5">
-            Geçmiş çıkış ve parça çıkış fişleri kayıtlardan yeniden oluşturulur. {fisler.length} fiş
-            bulundu.
+            {fisler.length} çıkış fişi · {malKabuller.length} tedarikçi mal kabulü kaydı listeleniyor.
           </p>
         </div>
         <label className="relative w-full sm:w-72">
@@ -118,7 +127,7 @@ export const FislerScreen: React.FC<Props> = ({
           <input
             value={arama}
             onChange={(event) => setArama(event.target.value)}
-            placeholder="Fiş no veya müşteri adı"
+            placeholder="Fiş no, müşteri veya tedarikçi"
             className={`${inputCls} pl-9`}
           />
         </label>
@@ -181,6 +190,146 @@ export const FislerScreen: React.FC<Props> = ({
                             <FileDown className="w-3.5 h-3.5" /> PDF Olarak Kaydet
                           </button>
                         </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div className={`${cardCls} overflow-hidden`}>
+        <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#2D9CDB]/20 bg-[#0e1b33]/60">
+          <div>
+            <h2 className="text-sm font-black text-white flex items-center gap-2">
+              <Truck className="w-4 h-4 text-amber-400" /> Tedarikçi Mal Kabul Faturaları
+            </h2>
+            <p className="text-[11px] text-gray-400 mt-0.5">
+              Gelen malzemeler, fatura/irsaliye bilgileri ve yüklenen fatura dosyaları.
+            </p>
+          </div>
+        </div>
+
+        {malKabuller.length === 0 ? (
+          <EmptyState
+            icon={<Truck className="w-8 h-8" />}
+            title={arama ? 'Eşleşen mal kabulü bulunamadı' : 'Henüz mal kabulü kaydı yok'}
+            description={
+              arama
+                ? 'Fatura numarası veya tedarikçi adı ile tekrar deneyin.'
+                : 'Parçalar Deposu > Tedarikçi Mal Kabul / Fatura Girişi ile ilk kaydı oluşturun.'
+            }
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[860px] text-left text-xs">
+              <thead className="bg-[#0e1b33] text-gray-400 border-b border-[#2D9CDB]/20">
+                <tr>
+                  <th className="px-4 py-3 font-bold whitespace-nowrap">Fatura / İrsaliye No</th>
+                  <th className="px-4 py-3 font-bold whitespace-nowrap">Tedarikçi Firma</th>
+                  <th className="px-4 py-3 font-bold whitespace-nowrap">Geliş Tarihi</th>
+                  <th className="px-4 py-3 font-bold">Malzemeler</th>
+                  <th className="px-4 py-3 font-bold text-right">Fatura Dosyası</th>
+                </tr>
+              </thead>
+              <tbody>
+                {malKabuller.map((islem) => {
+                  const kalemler = islem.stok_islem_kalemleri || [];
+                  const toplamAdet = kalemler.reduce(
+                    (toplam, kalem) => toplam + (Number(kalem.miktar) || 0),
+                    0
+                  );
+                  return (
+                    <tr
+                      key={islem.id}
+                      className="border-b border-[#1E3A5F]/60 last:border-0 hover:bg-[#0e1b33]/60"
+                    >
+                      <td className="px-4 py-3 font-mono font-bold text-[#2ED9A0] whitespace-nowrap">
+                        {islem.fatura_no || '—'}
+                      </td>
+                      <td
+                        className="px-4 py-3 text-white font-semibold max-w-[14rem] truncate"
+                        title={islem.tedarikci || '—'}
+                      >
+                        {islem.tedarikci || '—'}
+                      </td>
+                      <td className="px-4 py-3 text-gray-300 whitespace-nowrap">
+                        {formatFisDate(islem.fatura_tarihi || islem.created_at)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="max-w-md space-y-0.5">
+                          {kalemler.length > 0 ? (
+                            kalemler.map((kalem, index) => {
+                              const ad = kalem.stok_parts?.ad || 'Parça';
+                              const etiket = kalem.stok_parts?.kod ? `${ad} [${kalem.stok_parts.kod}]` : ad;
+                              return (
+                                <div
+                                  key={kalem.id || index}
+                                  className="flex flex-wrap items-baseline justify-between gap-x-3 text-[11px]"
+                                >
+                                  <span className="text-white max-w-[16rem] truncate" title={etiket}>
+                                    {etiket}
+                                  </span>
+                                  <span className="text-gray-300 whitespace-nowrap">
+                                    {kalem.miktar} {kalem.stok_parts?.birim || 'Adet'}
+                                  </span>
+                                </div>
+                              );
+                            })
+                          ) : (
+                            <span className="text-gray-500">Kalem bulunamadı</span>
+                          )}
+                          <div className="text-[11px] font-bold text-amber-300 pt-0.5">
+                            Toplam: {kalemler.length} Kalem / {toplamAdet} Adet
+                          </div>
+                          {islem.not_metni && (
+                            <div className="text-[11px] text-gray-500 break-words">
+                              Not: {islem.not_metni}
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                          {islem.fatura_url ? (
+                            <>
+                              <button
+                                onClick={() =>
+                                  window.open(islem.fatura_url || '', '_blank', 'noopener,noreferrer')
+                                }
+                                className={`${btnGhost} whitespace-nowrap`}
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" /> Faturayı Görüntüle
+                              </button>
+                              <a
+                                href={islem.fatura_url}
+                                download={islem.fatura_dosya_adi || undefined}
+                                target="_blank"
+                                rel="noreferrer"
+                                className={`${btnGhost} whitespace-nowrap`}
+                              >
+                                <Download className="w-3.5 h-3.5" /> İndir
+                              </a>
+                            </>
+                          ) : (
+                            <span
+                              className="text-[11px] text-gray-500 whitespace-nowrap"
+                              title="Bu kayda fatura dosyası yüklenmedi"
+                            >
+                              <FileText className="w-3.5 h-3.5 inline mr-1" /> Dosya yok
+                            </span>
+                          )}
+                        </div>
+                        {islem.fatura_dosya_adi && (
+                          <div
+                            className="text-[10px] text-gray-500 mt-1 max-w-[12rem] truncate"
+                            title={islem.fatura_dosya_adi}
+                          >
+                            {islem.fatura_dosya_adi}
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );

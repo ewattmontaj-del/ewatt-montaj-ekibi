@@ -1,6 +1,6 @@
 import { ImageFieldControl, ImagePreviewLightbox } from './imageUpload';
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, PackagePlus, Pencil, Plus, Power, Search, Trash2 } from 'lucide-react';
+import { AlertTriangle, PackagePlus, Pencil, Plus, Power, Search, Trash2, Truck } from 'lucide-react';
 import { AppUser } from '../types';
 import { isStokAdminUser } from './permissions';
 import { isAksesuar, partTypeLabel, partTypeTone, PART_TYPES, PART_UNITS, StokPart } from './types';
@@ -36,6 +36,7 @@ import {
   parcaSecimEtiketi,
 } from './parcaKodu';
 import { notifyApp } from '../lib/appNotifications';
+import { TedarikciMalKabulModal } from './TedarikciMalKabulModal';
 
 type KritikStokParcasi = Pick<StokPart, 'ad' | 'birim' | 'kritik_esik'>;
 
@@ -118,6 +119,7 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
   const [grup, setGrup] = useState<GrupFiltresi>('tumu');
   const [showInactive, setShowInactive] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
+  const [malKabulOpen, setMalKabulOpen] = useState(false);
   const [editing, setEditing] = useState<StokPart | null>(null);
   const [form, setForm] = useState<PartForm>(emptyForm);
   const [saving, setSaving] = useState(false);
@@ -165,6 +167,16 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
       })),
     ];
   }, [filtered]);
+
+  /** Kayıtlı parçalardaki tedarikçi/kod değerleri + sık kullanılan firmalar. */
+  const tedarikciOnerileri = useMemo(() => {
+    const kayitli = parts
+      .map((part) => parcaKodu(part))
+      .filter((kod): kod is string => !!kod);
+    return Array.from(new Set(['EASON', 'BATHU', ...kayitli])).sort((a, b) =>
+      a.localeCompare(b, 'tr')
+    );
+  }, [parts]);
 
   /** Ad alanı yalnızca kullanıcının yazdığını saklar; otomatik ad üretilmez. */
   const openCreate = () => {
@@ -427,10 +439,16 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
           </p>
         </div>
         {isStokAdmin && (
-          <button onClick={openCreate} className={btnPrimary}>
-            <Plus className="w-4 h-4" />
-            Yeni Parça
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button onClick={() => setMalKabulOpen(true)} className={btnSecondary}>
+              <Truck className="w-4 h-4" />
+              Tedarikçi Mal Kabul / Fatura Girişi
+            </button>
+            <button onClick={openCreate} className={btnPrimary}>
+              <Plus className="w-4 h-4" />
+              Yeni Parça
+            </button>
+          </div>
         )}
       </div>
 
@@ -953,6 +971,15 @@ export const PartsScreen: React.FC<Props> = ({ parts, currentUser, onReload, onS
           )}
         </div>
       </Modal>
+      <TedarikciMalKabulModal
+        open={isStokAdmin && malKabulOpen}
+        parts={parts}
+        tedarikciOnerileri={tedarikciOnerileri}
+        currentUser={currentUser}
+        onClose={() => setMalKabulOpen(false)}
+        onSaved={onReload}
+        onShowToast={onShowToast}
+      />
       <ImagePreviewLightbox src={previewImg?.src || null} title={previewImg?.title || ''} onClose={() => setPreviewImg(null)} />
     </div>
   );

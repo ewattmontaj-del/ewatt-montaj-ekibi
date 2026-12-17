@@ -277,7 +277,9 @@ const fromStokIslem = (islem: StokIslem): UnifiedActivity => {
 
   let module: ActivityModule = 'Stok';
   let actionType = 'Stok İşlemi';
-  if (hasFis) {
+  if (islem.hedef === 'tedarikci_mal_kabul') {
+    actionType = 'Tedarikçi Mal Kabul';
+  } else if (hasFis) {
     module = 'Fiş';
     actionType =
       islem.hedef === 'parca_satis'
@@ -292,6 +294,7 @@ const fromStokIslem = (islem: StokIslem): UnifiedActivity => {
 
   const description = [
     `${modelName} · ${kalemSayisi} kalem${toplamAdet ? ` / ${toplamAdet} adet` : ''}`,
+    islem.tedarikci ? `Tedarikçi: ${islem.tedarikci}` : '',
     islem.musteri_adi ? `Müşteri: ${islem.musteri_adi}` : '',
     islem.not_metni || '',
   ]
