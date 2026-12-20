@@ -26,6 +26,7 @@ import { notifyApp, setNotificationAudience } from './lib/appNotifications';
 import { enablePushForUser, disablePushForUser } from './lib/pushNotifications';
 import { Header } from './components/Header';
 import { TeknikServis } from './components/TeknikServis';
+import { IadeDegisim } from './components/IadeDegisim';
 import { Customers } from './components/Customers';
 import { DeviceTracking } from './components/DeviceTracking';
 import { CustomerModal } from './components/CustomerModal';
@@ -51,7 +52,7 @@ import { formatTimeTR } from './utils/dateFormat';
 import { GunlukDuaModal } from './components/GunlukDuaModal';
 
 /** TEKNİK SERVİS içindeki bölümler. */
-type ServisSection = 'servis' | 'cihaz_takip' | 'musteriler';
+type ServisSection = 'servis' | 'cihaz_takip' | 'musteriler' | 'iade_degisim';
 
 /** Eski üst sekmeleri (URL / toast / Panel butonu) ilgili bölüme yönlendirir. */
 const LEGACY_SERVIS_SECTIONS: Record<string, ServisSection> = {
@@ -956,6 +957,7 @@ export default function App() {
                   { id: 'servis', label: 'Servis' },
                   { id: 'cihaz_takip', label: 'Cihaz Takibi' },
                   { id: 'musteriler', label: 'Müşteriler' },
+                  { id: 'iade_degisim', label: 'İade & Değişim' },
                 ] as const
               ).map((section) => {
                 const isActive = servisSection === section.id;
@@ -976,6 +978,10 @@ export default function App() {
             </nav>
 
             {servisSection === 'servis' && <TeknikServis />}
+
+            {servisSection === 'iade_degisim' && (
+              <IadeDegisim currentUserName={user?.fullName || user?.email || null} />
+            )}
 
             {servisSection === 'musteriler' && (
               <Customers
