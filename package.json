@@ -37,9 +37,14 @@
     "react-dom": "^19.0.1",
     "signature_pad": "^5.1.8",
     "vite": "^8.3.0",
-    "web-push": "^4.0.0"
+    "web-push": "^4.0.0",
+    "@capacitor/core": "^8.3.0",
+    "@capacitor/android": "^8.3.0",
+    "@capacitor/app": "^8.1.0",
+    "@capacitor/status-bar": "^8.0.2"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
     "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/qrcode": "^1.5.6",
@@ -54,49 +59,35 @@
     "typescript": "^7.0.2"
   },
   "build": {
-    "appId": "com.ewatt.montajekibi",
+    "appId": "com.ewatt.portal",
     "productName": "EWATT",
-    "icon": "public/favicon.ico",
-    "copyright": "Copyright © 2026 EWatt",
+    "copyright": "Copyright (c) 2026 EWATT",
     "directories": {
       "output": "release",
       "buildResources": "build"
     },
     "files": [
       "dist/**/*",
-      "server.cjs",
       "electron/**/*",
+      "build/icon.ico",
       "package.json"
     ],
     "asar": false,
     "win": {
       "target": [
         {
-          "target": "nsis",
+          "target": "portable",
           "arch": [
             "x64"
           ]
         }
       ],
-      "artifactName": "EWATT-Setup-${version}.${ext}"
+      "icon": "build/icon.ico",
+      "artifactName": "EWATT.",
+      "signAndEditExecutable": false
     },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowElevation": true,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "EWATT",
-      "deleteAppDataOnUninstall": false
-    },
-    "publish": [
-      {
-        "provider": "github",
-        "owner": "OWNER",
-        "repo": "ewatt-montaj-ekibi",
-        "releaseType": "release"
-      }
-    ]
+    "portable": {
+      "artifactName": "EWATT.exe"
+    }
   }
 }

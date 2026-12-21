@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">EWATT</string>
+    <string name="title_activity_main">EWATT</string>
+    <string name="package_name">com.ewatt.portal</string>
+    <string name="custom_url_scheme">com.ewatt.portal</string>
+</resources>
