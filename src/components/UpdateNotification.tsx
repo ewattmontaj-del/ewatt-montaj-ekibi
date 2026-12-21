@@ -16,7 +16,9 @@ export const UpdateNotification: React.FC = () => {
 
   const checkVersion = useCallback(async () => {
     try {
-      const response = await fetch(`/version.json?t=${Date.now()}`, {
+      // base-aware: GitHub Pages alt yolu (/ewatt-montaj-ekibi/) dahil çalışır.
+      const versionUrl = `${import.meta.env.BASE_URL}version.json?t=${Date.now()}`;
+      const response = await fetch(versionUrl, {
         cache: 'no-store',
       });
       if (!response.ok) return;

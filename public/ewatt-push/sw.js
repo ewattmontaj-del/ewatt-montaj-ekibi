@@ -22,8 +22,8 @@ self.addEventListener('push', (event) => {
   const title = data.title || 'EWatt';
   const options = {
     body: data.body || '',
-    icon: '/icon-192.png',
-    badge: '/icon-192.png',
+    icon: '../icon-192.png',
+    badge: '../icon-192.png',
     tag: 'ewatt-bildirim',
     data: { url: data.url || '/' },
   };

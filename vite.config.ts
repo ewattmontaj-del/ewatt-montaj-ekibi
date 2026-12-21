@@ -23,7 +23,13 @@ function versionFilePlugin(): Plugin {
 }
 
 export default defineConfig(() => {
+  // GitHub Pages proje sitesi alt yolda yayınlanır: /ewatt-montaj-ekibi/
+  // GITHUB_PAGES=true (Actions'ta ayarlanır) iken bu base kullanılır.
+  // Diğer ortamlarda (Vercel, Electron, yerel) kök "/" korunur.
+  const base = process.env.GITHUB_PAGES === 'true' ? '/ewatt-montaj-ekibi/' : '/';
+
   return {
+    base,
     define: {
       __APP_VERSION__: JSON.stringify(BUILD_ID),
     },

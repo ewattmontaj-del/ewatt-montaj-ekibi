@@ -21,8 +21,9 @@ export interface PushSubscriptionData {
   keys: { p256dh: string; auth: string };
 }
 
-const SW_PATH = '/ewatt-push/sw.js';
-const SW_SCOPE = '/ewatt-push/';
+const BASE = import.meta.env.BASE_URL || '/';
+const SW_PATH = `${BASE}ewatt-push/sw.js`;
+const SW_SCOPE = `${BASE}ewatt-push/`;
 /** Netlify kaldırıldı: tüm istekler doğrudan Vercel Function'a gider. */
 const ENDPOINTS = ['/api/push'];
 const VITE_PUBLIC_KEY = String(import.meta.env.VITE_VAPID_PUBLIC_KEY || '').trim();
