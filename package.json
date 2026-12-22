@@ -15,8 +15,8 @@
     "lint": "tsc --noEmit",
     "desktop:prepare": "node scripts/build-desktop-server.mjs",
     "desktop:dev": "npm run build && npm run desktop:prepare && electron .",
-    "desktop:build": "npm run build && npm run desktop:prepare && electron-builder --win --x64",
-    "desktop:publish": "npm run build && npm run desktop:prepare && electron-builder --win --x64 --publish always"
+    "desktop:build": "npm run build && npm run desktop:prepare && electron-builder --win nsis --x64",
+    "desktop:publish": "npm run build && npm run desktop:prepare && electron-builder --win nsis --x64 --publish always"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -76,18 +76,23 @@
     "win": {
       "target": [
         {
-          "target": "portable",
+          "target": "nsis",
           "arch": [
             "x64"
           ]
         }
       ],
       "icon": "build/icon.ico",
-      "artifactName": "EWATT.",
+      "artifactName": "EWATT-Setup.${ext}",
       "signAndEditExecutable": false
     },
-    "portable": {
-      "artifactName": "EWATT.exe"
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": false,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "EWATT-Setup.${ext}",
+      "shortcutName": "EWATT"
     }
   }
 }

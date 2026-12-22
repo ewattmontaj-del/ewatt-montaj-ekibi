@@ -78,7 +78,7 @@ function createWindow() {
     title: APP_TITLE,
     icon: resolveIcon(),
     backgroundColor: '#0B132B',
-    show: false,
+    show: true,
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -91,7 +91,6 @@ function createWindow() {
 
   // Pencere başlığı sabit kalsın.
   mainWindow.on('page-title-updated', (event) => event.preventDefault());
-  mainWindow.once('ready-to-show', () => { if (mainWindow) mainWindow.show(); });
 
   // window.open: uygulama içi/about:blank izinli, dış http(s) sistem tarayıcısında.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
