@@ -82,6 +82,23 @@ const SDK_URL = 'https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js';
 /** Vite, .env içindeki VITE_ONESIGNAL_APP_ID değerini buraya gömer. */
 const APP_ID = String(import.meta.env.VITE_ONESIGNAL_APP_ID || '').trim();
 
+const CANLI_SITE_URL = 'https://ewatt-stk-mfg-srv.vercel.app';
+
+function resolveNotifyEndpoint(): string {
+  const configured = String(import.meta.env.VITE_PUBLIC_SITE_URL || '').trim().replace(/\/+$/, '');
+  const base = configured || CANLI_SITE_URL;
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    if (host === 'localhost' || host === '127.0.0.1') return '/api/notify';
+    try {
+      if (configured && new URL(base).host === window.location.host) return '/api/notify';
+    } catch {
+      // Geçersiz URL: aşağıdaki mutlak adrese düş.
+    }
+  }
+  return `${base}/api/notify`;
+}
+
 /** OneSignal App ID tanımlı mı? (App ID herkese açıktır, gizli değildir.) */
 export function isPushConfigured(): boolean {
   return (
@@ -564,7 +581,7 @@ export async function sendTeamPush(
   }
 ): Promise<PushResult> {
   try {
-    const res = await fetch('/api/notify', {
+    const res = await fetch(resolveNotifyEndpoint(), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

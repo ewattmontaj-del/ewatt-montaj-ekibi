@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Web Push (VAPID) uç noktası — Vercel Function.
  *
  * VAPID anahtarları ortam değişkenlerinden okunur; özel anahtar istemciye
@@ -24,6 +24,17 @@ if (PUBLIC_KEY && PRIVATE_KEY) {
   webpush.setVapidDetails('mailto:ewatt@localhost', PUBLIC_KEY, PRIVATE_KEY);
 }
 
+const CANLI_SITE_URL = 'https://ewatt-stk-mfg-srv.vercel.app';
+const ALLOWED_ORIGINS = new Set([
+  CANLI_SITE_URL,
+  'https://ewattmontaj-del.github.io',
+  'capacitor://localhost',
+  'http://localhost',
+  'https://localhost',
+  'http://127.0.0.1',
+  'https://127.0.0.1',
+]);
+
 function json(res, statusCode, body) {
   return res.status(statusCode).json(body);
 }
@@ -32,6 +43,38 @@ function header(req, name) {
   const headers = req.headers || {};
   const value = headers[name.toLowerCase()] ?? headers[name];
   return Array.isArray(value) ? String(value[0] || '') : value ? String(value) : '';
+}
+
+function applyCors(req, res) {
+  const origin = header(req, 'origin').trim();
+  if (origin) {
+    let allowed = false;
+    if (origin === 'null') {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      allowed = true;
+    } else {
+      try {
+        const u = new URL(origin);
+        const normalized = `${u.protocol}//${u.host}`;
+        const host = u.hostname;
+        allowed =
+          ALLOWED_ORIGINS.has(normalized) ||
+          host === 'localhost' ||
+          host === '127.0.0.1' ||
+          host === 'ewattmontaj-del.github.io' ||
+          host === new URL(CANLI_SITE_URL).hostname;
+      } catch {
+        allowed = false;
+      }
+      if (allowed) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Vary', 'Origin');
+      }
+    }
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Max-Age', '86400');
 }
 
 /** Vercel gövdesi JSON nesnesi veya JSON metni olabilir. */
@@ -61,6 +104,11 @@ function dataClient(token) {
 }
 
 export default async function handler(req, res) {
+  applyCors(req, res);
+  if (req.method === 'OPTIONS') {
+    return res.status(204).end();
+  }
+
   // Açık anahtar herkese açıktır; istemci abonelik için bunu kullanır.
   if (req.method === 'GET') {
     return json(res, 200, { publicKey: PUBLIC_KEY });
@@ -187,5 +235,3 @@ export default async function handler(req, res) {
 
   return json(res, 200, { ok: true, sent, failed, removed: deadIds.length });
 }
-
-export const config = { runtime: 'nodejs' };

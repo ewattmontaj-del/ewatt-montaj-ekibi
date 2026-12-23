@@ -1,15 +1,15 @@
 /**
- * Tarayıcı bildirimleri, Web Push aboneliği ve gönderim köprüsü.
+ * TarayÄ±cÄ± bildirimleri, Web Push aboneliÄŸi ve gÃ¶nderim kÃ¶prÃ¼sÃ¼.
  *
- * - İzin isteği girişten sonra yapılır; izin verilmezse uygulama içi
- *   bildirimler çalışmaya devam eder.
- * - Açık anahtar önce VITE_VAPID_PUBLIC_KEY'den okunur; boşsa sunucu
- *   GET uç noktasına düşülür. Özel anahtar istemciye hiç gelmez.
- * - Abonelik, endpoint benzersiz olacak şekilde `push_subscriptions`
- *   tablosuna upsert edilir. Aynı cihazda çıkış/girişte tekrar kaydedilir,
- *   duplicate oluşmaz.
- * - Gönderim istemciden değil sunucudan yapılır; bu modül sadece
- *   bildirim isteğini /api/push veya Netlify Function'a iletir.
+ * - Ä°zin isteÄŸi giriÅŸten sonra yapÄ±lÄ±r; izin verilmezse uygulama iÃ§i
+ *   bildirimler Ã§alÄ±ÅŸmaya devam eder.
+ * - AÃ§Ä±k anahtar Ã¶nce VITE_VAPID_PUBLIC_KEY'den okunur; boÅŸsa sunucu
+ *   GET uÃ§ noktasÄ±na dÃ¼ÅŸÃ¼lÃ¼r. Ã–zel anahtar istemciye hiÃ§ gelmez.
+ * - Abonelik, endpoint benzersiz olacak ÅŸekilde `push_subscriptions`
+ *   tablosuna upsert edilir. AynÄ± cihazda Ã§Ä±kÄ±ÅŸ/giriÅŸte tekrar kaydedilir,
+ *   duplicate oluÅŸmaz.
+ * - GÃ¶nderim istemciden deÄŸil sunucudan yapÄ±lÄ±r; bu modÃ¼l sadece
+ *   bildirim isteÄŸini /api/push veya Netlify Function'a iletir.
  */
 
 import { supabase } from '../supabaseClient';
@@ -24,8 +24,21 @@ export interface PushSubscriptionData {
 const BASE = import.meta.env.BASE_URL || '/';
 const SW_PATH = `${BASE}ewatt-push/sw.js`;
 const SW_SCOPE = `${BASE}ewatt-push/`;
-/** Netlify kaldırıldı: tüm istekler doğrudan Vercel Function'a gider. */
-const ENDPOINTS = ['/api/push'];
+/** Netlify kaldÄ±rÄ±ldÄ±: tÃ¼m istekler doÄŸrudan Vercel Function'a gider. */
+const CANLI_SITE_URL = 'https://ewatt-stk-mfg-srv.vercel.app';
+function resolvePushEndpoint(): string {
+  const configured = String(import.meta.env.VITE_PUBLIC_SITE_URL || '').trim().replace(/\/+$/, '');
+  const base = configured || CANLI_SITE_URL;
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    if (host === 'localhost' || host === '127.0.0.1') return '/api/push';
+    try {
+      if (configured && new URL(base).host === window.location.host) return '/api/push';
+    } catch { /* fallthrough */ }
+  }
+  return `${base}/api/push`;
+}
+const ENDPOINTS = [resolvePushEndpoint()];
 const VITE_PUBLIC_KEY = String(import.meta.env.VITE_VAPID_PUBLIC_KEY || '').trim();
 
 let currentUserId = '';
@@ -54,7 +67,7 @@ export function isPushSupported(): boolean {
   );
 }
 
-/** Kullanıcı girişinden sonra çağrılır. Reddedilirse uygulama içi bildirim yeterlidir. */
+/** KullanÄ±cÄ± giriÅŸinden sonra Ã§aÄŸrÄ±lÄ±r. Reddedilirse uygulama iÃ§i bildirim yeterlidir. */
 export async function requestBrowserPermission(): Promise<NotificationPermission> {
   if (!('Notification' in window)) return 'denied';
   if (Notification.permission !== 'default') return Notification.permission;
@@ -66,9 +79,9 @@ export async function requestBrowserPermission(): Promise<NotificationPermission
 }
 
 /**
- * Eski dağıtımlardan kalmış, artık var olmayan `/sw.js` kayıtlarını temizler.
- * OneSignal'ın kök kapsamdaki worker'larına ve `/ewatt-push/` worker'ına
- * dokunulmaz; aksi halde kapalı uygulama / kilitli telefon bildirimleri bozulur.
+ * Eski daÄŸÄ±tÄ±mlardan kalmÄ±ÅŸ, artÄ±k var olmayan `/sw.js` kayÄ±tlarÄ±nÄ± temizler.
+ * OneSignal'Ä±n kÃ¶k kapsamdaki worker'larÄ±na ve `/ewatt-push/` worker'Ä±na
+ * dokunulmaz; aksi halde kapalÄ± uygulama / kilitli telefon bildirimleri bozulur.
  */
 async function cleanupStaleServiceWorkers(): Promise<void> {
   if (!('serviceWorker' in navigator)) return;
@@ -80,7 +93,7 @@ async function cleanupStaleServiceWorkers(): Promise<void> {
       if (stale) await registration.unregister();
     }
   } catch {
-    // Eski kayıt okunamadıysa yeni kayıt yine de denenir.
+    // Eski kayÄ±t okunamadÄ±ysa yeni kayÄ±t yine de denenir.
   }
 }
 
@@ -88,8 +101,8 @@ export async function registerServiceWorker(): Promise<ServiceWorkerRegistration
   if (!('serviceWorker' in navigator)) return null;
   await cleanupStaleServiceWorkers();
   try {
-    // OneSignal kendi worker'ını kök kapsamda ayrıca kaydeder. Bu kayıt yalnızca
-    // kendi alt kapsamımız içindir; ikisi birbirinin üzerine yazmaz.
+    // OneSignal kendi worker'Ä±nÄ± kÃ¶k kapsamda ayrÄ±ca kaydeder. Bu kayÄ±t yalnÄ±zca
+    // kendi alt kapsamÄ±mÄ±z iÃ§indir; ikisi birbirinin Ã¼zerine yazmaz.
     return await navigator.serviceWorker.register(SW_PATH, { scope: SW_SCOPE });
   } catch {
     return null;
@@ -104,7 +117,7 @@ async function fetchServerPublicKey(): Promise<string> {
       const data = (await res.json()) as { publicKey?: string };
       if (data?.publicKey) return data.publicKey;
     } catch {
-      // Sonraki uç noktayı dene.
+      // Sonraki uÃ§ noktayÄ± dene.
     }
   }
   return '';
@@ -123,34 +136,34 @@ function urlBase64ToUint8Array(value: string): Uint8Array {
   return bytes;
 }
 
-/** Aboneliği endpoint benzersizliği ile tablodaki kayda yazar/günceller. */
+/** AboneliÄŸi endpoint benzersizliÄŸi ile tablodaki kayda yazar/gÃ¼nceller. */
 async function saveSubscription(subscription: PushSubscription): Promise<void> {
   const json = subscription.toJSON() as PushSubscriptionData;
   if (!json?.endpoint || !json.keys?.p256dh || !json.keys?.auth) return;
 
-  // Hata mesajında endpoint/anahtar geçebileceği için yalnızca kod loglanır.
+  // Hata mesajÄ±nda endpoint/anahtar geÃ§ebileceÄŸi iÃ§in yalnÄ±zca kod loglanÄ±r.
   const { error } = await supabase.from('push_subscriptions').upsert(
     {
       endpoint: json.endpoint,
       p256dh: json.keys.p256dh,
       auth: json.keys.auth,
       user_email: currentUserEmail || null,
-      // Sunucu, dizgi dışı bildirimleri bu etiketli cihazlara göndermez.
+      // Sunucu, dizgi dÄ±ÅŸÄ± bildirimleri bu etiketli cihazlara gÃ¶ndermez.
       role: currentUserRole || null,
     },
     { onConflict: 'endpoint' }
   );
-  if (error) console.error('Push aboneliği kaydedilemedi (kod:', error.code || 'bilinmeyen', ')');
+  if (error) console.error('Push aboneliÄŸi kaydedilemedi (kod:', error.code || 'bilinmeyen', ')');
 }
 
 async function removeSubscription(subscription: PushSubscription): Promise<void> {
   const endpoint = subscription.toJSON()?.endpoint;
   if (!endpoint) return;
   const { error } = await supabase.from('push_subscriptions').delete().eq('endpoint', endpoint);
-  if (error) console.error('Push aboneliği silinemedi (kod:', error.code || 'bilinmeyen', ')');
+  if (error) console.error('Push aboneliÄŸi silinemedi (kod:', error.code || 'bilinmeyen', ')');
 }
 
-/** Service worker abonelik yenilendiğinde istemciye gelen mesajı dinler. */
+/** Service worker abonelik yenilendiÄŸinde istemciye gelen mesajÄ± dinler. */
 function attachRefreshListener(): void {
   if (refreshListenerAttached || typeof navigator === 'undefined' || !navigator.serviceWorker) return;
   refreshListenerAttached = true;
@@ -161,7 +174,7 @@ function attachRefreshListener(): void {
   });
 }
 
-/** İzin + service worker + VAPID açık anahtarı ile abone olur ve kaydeder. */
+/** Ä°zin + service worker + VAPID aÃ§Ä±k anahtarÄ± ile abone olur ve kaydeder. */
 export async function enablePushForUser(userId: string, userEmail = '', role = ''): Promise<void> {
   setPushUser(userId, userEmail, role);
   attachRefreshListener();
@@ -177,7 +190,7 @@ export async function enablePushForUser(userId: string, userEmail = '', role = '
   if (!publicKey) return;
 
   try {
-    // Zaten abone olunmuşsa yenisini oluşturma; endpoint aynı kalır, upsert duplicate etmez.
+    // Zaten abone olunmuÅŸsa yenisini oluÅŸturma; endpoint aynÄ± kalÄ±r, upsert duplicate etmez.
     const existing = await registration.pushManager.getSubscription();
     const subscription =
       existing ||
@@ -187,11 +200,11 @@ export async function enablePushForUser(userId: string, userEmail = '', role = '
       }));
     await saveSubscription(subscription);
   } catch {
-    // İzin/anahtar/tablo hatası: uygulama içi bildirimlerle devam edilir.
+    // Ä°zin/anahtar/tablo hatasÄ±: uygulama iÃ§i bildirimlerle devam edilir.
   }
 }
 
-/** Çıkışta yalnızca bu cihazın kaydını siler ve aboneliği sonlandırır. */
+/** Ã‡Ä±kÄ±ÅŸta yalnÄ±zca bu cihazÄ±n kaydÄ±nÄ± siler ve aboneliÄŸi sonlandÄ±rÄ±r. */
 export async function disablePushForUser(): Promise<void> {
   try {
     if (typeof navigator !== 'undefined' && navigator.serviceWorker) {
@@ -203,12 +216,12 @@ export async function disablePushForUser(): Promise<void> {
       }
     }
   } catch {
-    // Çıkış akışı etkilenmez.
+    // Ã‡Ä±kÄ±ÅŸ akÄ±ÅŸÄ± etkilenmez.
   }
   clearPushUser();
 }
 
-/** Sekme açıkken anlık tarayıcı bildirimi. */
+/** Sekme aÃ§Ä±kken anlÄ±k tarayÄ±cÄ± bildirimi. */
 export function showBrowserNotification(title: string, body: string): void {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   try {
@@ -219,17 +232,17 @@ export function showBrowserNotification(title: string, body: string): void {
     });
     window.setTimeout(() => notification.close(), 6000);
   } catch {
-    // Mobil tarayıcılarda yerel Notification API desteklenmeyebilir;
+    // Mobil tarayÄ±cÄ±larda yerel Notification API desteklenmeyebilir;
     // service worker push bildirimi devreye girer.
   }
 }
 
-/** Bildirim isteğini sunucuya iletir; hedefleme sunucuda yapılır. */
+/** Bildirim isteÄŸini sunucuya iletir; hedefleme sunucuda yapÄ±lÄ±r. */
 export async function sendPush(input: {
   title: string;
   body: string;
   category?: 'dizgi';
-  /** Hedef atölye birimi; verilirse yalnız o birim cihazlarına gider. */
+  /** Hedef atÃ¶lye birimi; verilirse yalnÄ±z o birim cihazlarÄ±na gider. */
   target?: 'all' | 'smd' | 'dip' | 'kk';
 }): Promise<void> {
   let token: string | undefined;
@@ -240,7 +253,7 @@ export async function sendPush(input: {
     token = undefined;
   }
   if (!token) {
-    console.warn('Push bildirimi atlandı: aktif Supabase oturumu yok.');
+    console.warn('Push bildirimi atlandÄ±: aktif Supabase oturumu yok.');
     return;
   }
 
@@ -262,7 +275,10 @@ export async function sendPush(input: {
       });
       if (res.ok) return;
     } catch {
-      // Sonraki uç noktayı dene.
+      // Sonraki uÃ§ noktayÄ± dene.
     }
   }
 }
+
+
+

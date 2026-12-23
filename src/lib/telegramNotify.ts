@@ -2,13 +2,35 @@
  * Uygulama içi bildirimleri Telegram'a ileten istemci köprüsü.
  *
  * Genel bildirimler Supabase oturum token'ı ile doğrulanır. Aktif oturum
- * yoksa gönderim atlanır; ağ/ Telegram hataları akışı durdurmaz, yalnızca
+ * yoksa gönderim atlanır; ağ/Telegram hataları akışı durdurmaz, yalnızca
  * konsola uyarı yazılır. Token ve diğer gizli değerler burada tutulmaz.
+ *
+ * GitHub Pages / Electron / Capacitor gibi statik ortamlarda göreli /api yolu
+ * çalışmadığı için VITE_PUBLIC_SITE_URL (veya bilinen canlı Vercel adresi)
+ * üzerinden mutlak uç nokta kullanılır.
  */
 import { supabase } from '../supabaseClient';
 
-/** Telegram köprüsü artık Netlify/Supabase Function değil Vercel Function. */
-const ENDPOINT = '/api/telegram-notify';
+const CANLI_SITE_URL = 'https://ewatt-stk-mfg-srv.vercel.app';
+
+function resolveTelegramEndpoint(): string {
+  const configured = String(import.meta.env.VITE_PUBLIC_SITE_URL || '').trim().replace(/\/+$/, '');
+  const base = configured || CANLI_SITE_URL;
+  // Yerel geliştirmede aynı origin'deki /api yolunu kullan (server.ts/proxy).
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    if (host === 'localhost' || host === '127.0.0.1') return '/api/telegram-notify';
+    // Aynı host üzerindeyse (Vercel) göreli yol yeterli ve CORS sorunu çıkmaz.
+    try {
+      if (configured && new URL(base).host === window.location.host) return '/api/telegram-notify';
+    } catch {
+      // Geçersiz URL: aşağıdaki mutlak adrese düş.
+    }
+  }
+  return `${base}/api/telegram-notify`;
+}
+
+const ENDPOINT = resolveTelegramEndpoint();
 
 export async function sendTelegramNotification(input: {
   title: string;

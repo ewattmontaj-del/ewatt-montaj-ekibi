@@ -14,6 +14,23 @@ export interface BildirimSonucu {
   notice?: string;
 }
 
+const CANLI_SITE_URL = 'https://ewatt-stk-mfg-srv.vercel.app';
+
+function resolveNotifyEndpoint(): string {
+  const configured = String(import.meta.env.VITE_PUBLIC_SITE_URL || '').trim().replace(/\/+$/, '');
+  const base = configured || CANLI_SITE_URL;
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    if (host === 'localhost' || host === '127.0.0.1') return '/api/notify';
+    try {
+      if (configured && new URL(base).host === window.location.host) return '/api/notify';
+    } catch {
+      // Geçersiz URL: aşağıdaki mutlak adrese düş.
+    }
+  }
+  return `${base}/api/notify`;
+}
+
 async function post(body: Record<string, unknown>): Promise<BildirimSonucu> {
   const {
     data: { session },
@@ -21,7 +38,7 @@ async function post(body: Record<string, unknown>): Promise<BildirimSonucu> {
   if (!session) return { ok: false, error: 'Aktif oturum yok' };
 
   try {
-    const res = await fetch('/api/notify', {
+    const res = await fetch(resolveNotifyEndpoint(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
       body: JSON.stringify(body),

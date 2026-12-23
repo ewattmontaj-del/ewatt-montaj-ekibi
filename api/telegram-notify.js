@@ -14,6 +14,26 @@ const MAX_LEN = 500;
 const SUPABASE_URL = String(process.env.SUPABASE_URL || '').trim();
 const SUPABASE_ANON_KEY = String(process.env.SUPABASE_ANON_KEY || '').trim();
 
+function corsOrigin(req) {
+  const origin = header(req, 'origin').trim();
+  if (!origin) return '';
+  return isAllowedOrigin(req) ? origin : '';
+}
+
+function applyCors(req, res) {
+  const origin = corsOrigin(req);
+  if (origin && origin !== 'null') {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  } else if (origin === 'null') {
+    // Electron/sandboxed file contexts
+    res.setHeader('Access-Control-Allow-Origin', '*');
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Max-Age', '86400');
+}
+
 function json(res, statusCode, body) {
   return res.status(statusCode).json(body);
 }
@@ -59,32 +79,59 @@ function pick(payload, aliases) {
   return '';
 }
 
+const ALLOWED_ORIGINS = new Set([
+  CANLI_SITE_URL,
+  'https://ewattmontaj-del.github.io',
+  'capacitor://localhost',
+  'http://localhost',
+  'https://localhost',
+  'http://127.0.0.1',
+  'https://127.0.0.1',
+]);
+
+function normalizeOrigin(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  try {
+    const url = new URL(raw);
+    return `${url.protocol}//${url.host}`;
+  } catch {
+    return raw;
+  }
+}
+
 function isAllowedOrigin(req) {
   const origin = header(req, 'origin').trim();
   // Aynı kökenli bazı istemciler POST'ta Origin göndermez. Montaj formu
   // honeypot ile, genel bildirimler oturum doğrulamasıyla korunur.
   if (!origin) return true;
+  if (origin === 'null') return true; // Electron file:// / sandboxed contexts
 
   let host;
+  let normalized;
   try {
-    host = new URL(origin).hostname;
+    const url = new URL(origin);
+    host = url.hostname;
+    normalized = `${url.protocol}//${url.host}`;
   } catch {
     return false;
   }
 
-  const allowed = new Set([new URL(CANLI_SITE_URL).hostname]);
+  if (ALLOWED_ORIGINS.has(normalized)) return true;
+
+  const allowedHosts = new Set([new URL(CANLI_SITE_URL).hostname, 'ewattmontaj-del.github.io']);
   for (const key of ['URL', 'DEPLOY_PRIME_URL', 'VERCEL_URL']) {
     const value = String(process.env[key] || '').trim();
     if (!value) continue;
     try {
       const address = value.startsWith('http') ? value : `https://${value}`;
-      allowed.add(new URL(address).hostname);
+      allowedHosts.add(new URL(address).hostname);
     } catch {
       // Geçersiz dağıtım adresi yok sayılır.
     }
   }
   if (host === 'localhost' || host === '127.0.0.1') return true;
-  return allowed.has(host);
+  return allowedHosts.has(host);
 }
 
 function redact(text, secrets) {
@@ -157,6 +204,12 @@ async function authorizeGeneral(req, res) {
 }
 
 export default async function handler(req, res) {
+  applyCors(req, res);
+
+  if (req.method === 'OPTIONS') {
+    return res.status(204).end();
+  }
+
   if (req.method !== 'POST') {
     return json(res, 405, { ok: false, error: 'Sadece POST kabul edilir' });
   }

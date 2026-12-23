@@ -22,6 +22,51 @@ import {
   verifyToken,
 } from '../lib/vercelApi.js';
 
+const ALLOWED_ORIGINS = new Set([
+  CANLI_SITE_URL,
+  'https://ewattmontaj-del.github.io',
+  'capacitor://localhost',
+  'http://localhost',
+  'https://localhost',
+  'http://127.0.0.1',
+  'https://127.0.0.1',
+]);
+
+function corsOrigin(req: VercelRequest): string {
+  const raw = (req.headers?.origin || req.headers?.Origin) as string | undefined;
+  const origin = String(raw || '').trim();
+  if (!origin) return '';
+  if (origin === 'null') return '*';
+  let normalized = origin;
+  try {
+    const u = new URL(origin);
+    normalized = `${u.protocol}//${u.host}`;
+  } catch {
+    return '';
+  }
+  if (ALLOWED_ORIGINS.has(normalized)) return origin;
+  try {
+    const host = new URL(origin).hostname;
+    if (host === 'localhost' || host === '127.0.0.1' || host === 'ewattmontaj-del.github.io') return origin;
+    const canliHost = new URL(CANLI_SITE_URL).hostname;
+    if (host === canliHost) return origin;
+  } catch {
+    return '';
+  }
+  return '';
+}
+
+function applyCors(req: VercelRequest, res: VercelResponse): void {
+  const origin = corsOrigin(req);
+  if (origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Max-Age', '86400');
+}
+
 const ONESIGNAL_APP_ID = String(
   process.env.ONESIGNAL_APP_ID || process.env.VITE_ONESIGNAL_APP_ID || ''
 ).trim();
@@ -109,6 +154,10 @@ async function ensureWebOrigin(): Promise<string> {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<VercelResponse> {
+  applyCors(req, res);
+  if (req.method === 'OPTIONS') {
+    return res.status(204).json({ ok: true });
+  }
   if (req.method !== 'POST') {
     return json(res, 405, { ok: false, error: 'Sadece POST kabul edilir' });
   }

@@ -90,7 +90,7 @@
       ],
       "icon": "build/icon.ico",
       "artifactName": "EWATT-Setup.${ext}",
-      "signAndEditExecutable": false
+      "signExecutable": false
     },
     "nsis": {
       "oneClick": true,
