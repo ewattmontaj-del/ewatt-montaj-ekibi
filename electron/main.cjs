@@ -4,6 +4,9 @@ const fs = require('node:fs');
 const http = require('node:http');
 const https = require('node:https');
 
+// Windows görev çubuğunda Electron'un varsayılan atom ikonu yerine EWATT ikonu görünür.
+app.setAppUserModelId('com.ewatt.portal');
+
 const APP_TITLE = 'EWATT';
 const REMOTE_URL = 'https://ewattmontaj-del.github.io/ewatt-montaj-ekibi/';
 const GHPAGES_ORIGIN = 'https://ewattmontaj-del.github.io';
@@ -20,6 +23,7 @@ function resolveIcon() {
   const candidates = [
     path.join(app.getAppPath(), 'build', 'icon.ico'),
     path.join(__dirname, '..', 'build', 'icon.ico'),
+    path.join(process.resourcesPath || '', 'build', 'icon.ico'),
     path.join(__dirname, '..', 'public', 'favicon.ico'),
   ];
   for (const p of candidates) {
@@ -92,16 +96,33 @@ function createWindow() {
   // Pencere başlığı sabit kalsın.
   mainWindow.on('page-title-updated', (event) => event.preventDefault());
 
+  // Açılan her yeni pencere beyaz zemin ve EWATT ikonuyla oluşur;
+  // boş/lacivert pencere kalması engellenir.
+  const popupWindowOptions = {
+    backgroundColor: '#FFFFFF',
+    icon: resolveIcon(),
+  };
+  const applyPopupAppearance = (childWindow) => {
+    childWindow.setBackgroundColor('#FFFFFF');
+    const icon = resolveIcon();
+    if (icon) childWindow.setIcon(icon);
+  };
+
   // window.open: uygulama içi/about:blank izinli, dış http(s) sistem tarayıcısında.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (!url || url === 'about:blank') return { action: 'allow' };
-    if (url.startsWith(GHPAGES_ORIGIN) || url.startsWith('file://')) return { action: 'allow' };
+    if (!url || url === 'about:blank' || url.startsWith('data:')) {
+      return { action: 'allow', overrideBrowserWindowOptions: popupWindowOptions };
+    }
+    if (url.startsWith(GHPAGES_ORIGIN) || url.startsWith('file://')) {
+      return { action: 'allow', overrideBrowserWindowOptions: popupWindowOptions };
+    }
     if (/^https?:/i.test(url)) {
       shell.openExternal(url).catch(() => undefined);
       return { action: 'deny' };
     }
     return { action: 'deny' };
   });
+  mainWindow.webContents.on('did-create-window', applyPopupAppearance);
 
   const isAllowedNavigation = (url) => {
     if (typeof url !== 'string') return false;
@@ -158,7 +179,6 @@ const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) {
   app.quit();
 } else {
-  app.setAppUserModelId('com.ewatt.portal');
   app.setName(APP_TITLE);
 
   app.on('second-instance', () => {

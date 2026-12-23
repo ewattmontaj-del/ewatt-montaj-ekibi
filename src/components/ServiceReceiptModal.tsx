@@ -85,12 +85,11 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
   const teslimEden = duzenleyen;
   const teslimAlan = musteriAdi;
 
-  const receiptRef = React.useRef<HTMLDivElement>(null);
-
   /**
-   * Yazdırma tamamen izole bir iframe içinde yapılır: ana uygulama (müşteri
-   * kartları, tablolar, modal çerçevesi) yazıcıya asla gönderilmez. iframe
-   * belgesi yalnızca fişin kopyasını ve yazdırma stillerini içerir.
+   * Yazdırma doğrudan uygulama belgesinde yapılır: yeni pencere (window.open)
+   * veya gizli iframe (document.write) açılmaz. `@media print` kuralları yalnızca
+   * bu önizleme modalındaki fişi beyaz A4/termal kağıda gönderir; web tarayıcı,
+   * Electron ve Android WebView ortamlarının tamamında çalışır.
    */
   const handlePrint = (imzaParametresi?: FisImzaVerisi | null): boolean => {
     // Teknik Servis Fişi de diğer üç fiş gibi imzasız üretilemez.
@@ -101,118 +100,21 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
     ) {
       console.warn('[ServiceReceiptModal] İmzasız teknik servis fişi üretimi engellendi.');
       setImzaHata('Yazdırmak için düzenleyen ve teslim alan imzaları gereklidir.');
+      setImzaAcik(true);
       return false;
     }
 
-    const kaynak = receiptRef.current;
-    if (!kaynak) return false;
-
-    const iframe = document.createElement('iframe');
-    iframe.setAttribute('aria-hidden', 'true');
-    iframe.setAttribute('title', 'Teknik Servis Teslim Fişi');
-    iframe.style.cssText =
-      'position:fixed;left:-10000px;top:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none;';
-    document.body.appendChild(iframe);
-
-    const hedefPencere = iframe.contentWindow;
-    const hedefBelge = hedefPencere?.document;
-    if (!hedefPencere || !hedefBelge) {
-      iframe.remove();
-      return false;
-    }
-
-    // Ana belgenin stillerini (Tailwind, tema paleti ve yazdırma kurallarını)
-    // kopyala; fiş birebir aynı görünümle izole belgede basılır.
-    const stiller = Array.from(document.styleSheets)
-      .map((sayfa) => {
-        try {
-          return Array.from(sayfa.cssRules)
-            .map((kural) => kural.cssText)
-            .join('\n');
-        } catch {
-          // Cross-origin stil sayfaları okunamaz; yoksayılır.
-          return '';
-        }
-      })
-      .join('\n');
-
-    const tema = document.documentElement.getAttribute('data-theme') || 'dark';
-    hedefBelge.documentElement.setAttribute('data-theme', tema);
-
-    // Modal düğmeleri/çubukları izole belgeye hiç kopyalanmaz; yalnızca fiş.
-    const klon = kaynak.cloneNode(true) as HTMLElement;
-    klon.querySelectorAll('.receipt-no-print').forEach((dugme) => dugme.remove());
-
-    // Göreli logo/adresleri mutlak yap (iframe about:blank olduğu için).
-    const fişHtml = klon.outerHTML.replace(
-      /(src|href)="(\/[^"]*)"/g,
-      (_eslesme, ozellik: string, yol: string) =>
-        `${ozellik}="${new URL(yol, window.location.href).href}"`
-    );
-
-    hedefBelge.open();
-    hedefBelge.write(`<!doctype html>
-<html lang="tr">
-<head>
-  <meta charset="utf-8" />
-  <title>Teknik Servis Teslim Fişi</title>
-  <style>${stiller}</style>
-  <style>
-    @page { size: A4 portrait; margin: 8mm; }
-    html, body {
-      margin: 0 !important;
-      padding: 0 !important;
-      width: 100% !important;
-      max-width: 190mm !important;
-      box-sizing: border-box !important;
-      height: 281mm !important;
-      overflow: hidden !important;
-      background: #fff !important;
-      font-family: ${FIS_YAZI_TIPI} !important;
-      -webkit-print-color-adjust: exact !important;
-      print-color-adjust: exact !important;
-    }
-    .print-receipt-root {
-      width: 100% !important;
-      max-width: 190mm !important;
-      box-sizing: border-box !important;
-      margin: 0 auto !important;
-    }
-    .receipt-no-print { display: none !important; }
-    .receipt-card {
-      margin: 0 !important;
-      border: 0 !important;
-      border-radius: 0 !important;
-      box-shadow: none !important;
-      width: 100% !important;
-      max-width: 190mm !important;
-      box-sizing: border-box !important;
-    }
-    .receipt-content { padding: 0 !important; margin: 0 !important; }
-    .receipt-footer .receipt-editor,
-    .receipt-footer .receipt-editor b {
-      color: ${FIS_RENKLER.muted} !important;
-    }
-  </style>
-</head>
-<body><div class="print-receipt-root">${fişHtml}</div></body>
-</html>`);
-    hedefBelge.close();
-
-    const temizle = () => iframe.remove();
-    hedefPencere.addEventListener('afterprint', temizle, { once: true });
-    window.setTimeout(temizle, 30000);
-    window.setTimeout(() => {
-      hedefPencere.focus();
-      hedefPencere.print();
-    }, 50);
-    return true;
-  };
-
-  /** Yazdır / Fişi Yazdır butonları doğrudan yazdırmaz; önce imza ister. */
-  const imzaIste = () => {
     setImzaHata('');
-    setImzaAcik(true);
+    // İmza güncellemesinin DOM'a yansımasından sonra ana belgeyi yazdır.
+    window.setTimeout(() => {
+      try {
+        window.print();
+      } catch (error) {
+        console.error('[ServiceReceiptModal] Yazdırma başlatılamadı:', error);
+        setImzaHata('Yazdırma başlatılamadı. Lütfen tekrar deneyin.');
+      }
+    }, 60);
+    return true;
   };
 
   const handleImzaOnay = async (veri: FisImzaVerisi) => {
@@ -240,17 +142,34 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
       <style>{`
         @page { size: A4 portrait; margin: 8mm; }
         @media print {
-          .service-receipt-print {
-            position: static !important;
-            display: block !important;
-            inset: auto !important;
+          html, body {
+            background: #fff !important;
             height: auto !important;
+            overflow: visible !important;
+          }
+          /* Uygulamanın geri kalanı (koyu lacivert zemin, kartlar, menüler)
+             yazıcıya hiç gönderilmez; yalnızca fiş önizlemesi görünür kalır. */
+          body * { visibility: hidden !important; }
+          .service-receipt-print,
+          .service-receipt-print * { visibility: visible !important; }
+          .service-receipt-print {
+            position: fixed !important;
+            inset: 0 auto auto 0 !important;
+            display: block !important;
+            width: 100% !important;
+            max-width: none !important;
+            height: auto !important;
+            max-height: none !important;
             padding: 0 !important;
             margin: 0 !important;
             background: #fff !important;
             overflow: visible !important;
+            box-shadow: none !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
           }
-          .service-receipt-print .receipt-no-print { display: none !important; }
+          .service-receipt-print .receipt-no-print,
+          .receipt-no-print { display: none !important; }
           .service-receipt-print .receipt-card {
             margin: 0 !important;
             padding: 0 !important;
@@ -259,8 +178,10 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
             box-shadow: none !important;
             width: 100% !important;
             max-width: 190mm !important;
+            max-height: none !important;
             box-sizing: border-box !important;
             overflow: visible !important;
+            background: #fff !important;
           }
           .service-receipt-print .receipt-content {
             padding: 0 !important;
@@ -334,7 +255,6 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
         </div>
       )}
       <div
-        ref={receiptRef}
         className="receipt-card bg-white rounded-2xl max-w-xl w-full max-h-[calc(100dvh-24px)] sm:max-h-none overflow-y-auto sm:overflow-hidden shadow-2xl border border-[#CFDCEB] my-6 print:m-0 print:border-none print:shadow-none print:w-full print:max-w-none print:max-h-none print:overflow-visible"
         style={{ fontFamily: FIS_YAZI_TIPI, WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}
       >
@@ -350,7 +270,7 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
           </div>
           <div className="flex items-center gap-2">
             <button
-              onClick={imzaIste}
+              onClick={() => handlePrint()}
               className="flex items-center gap-1.5 px-4 py-2 bg-[#1D70B8] hover:bg-[#155a94] text-white text-xs sm:text-sm font-black rounded-xl transition-all cursor-pointer"
             >
               <Printer className="w-4 h-4" />
@@ -624,7 +544,7 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
               Kapat
             </button>
             <button
-              onClick={imzaIste}
+              onClick={() => handlePrint()}
               className="flex items-center gap-2 px-5 py-2.5 bg-[#1D70B8] hover:bg-[#155a94] text-white text-xs sm:text-sm font-black rounded-xl transition-colors cursor-pointer"
             >
               <Printer className="w-4 h-4" />

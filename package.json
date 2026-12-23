@@ -72,6 +72,12 @@
       "build/icon.ico",
       "package.json"
     ],
+    "extraResources": [
+      {
+        "from": "build/icon.ico",
+        "to": "build/icon.ico"
+      }
+    ],
     "asar": false,
     "win": {
       "target": [
@@ -92,7 +98,9 @@
       "allowToChangeInstallationDirectory": false,
       "deleteAppDataOnUninstall": false,
       "artifactName": "EWATT-Setup.${ext}",
-      "shortcutName": "EWATT"
+      "shortcutName": "EWATT",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
     }
   }
 }
