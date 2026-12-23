@@ -138,7 +138,7 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
 
   return (
     <>
-      <div className="service-receipt-print fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 print:p-0 print:bg-white print:fixed print:inset-0">
+      <div className="service-receipt-print fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto print:p-0 print:bg-white print:fixed print:inset-0 print:overflow-visible print:block">
       <style>{`
         @page { size: A4 portrait; margin: 8mm; }
         @media print {
@@ -255,11 +255,11 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
         </div>
       )}
       <div
-        className="receipt-card bg-white rounded-2xl max-w-xl w-full max-h-[calc(100dvh-24px)] sm:max-h-none overflow-y-auto sm:overflow-hidden shadow-2xl border border-[#CFDCEB] my-6 print:m-0 print:border-none print:shadow-none print:w-full print:max-w-none print:max-h-none print:overflow-visible"
+        className="receipt-card bg-white rounded-2xl w-full max-w-[760px] max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-[#CFDCEB] my-auto print:block print:m-0 print:border-none print:shadow-none print:w-full print:max-w-none print:max-h-none print:overflow-visible"
         style={{ fontFamily: FIS_YAZI_TIPI, WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}
       >
         {/* Modal Controls (Hidden in Print) */}
-        <div className="receipt-no-print bg-[#FAFCFF] px-5 py-3.5 border-b border-[#CFDCEB] flex items-center justify-between">
+        <div className="receipt-no-print shrink-0 bg-[#FAFCFF] px-5 py-3.5 border-b border-[#CFDCEB] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <span className="text-sm font-black text-[#0B1F3A]">
               Teknik Servis Teslim Fişi
@@ -274,7 +274,7 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
               className="flex items-center gap-1.5 px-4 py-2 bg-[#1D70B8] hover:bg-[#155a94] text-white text-xs sm:text-sm font-black rounded-xl transition-all cursor-pointer"
             >
               <Printer className="w-4 h-4" />
-              <span>Yazdır</span>
+              <span>Fişi Yazdır</span>
             </button>
             <button
               onClick={onClose}
@@ -287,7 +287,7 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
 
         {/* PRINTABLE RECEIPT CONTENT */}
         <div
-          className="receipt-content p-6 sm:p-8 space-y-5 text-[#0B1F3A] print:p-8"
+          className="receipt-content flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4 sm:p-6 space-y-5 text-[#0B1F3A] print:p-0 print:overflow-visible print:max-h-none print:min-h-0"
           style={{ fontFamily: FIS_YAZI_TIPI, WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}
         >
           {/* 1. EN ÜSTTE ORTADA LOGO + KURUMSAL BAŞLIK */}
@@ -532,7 +532,7 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
         </div>
 
         {/* Modal Footer (Hidden in Print) */}
-        <div className="receipt-no-print bg-[#FAFCFF] px-6 py-3.5 border-t border-[#CFDCEB] flex items-center justify-between">
+        <div className="receipt-no-print shrink-0 bg-[#FAFCFF] px-6 py-3.5 border-t border-[#CFDCEB] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <span className="text-xs text-[#5B6B80]">
             Yazdırırken logonuz ve başlıklarınız renkli çıkar.
           </span>

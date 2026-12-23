@@ -114,7 +114,7 @@ export const Modal: React.FC<{
 
   return (
     <div
-      className={`fixed inset-0 ${zIndexClass} flex items-start sm:items-center justify-center bg-black/70 backdrop-blur-sm p-3 sm:p-6 overflow-y-auto`}
+      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-black/70 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -123,9 +123,7 @@ export const Modal: React.FC<{
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`w-full ${
-          panelClassName ?? (wide ? 'max-w-3xl' : 'max-w-xl')
-        } my-auto flex max-h-[calc(100dvh-24px)] flex-col rounded-2xl bg-[#13233F] border border-[#2D9CDB]/40 shadow-2xl overflow-hidden`}
+        className={`w-full ${panelClassName ?? (wide ? 'max-w-3xl' : 'max-w-[760px]')} max-h-[90vh] flex flex-col overflow-hidden my-auto rounded-2xl bg-[#13233F] border border-[#2D9CDB]/40 shadow-2xl`}
       >
         <div className="flex shrink-0 flex-wrap items-start justify-between gap-3 px-4 sm:px-5 py-4 border-b border-[#2D9CDB]/20">
           <div className="min-w-0 flex-1">

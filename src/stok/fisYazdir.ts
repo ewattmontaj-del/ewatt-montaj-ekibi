@@ -110,15 +110,15 @@ function fisBasligi(tur: FisTuru): string {
 }
 
 /**
- * Fişi yeni sekmede açar. autoPrint true ise tarayıcı yazdırma penceresi
- * otomatik açılır; kullanıcı "PDF olarak kaydet" hedefini seçebilir.
+ * Fişi yeni sekmede açar. Varsayılan olarak önce önizleme gösterilir;
+ * kullanıcı araç çubuğundaki "Yazdır / PDF" butonuna basınca yazdırma açılır.
  * Popup engellenirse false döner.
  */
 export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boolean {
   const win = window.open('', '_blank', 'width=920,height=1000');
   if (!win) return false;
 
-  const autoPrint = options?.autoPrint !== false;
+  const autoPrint = options?.autoPrint === true;
   const logoUrl = new URL(LOGO_URL, window.location.href).href;
   const fisTuru = fisTuruBul(fis);
   const baslik = fisBasligi(fisTuru);

@@ -211,7 +211,7 @@ export function buildTestRaporuPrintHtml(
       </footer>
     </section>
   </div>
-  <script>window.onload = function () { window.print(); };</script>
+
 </body>
 </html>`;
 }
