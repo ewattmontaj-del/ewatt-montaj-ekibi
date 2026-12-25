@@ -1139,7 +1139,7 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
     }`}>
       {!embedded && (
         <header className={`sticky top-0 z-20 border-b backdrop-blur-xl ${koyu ? 'border-slate-700/70 bg-[#0B132B]/90' : 'border-slate-200 bg-white/90'}`}>
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-3 py-3 sm:px-5">
+          <div className="flex w-full flex-wrap items-center gap-3 px-3 lg:px-5 py-2.5">
             <div className="flex min-w-0 flex-1 items-center gap-3">
               <div className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl border ${koyu ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-white'}`}>
                 <img src={EWATT_LOGO_SRC} alt="EWATT" className="h-8 w-auto max-w-[80px] object-contain sm:h-9" />
@@ -1194,7 +1194,7 @@ export const DizgiPortalPage: React.FC<DizgiPortalPageProps> = ({ embedded = fal
         </div>
       )}
 
-      <main className="mx-auto max-w-6xl space-y-5 px-3 py-4 sm:px-5 sm:py-6">
+      <main className="w-full space-y-4 px-3 lg:px-5 py-4">
         {izinDurumu && (
           <div className={`rounded-xl border px-3 py-2 text-xs font-semibold ${koyu ? 'border-sky-400/30 bg-sky-400/10 text-sky-200' : 'border-sky-200 bg-sky-50 text-sky-800'}`}>
             {izinDurumu}

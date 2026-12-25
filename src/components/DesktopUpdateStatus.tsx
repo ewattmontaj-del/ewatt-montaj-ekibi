@@ -41,7 +41,7 @@ export const DesktopUpdateStatus: React.FC = () => {
         aria-live="polite"
         className="sticky top-0 z-[100] w-full bg-[#2563EB] text-white border-b-2 border-[#1D4ED8] shadow-lg"
       >
-        <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-4 px-4 py-2.5 text-center sm:text-left">
+        <div className="w-full flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-4 px-3 lg:px-5 py-2 text-center sm:text-left">
           <div className="flex items-center gap-2">
             <Download className="w-5 h-5 shrink-0" />
             <span className="text-sm sm:text-base font-black">
@@ -73,7 +73,7 @@ export const DesktopUpdateStatus: React.FC = () => {
             : 'bg-[#10B981] text-white border-[#047857]'
         }`}
       >
-        <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-4 px-4 py-2.5 text-center sm:text-left">
+        <div className="w-full flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-4 px-3 lg:px-5 py-2 text-center sm:text-left">
           <div className="flex items-center gap-2">
             <ArrowUpCircle className="w-5 h-5 shrink-0" />
             <span className="text-sm sm:text-base font-black">

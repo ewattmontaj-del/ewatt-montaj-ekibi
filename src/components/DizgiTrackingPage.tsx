@@ -197,8 +197,8 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
 
   return (
     <div className="min-h-screen bg-[#F6F8F6] flex flex-col font-sans text-[#3A3A3A]">
-      <header className="bg-white px-4 sm:px-6 py-4 border-b border-slate-200 sticky top-0 z-30 shadow-sm">
-        <div className="max-w-xl mx-auto flex items-center justify-between gap-3 min-w-0">
+      <header className="bg-white px-3 lg:px-5 py-3 border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div className="w-full flex items-center justify-between gap-3 min-w-0">
           <div className="min-w-0">
             <CorporateTitle
               variant="header"
@@ -221,7 +221,7 @@ export const DizgiTrackingPage: React.FC<Props> = ({ token }) => {
         </div>
       </header>
 
-      <main className="flex-1 max-w-xl mx-auto w-full px-4 py-6 space-y-5">
+      <main className="flex-1 w-full px-3 lg:px-5 py-4 space-y-4">
         <div className="text-center space-y-1">
           <h1 className="text-xl sm:text-2xl font-black text-[#2B2B2B]">
             Kart Dizgi Süreç Takip Ekranı

@@ -943,7 +943,7 @@ export default function App() {
       />
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-7xl mx-auto w-full px-3 sm:px-6 lg:px-8 pt-4 sm:pt-8 min-w-0">
+      <main className="flex-1 w-full px-3 lg:px-5 pt-4 min-w-0">
         {visibleTab === 'dizgi' && (
           <DizgiPortalPage embedded theme={userTheme} user={user} />
         )}
@@ -1110,8 +1110,8 @@ export default function App() {
       <Toast toasts={toasts} onDismiss={dismissToast} />
 
       {/* Footer */}
-      <footer className="bg-[#0e1b33] border-t border-[#2D9CDB]/30 text-gray-400 py-6 px-4 sm:px-6 lg:px-8 mt-auto">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
+      <footer className="bg-[#0e1b33] border-t border-[#2D9CDB]/30 text-gray-400 py-3 px-3 lg:px-5 mt-auto">
+        <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
           <div className="flex min-w-0 items-center gap-3">
             <BrandLogo size="sm" showSubtitle={false} />
             <CorporateTitle variant="footer" className="min-w-0 flex-1" />

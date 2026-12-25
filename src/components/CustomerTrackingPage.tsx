@@ -138,8 +138,8 @@ export const CustomerTrackingPage: React.FC<CustomerTrackingPageProps> = ({
       )}
 
       {/* ÜST BAR: Sadece EWatt Logosu (müşteri için sade) */}
-      <header className="bg-white px-4 sm:px-6 py-4 border-b border-slate-200 sticky top-0 z-30 shadow-xs">
-        <div className="max-w-xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <header className="bg-white px-3 lg:px-5 py-3 border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+        <div className="w-full flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
             <BrandLogo size="sm" showSubtitle={true} />
           </div>
@@ -155,7 +155,7 @@ export const CustomerTrackingPage: React.FC<CustomerTrackingPageProps> = ({
       </header>
 
       {/* SADE MÜŞTERİ TAKİP SAYFASI */}
-      <main className="flex-1 max-w-xl mx-auto w-full px-4 py-8 space-y-6">
+      <main className="flex-1 w-full px-3 lg:px-5 py-4 space-y-4">
         <div className="bg-white rounded-2xl p-6 sm:p-7 border border-slate-200 shadow-xs space-y-6">
           {/* 1. Müşteri Karşılama ve Cihaz Bilgisi */}
           <div className="border-b border-slate-100 pb-5">

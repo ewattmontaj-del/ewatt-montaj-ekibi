@@ -1,12 +1,13 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 /* Lacivert (Dark) Mod için Zemin & Yazı */
 body {
   font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
   background-color: #0B132B;
   color: #E2E8F0;
   transition: background-color 0.25s ease, color 0.25s ease;
@@ -808,4 +809,97 @@ html[data-theme="dark"] .servis-badge-red {
 }
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+/* ============================================================
+   MASAÜSTÜ ÖLÇEK (≥ 1024px) — DOĞAL MASAÜSTÜ YAZILIMI ÖLÇÜSÜ
+   Yalnızca yazı tipi ölçeği, kart iç boşluğu ve kontrol
+   yüksekliği sadeleştirilir; düzen, bileşenler ve renk
+   temaları (koyu lacivert / beyaz) değiştirilmez.
+   ============================================================ */
+@media (min-width: 1024px) {
+  /* Başlıklar: text-2xl -> text-lg (18px), text-xl -> text-base (16px) */
+  .text-2xl,
+  .sm\:text-2xl,
+  .lg\:text-2xl {
+    font-size: 1.125rem;
+    line-height: 1.5rem;
+  }
+
+  .text-xl,
+  .sm\:text-xl,
+  .lg\:text-xl {
+    font-size: 1rem;
+    line-height: 1.5rem;
+  }
+
+  /* "text-2xl sm:text-3xl" gibi başlıklarda büyük kırılım da text-lg olur */
+  h1.text-3xl,
+  h2.text-3xl,
+  h3.text-3xl,
+  h1.sm\:text-3xl,
+  h2.sm\:text-3xl,
+  h3.sm\:text-3xl {
+    font-size: 1.125rem;
+    line-height: 1.5rem;
+  }
+
+  /* Sayaç / özet rakamları bir kademe sadeleştirilir */
+  .text-3xl,
+  .sm\:text-3xl {
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+  }
+
+  .text-4xl,
+  .sm\:text-4xl {
+    font-size: 1.5rem;
+    line-height: 2rem;
+  }
+
+  /* Inter 400-700 aralığında kalınlık sentezlenmesin; kaba görünüm olmasın */
+  .font-black,
+  .font-extrabold {
+    font-weight: 700;
+  }
+
+  /* Kart iç boşlukları: p-6 / p-7 / p-8 -> p-3.5 (14px) */
+  .p-6,
+  .sm\:p-6,
+  .p-7,
+  .sm\:p-7,
+  .p-8,
+  .sm\:p-8 {
+    padding: 0.875rem;
+  }
+
+  /* Buton / input / select: h-8 / h-9 yüksekliği, text-xs / text-sm ölçeği */
+  .min-h-11,
+  .sm\:min-h-11,
+  .min-h-10,
+  .sm\:min-h-10,
+  .min-h-9,
+  .sm\:min-h-9 {
+    min-height: 2rem;
+  }
+
+  button:not(.min-h-16),
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):not(.min-h-16),
+  select:not(.min-h-16) {
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+    padding-top: 0.3125rem;
+    padding-bottom: 0.3125rem;
+    min-height: 2rem;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):not(.min-h-12):not(.min-h-16),
+  select:not(.min-h-12):not(.min-h-16) {
+    height: 2.25rem;
+  }
+
+  textarea {
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+  }
 }

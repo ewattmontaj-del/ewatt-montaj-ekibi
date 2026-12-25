@@ -104,9 +104,9 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <header className="theme-header-bg sticky top-0 z-40 pb-1">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+      <div className="w-full px-3 lg:px-5">
         {/* En üstteki EWatt logolu kart */}
-        <div className="neon-glow-card relative rounded-2xl px-3 sm:px-6 py-2.5 sm:py-3 my-2 sm:my-2.5 flex items-center justify-between gap-2 sm:gap-3 flex-wrap md:flex-nowrap">
+        <div className="neon-glow-card relative rounded-2xl px-3 lg:px-5 py-2.5 my-2 flex items-center justify-between gap-2 sm:gap-3 flex-wrap md:flex-nowrap">
           <div className="shrink min-w-0">
             <BrandLogo size="md" showSubtitle={true} />
           </div>

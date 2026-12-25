@@ -67,7 +67,7 @@ export const UpdateNotification: React.FC = () => {
       aria-live="assertive"
       className="sticky top-0 z-[100] w-full bg-[#F59E0B] text-[#2B2B2B] border-b-2 border-[#B45309] shadow-lg"
     >
-      <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-4 px-4 py-2.5 text-center sm:text-left">
+      <div className="w-full flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-4 px-3 lg:px-5 py-2 text-center sm:text-left">
         <div className="flex items-center gap-2">
           <ArrowUpCircle className="w-5 h-5 shrink-0" />
           <span className="text-sm sm:text-base font-black">
