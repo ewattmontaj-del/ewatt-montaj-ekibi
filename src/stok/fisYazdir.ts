@@ -252,9 +252,7 @@ export function printFis(fis: FisData, options?: { autoPrint?: boolean }): boole
       width: ${FIS_LOGO_MM}mm;
       height: ${FIS_LOGO_MM}mm;
       object-fit: contain;
-      border: 1px solid #dce6f2;
-      border-radius: 3mm;
-      background: #fff;
+      display: block;
     }
     .brand-main {
       margin-top: 2mm;

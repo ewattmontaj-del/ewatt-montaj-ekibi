@@ -185,7 +185,7 @@ export const CIHAZ_SICIL_STILLER = `
 .sicil-page .doc-header .logo {
   display: block;
   width: ${FIS_LOGO_MM}mm; height: ${FIS_LOGO_MM}mm;
-  object-fit: contain; border: 1px solid #dce6f2; border-radius: 3mm; background: #fff;
+  object-fit: contain;
 }
 .sicil-page .brand-main {
   margin-top: 2mm; font-size: 11pt; font-weight: 800; letter-spacing: 0.2px;

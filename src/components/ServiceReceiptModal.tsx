@@ -296,7 +296,7 @@ export const ServiceReceiptModal: React.FC<ServiceReceiptModalProps> = ({
               <img
                 src={logoSrc}
                 alt="EWatt Logo"
-                className="receipt-logo h-[24mm] w-[24mm] object-contain rounded-md bg-white border border-[#DCE6F2]"
+                className="receipt-logo h-[24mm] w-[24mm] object-contain"
                 style={{ WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}
               />
             </div>
