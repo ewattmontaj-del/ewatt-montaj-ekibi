@@ -700,46 +700,68 @@ html[data-theme="light"] .bg-slate-950 .text-\[\#2ED9A0\] {
   filter: none !important;
 }
 
-/* ================= EKRAN LOGO ÇERÇEVESİ (YANIP SÖNEN) ================= */
-/* Yalnızca logo kutularına uygulanır. 2px dış halka beyaz kutunun içine girmez. */
+/* ================= EKRAN LOGO ÇERÇEVESİ (KURUMSAL, NEFES ALAN) ================= */
+/* Yalnızca logo kutularına uygulanır. Beyaz zemin logonun okunurluğunu korur;
+   dış halka profesyonel şekilde nefes alır/parlar. */
 .logo-pulse-ring {
   position: relative;
+  isolation: isolate;
 }
 
 .logo-pulse-ring::after {
   content: '';
   position: absolute;
-  inset: 0;
+  inset: -2px;
   border-radius: inherit;
   pointer-events: none;
-  box-shadow: 0 0 0 2px #3fb833;
-  animation: logoPulseRing 2.5s ease-in-out infinite;
+  border: 1.5px solid rgba(45, 156, 219, 0.55);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.35),
+    0 0 10px rgba(45, 156, 219, 0.18),
+    0 0 22px rgba(46, 217, 160, 0.10);
+  animation: logoPulseRing 3.2s ease-in-out infinite;
 }
 
 @keyframes logoPulseRing {
   0%, 100% {
-    opacity: 0.4;
-    box-shadow: 0 0 0 2px #3fb833;
+    opacity: 0.55;
+    transform: scale(1);
+    border-color: rgba(45, 156, 219, 0.45);
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.30),
+      0 0 8px rgba(45, 156, 219, 0.14),
+      0 0 18px rgba(46, 217, 160, 0.08);
   }
   50% {
     opacity: 1;
-    box-shadow: 0 0 0 2px #1e90e8;
+    transform: scale(1.015);
+    border-color: rgba(46, 217, 160, 0.70);
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.45),
+      0 0 14px rgba(46, 217, 160, 0.28),
+      0 0 28px rgba(45, 156, 219, 0.16);
   }
 }
 
-/* Hareket azaltma tercihinde animasyon durur, halka sabit kalır. */
+/* Hareket azaltma tercihinde animasyon durur, çerçeve sabit kalır. */
 @media (prefers-reduced-motion: reduce) {
   .logo-pulse-ring::after {
     animation: none;
     opacity: 1;
-    box-shadow: 0 0 0 2px #3fb833;
+    transform: none;
+    border-color: rgba(45, 156, 219, 0.55);
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.35),
+      0 0 10px rgba(45, 156, 219, 0.18),
+      0 0 22px rgba(46, 217, 160, 0.10);
   }
 }
 
 /* Çerçeve yalnızca ekrandaki logoya aittir; yazdırma çıktısına taşınmaz. */
 @media print {
   .logo-pulse-ring::after {
-    display: none;
+    display: none !important;
+    animation: none !important;
   }
 }
 

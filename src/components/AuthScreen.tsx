@@ -174,9 +174,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
       <div className="w-full max-w-md neon-glow-card rounded-3xl overflow-visible relative z-10 transition-all">
         {/* Brand Header with neon frame & pulsing wave rings */}
         <div className="bg-[#0e1b33] p-6 sm:p-7 text-center relative border-b border-[#2D9CDB]/30 overflow-visible rounded-t-3xl">
-          {/* Logo - Giriş ekranı ortada büyük, şeffaf/çerçevesiz */}
+          {/* Logo - Giriş ekranı ortada büyük, beyaz zeminli kurumsal çerçeveli */}
           <div className="flex justify-center mb-3 pt-2 pb-2">
-            <div className="relative inline-flex items-center justify-center">
+            <div className="logo-pulse-ring bg-white p-3.5 sm:p-4 rounded-2xl shadow-lg ring-1 ring-slate-200/50 relative inline-flex items-center justify-center">
               <img
                 src={EWATT_LOGO_SRC}
                 alt="EWatt Logo"

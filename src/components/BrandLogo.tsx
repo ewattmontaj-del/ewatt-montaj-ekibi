@@ -151,8 +151,8 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   if (variant === 'full') {
     return (
       <div className={`flex flex-col items-center text-center select-none ${className}`}>
-        {/* Logo - şeffaf, çerçevesiz */}
-        <div className="relative inline-flex items-center justify-center">
+        {/* Logo - beyaz zeminli, kurumsal çerçeveli */}
+        <div className="logo-pulse-ring relative bg-white p-3 rounded-2xl shadow-sm ring-1 ring-slate-200/50 inline-flex items-center justify-center">
           <img
             src={logoSrc}
             alt="EWatt Logo"
@@ -168,8 +168,8 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
     <div className={`flex items-center gap-2 sm:gap-3 select-none min-w-0 ${className}`}>
       {!hasError ? (
         <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-          {/* Header Sol Üst - şeffaf logo, çerçevesiz */}
-          <div className="relative shrink-0 inline-flex items-center justify-center">
+          {/* Header Sol Üst - beyaz zeminli kurumsal logo çerçevesi */}
+          <div className="logo-pulse-ring relative bg-white p-1 sm:p-1.5 rounded-xl shadow-sm ring-1 ring-slate-200/50 shrink-0 inline-flex items-center justify-center">
             <img
               src={logoSrc}
               alt="EWatt Logo"
