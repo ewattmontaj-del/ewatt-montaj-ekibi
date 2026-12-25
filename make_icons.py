@@ -23,7 +23,7 @@ logo = Image.open(SRC).convert("RGBA")
 WIDTH, HEIGHT = logo.size
 
 
-def kare(boyut, oran=1.0):
+def kare(boyut, oran=0.82):
     """Beyaz zemin üzerine logoyu oranını koruyarak ortala."""
     zemin = Image.new("RGBA", (boyut, boyut), (255, 255, 255, 255))
     hedef = int(boyut * oran)
@@ -43,7 +43,7 @@ for ad, boyut in (
     ("apple-touch-icon.png", 180),
     ("favicon.png", 32),
 ):
-    oran = 0.72 if ad == "icon-maskable-512.png" else 1.0
+    oran = 0.72 if ad == "icon-maskable-512.png" else 0.82
     kare(boyut, oran).save(os.path.join(OUT, ad), optimize=True)
 
 # Çok boyutlu favicon.ico (PNG sıkıştırmalı girdiler).
