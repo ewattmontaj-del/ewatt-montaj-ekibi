@@ -40,7 +40,7 @@ interface CorporateTitleProps {
   tone?: 'auto' | 'dark';
   /** 320px gibi dar ekranlarda başlığı satıra indirerek kırpılmasını önler. */
   wrapOnMobile?: boolean;
-  /** Mobilde (<768px) alt satırı gizler (varsayılan: header'da true). */
+  /** Mobilde (<768px) alt satırı gizler (varsayılan: false — mobilde de görünür). */
   hideSubtitleOnMobile?: boolean;
   /** Çok dar ekranlarda (<380px) "| STK • MFG • SRV" bloğunu gizler. */
   hideTaglineOnNarrow?: boolean;
@@ -61,7 +61,7 @@ export const CorporateTitle: React.FC<CorporateTitleProps> = ({
   hideTaglineOnNarrow = false,
 }) => {
   const isAuth = variant === 'auth';
-  const subtitleHiddenOnMobile = hideSubtitleOnMobile ?? (variant === 'header');
+  const subtitleHiddenOnMobile = hideSubtitleOnMobile ?? false;
 
   if (variant === 'footer') {
     const titleTone = tone === 'dark' ? 'text-[#2B2B2B]' : 'theme-text-primary';
@@ -134,10 +134,10 @@ export const CorporateTitle: React.FC<CorporateTitleProps> = ({
         <div
           className={`${
             subtitleHiddenOnMobile ? 'hidden md:block' : 'block'
-          } whitespace-nowrap truncate mt-0.5 font-semibold text-gray-400 tracking-normal ${
+          } whitespace-nowrap truncate mt-0.5 font-semibold text-gray-400 ${
             isAuth
-              ? 'text-[11px] sm:text-xs sm:tracking-[0.14em]'
-              : 'text-[9px] sm:text-[11px] sm:tracking-[0.14em]'
+              ? 'text-[10px] tracking-wider sm:text-xs sm:tracking-[0.14em]'
+              : 'text-[10px] tracking-wider sm:text-[11px] sm:tracking-[0.14em]'
           }`}
         >
           STOK • ÜRETİM • TEKNİK SERVİS
@@ -197,7 +197,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
             <CorporateTitle
               className="ml-0.5 sm:ml-1 min-w-0 flex-1"
               hideTaglineOnNarrow={true}
-              hideSubtitleOnMobile={true}
+              hideSubtitleOnMobile={false}
             />
           )}
         </div>
@@ -207,7 +207,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
           className="min-w-0 flex-1"
           showSubtitle={showSubtitle}
           hideTaglineOnNarrow={true}
-          hideSubtitleOnMobile={true}
+          hideSubtitleOnMobile={false}
         />
       )}
     </div>

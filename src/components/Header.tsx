@@ -106,19 +106,21 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="w-full px-3 lg:px-5">
         {/* En üstteki EWatt logolu kart */}
         <div className="neon-glow-card relative rounded-2xl px-3 lg:px-5 py-2.5 my-2 flex items-center justify-between gap-2 sm:gap-3 flex-wrap md:flex-nowrap">
-          <div className="min-w-0">
+          <div className="min-w-0 w-full md:w-auto">
             <BrandLogo size="md" showSubtitle={true} />
           </div>
 
           {/* Right Area: New Device Record + Güneş/Ay Butonu + EW Monogram */}
-          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0 ml-auto">
+          {/* Mobilde marka satırının altında tam genişlik: "+ Yeni Servis" solda esner,
+              tema / bildirim / EW avatar ikonları sağda hizalı kalır. */}
+          <div className="flex items-center justify-end gap-2 sm:gap-3 w-full md:w-auto md:shrink-0 md:ml-auto">
             {isTeknikServis && (
               <button
                 onClick={onOpenNewRecordModal}
-                className="flex items-center gap-1 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 sm:py-2.5 min-h-11 sm:min-h-0 bg-[#5EBE2F] hover:bg-[#4fa327] active:bg-[#438e21] text-white font-black text-xs sm:text-sm rounded-xl transition-all cursor-pointer whitespace-nowrap"
+                className="flex-1 md:flex-none flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 sm:py-2.5 min-h-11 sm:min-h-0 bg-[#5EBE2F] hover:bg-[#4fa327] active:bg-[#438e21] text-white font-black text-xs sm:text-sm rounded-xl transition-all cursor-pointer whitespace-nowrap"
               >
-                <Plus className="w-3.5 h-3.5 sm:w-5 sm:h-5 stroke-[2.5]" />
-                <span className="whitespace-nowrap sm:hidden">Yeni</span>
+                <Plus className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.5] shrink-0" />
+                <span className="whitespace-nowrap sm:hidden">Yeni Servis</span>
                 <span className="whitespace-nowrap hidden sm:inline">Yeni Servis Kaydı</span>
               </button>
             )}
