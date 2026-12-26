@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { EWATT_LOGO_SRC } from '../lib/brand';
+import { EWATT_LOGO_SRC, EWATT_SYMBOL_SRC } from '../lib/brand';
 
 interface BrandLogoProps {
   className?: string;
@@ -8,8 +8,7 @@ interface BrandLogoProps {
   variant?: 'inline' | 'full';
 }
 
-// Keskin, yuvarlak Türk bayrağı SVG'si. Emoji kullanılmaz; Windows'ta "TR"
-// olarak bozulmaz. Beden, çağrı yerindeki responsive Tailwind sınıflarıyla verilir.
+// Keskin, yuvarlak Türk bayrağı SVG'si. Emoji kullanılmaz; Windows'ta "TR" olarak bozulmaz.
 export const TurkishFlagIcon: React.FC<{ size?: number; className?: string }> = ({
   size,
   className = '',
@@ -34,20 +33,23 @@ export const TurkishFlagIcon: React.FC<{ size?: number; className?: string }> = 
 
 interface CorporateTitleProps {
   className?: string;
-  /** header: kompakt mobil ölçek • auth: giriş • footer: açıklamalı kurumsal satır */
+  /** header: kompakt mobil ölçek — auth: giriş — footer: açıklamalı kurumsal satır */
   variant?: 'header' | 'auth' | 'footer';
   showSubtitle?: boolean;
   /** light zeminli yüzeylerde (fiş / müşteri sayfası) sabit koyu ton kullanılır. */
   tone?: 'auto' | 'dark';
   /** 320px gibi dar ekranlarda başlığı satıra indirerek kırpılmasını önler. */
   wrapOnMobile?: boolean;
+  /** Mobilde (<768px) alt satırı gizler (varsayılan: header'da true). */
+  hideSubtitleOnMobile?: boolean;
+  /** Çok dar ekranlarda (<380px) "| STK • MFG • SRV" bloğunu gizler. */
+  hideTaglineOnNarrow?: boolean;
 }
 
 /**
  * Kurumsal başlık: EWATT | STK • MFG • SRV
- * Mobil: sıkı harf aralığı + tek satır • Masaüstü: dengeli tracking-wider.
- * Noktalar logonun yeşil / mavi tonlarıyla vurgulanır.
- * min-w-0 + whitespace-nowrap sayesinde yanındaki butonlar sıkışmaz; rozet kırpılmaz.
+ * Mobil: sıkı harf aralığı + tek satır — Masaüstü: dengeli tracking-wider.
+ * min-w-0 sayesinde yanındaki butonlar sıkışmaz; rozet kırpılmaz.
  */
 export const CorporateTitle: React.FC<CorporateTitleProps> = ({
   className = '',
@@ -55,8 +57,11 @@ export const CorporateTitle: React.FC<CorporateTitleProps> = ({
   showSubtitle = true,
   tone = 'auto',
   wrapOnMobile = false,
+  hideSubtitleOnMobile,
+  hideTaglineOnNarrow = false,
 }) => {
   const isAuth = variant === 'auth';
+  const subtitleHiddenOnMobile = hideSubtitleOnMobile ?? (variant === 'header');
 
   if (variant === 'footer') {
     const titleTone = tone === 'dark' ? 'text-[#2B2B2B]' : 'theme-text-primary';
@@ -88,7 +93,7 @@ export const CorporateTitle: React.FC<CorporateTitleProps> = ({
     );
   }
 
-  // Açık zeminli dış takip sayfalarında tema koyu olsa bile başlık koyu kalmalı.
+  // Açık zeminli dış takip sayfalarında tema koyu olsa bile başlık koyu kalmalıdır.
   const headerTone = tone === 'dark' ? 'text-[#2B2B2B]' : 'theme-text-primary';
 
   return (
@@ -100,7 +105,7 @@ export const CorporateTitle: React.FC<CorporateTitleProps> = ({
           isAuth ? 'text-base sm:text-xl' : 'text-xs sm:text-base'
         }`}
       >
-        <span className="inline-flex items-center gap-1.5">
+        <span className="inline-flex items-center gap-1.5 shrink-0">
           <span className="font-extrabold">EWATT</span>
           <TurkishFlagIcon
             className={
@@ -109,18 +114,27 @@ export const CorporateTitle: React.FC<CorporateTitleProps> = ({
                 : 'w-3 h-3 sm:w-3.5 sm:h-3.5'
             }
           />
-        </span>{' '}
-        <span className="mx-0.5 sm:mx-1 font-light text-[#8FD3FF]" aria-hidden="true">
-          |
-        </span>{' '}
-        <span className="font-semibold tracking-tight sm:tracking-wider">
-          STK <span className="font-bold text-[#5EBE2F]">•</span> MFG{' '}
-          <span className="font-bold text-[#2D9CDB]">•</span> SRV
+        </span>
+        <span
+          className={`${
+            hideTaglineOnNarrow ? 'max-[380px]:hidden' : 'inline'
+          } whitespace-nowrap`}
+        >
+          {' '}
+          <span className="mx-0.5 sm:mx-1 font-light text-[#8FD3FF]" aria-hidden="true">
+            |
+          </span>{' '}
+          <span className="font-semibold tracking-tight sm:tracking-wider">
+            STK <span className="font-bold text-[#5EBE2F]">•</span> MFG{' '}
+            <span className="font-bold text-[#2D9CDB]">•</span> SRV
+          </span>
         </span>
       </div>
       {showSubtitle && (
         <div
-          className={`whitespace-nowrap truncate mt-0.5 font-semibold text-gray-400 tracking-normal ${
+          className={`${
+            subtitleHiddenOnMobile ? 'hidden md:block' : 'block'
+          } whitespace-nowrap truncate mt-0.5 font-semibold text-gray-400 tracking-normal ${
             isAuth
               ? 'text-[11px] sm:text-xs sm:tracking-[0.14em]'
               : 'text-[9px] sm:text-[11px] sm:tracking-[0.14em]'
@@ -140,21 +154,23 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   variant = 'inline',
 }) => {
   const [hasError, setHasError] = useState(false);
-  // Tek kurumsal EWatt logosu (header, giriş ve ortak marka alanları)
-  const logoSrc = EWATT_LOGO_SRC;
 
-  const imgHeightClass = 
-    size === 'sm' ? 'h-9 sm:h-10' : 
-    size === 'lg' ? 'h-24 sm:h-28' : 
-    size === 'xl' ? 'h-32 sm:h-36' : 'h-11 sm:h-12';
+  const imgHeightClass =
+    size === 'sm'
+      ? 'h-9 sm:h-10'
+      : size === 'lg'
+        ? 'h-24 sm:h-28'
+        : size === 'xl'
+          ? 'h-32 sm:h-36'
+          : 'h-[34px]';
 
   if (variant === 'full') {
     return (
       <div className={`flex flex-col items-center text-center select-none ${className}`}>
-        {/* Logo - beyaz zeminli, kurumsal çerçeveli */}
+        {/* Logo - beyaz zeminli, kurumsal çerçeveli (login dışı kullanımlar için korunur) */}
         <div className="logo-pulse-ring relative bg-white p-3 rounded-2xl shadow-sm ring-1 ring-slate-200/50 inline-flex items-center justify-center">
           <img
-            src={logoSrc}
+            src={EWATT_LOGO_SRC}
             alt="EWatt Logo"
             className={`${imgHeightClass} w-auto object-contain shrink-0`}
             onError={() => setHasError(true)}
@@ -168,21 +184,31 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
     <div className={`flex items-center gap-2 sm:gap-3 select-none min-w-0 ${className}`}>
       {!hasError ? (
         <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-          {/* Header Sol Üst - beyaz zeminli kurumsal logo çerçevesi */}
-          <div className="logo-pulse-ring relative bg-white p-1 sm:p-1.5 rounded-xl shadow-sm ring-1 ring-slate-200/50 shrink-0 inline-flex items-center justify-center">
-            <img
-              src={logoSrc}
-              alt="EWatt Logo"
-              className={`${imgHeightClass} w-auto object-contain shrink-0`}
-              onError={() => setHasError(true)}
-            />
-          </div>
+          {/* Header logosu: kutusuz/şeffaf araba+fiş simgesi, gömülü alt yazı yok */}
+          <img
+            src={EWATT_SYMBOL_SRC}
+            alt="EWatt Logo"
+            className={`${imgHeightClass} w-auto shrink-0`}
+            style={{ objectFit: 'contain' }}
+            onError={() => setHasError(true)}
+          />
 
-          {showSubtitle && <CorporateTitle className="ml-0.5 sm:ml-1 min-w-0 flex-1" />}
+          {showSubtitle && (
+            <CorporateTitle
+              className="ml-0.5 sm:ml-1 min-w-0 flex-1"
+              hideTaglineOnNarrow={true}
+              hideSubtitleOnMobile={true}
+            />
+          )}
         </div>
       ) : (
         /* Fallback if image fails to load */
-        <CorporateTitle className="min-w-0 flex-1" showSubtitle={showSubtitle} />
+        <CorporateTitle
+          className="min-w-0 flex-1"
+          showSubtitle={showSubtitle}
+          hideTaglineOnNarrow={true}
+          hideSubtitleOnMobile={true}
+        />
       )}
     </div>
   );

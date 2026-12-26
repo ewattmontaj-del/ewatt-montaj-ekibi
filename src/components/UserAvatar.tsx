@@ -9,11 +9,14 @@ interface UserAvatarProps {
   className?: string;
   /** Baş harflerin yazı boyutu (örn. "text-xs"). */
   textClassName?: string;
+  /** true ise yüklenmiş fotoğraf yerine her zaman dairesel monogram rozeti gösterir. */
+  forceMonogram?: boolean;
 }
 
 /**
  * Kullanıcı avatarı: yüklenmiş fotoğraf varsa gösterir,
- * yoksa (veya eski hazır avatar adresi kayıtlıysa) baş harf dairesine düşer.
+ * yoksa (veya eski hazır avatar adresi kayıtlıysa) baş harf dairesine döner.
+ * forceMonogram=true olduğunda her zaman monogram rozeti gösterilir.
  */
 export const UserAvatar: React.FC<UserAvatarProps> = ({
   avatar,
@@ -21,20 +24,21 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
   email,
   className = '',
   textClassName = 'text-sm',
+  forceMonogram = false,
 }) => {
-  if (isUploadedAvatar(avatar)) {
+  if (!forceMonogram && isUploadedAvatar(avatar)) {
     return (
       <img
         src={avatar as string}
         alt={name || 'Profil fotoğrafı'}
-        className={`${className} object-cover`}
+        className={`${className} rounded-full object-cover`}
       />
     );
   }
 
   return (
     <div
-      className={`${className} ${textClassName} flex items-center justify-center bg-[#13233F] text-[#2ED9A0] font-black uppercase select-none`}
+      className={`${className} ${textClassName} flex items-center justify-center rounded-full bg-[#13233F] text-[#2ED9A0] font-black uppercase select-none`}
       aria-label={name || 'Profil'}
       title={name || undefined}
     >

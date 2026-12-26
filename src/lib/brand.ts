@@ -11,6 +11,9 @@ const withBase = (path: string) => `${import.meta.env.BASE_URL}${path.replace(/^
 
 export const EWATT_LOGO_SRC = withBase('ewatt-logo.png');
 
+/** Yazısız, kutusuz/şeffaf araba + şarj fişi simgesi (header ve favicon için). */
+export const EWATT_SYMBOL_SRC = withBase('ewatt-symbol.png');
+
 /** PWA / tarayıcı bildirimleri için aynı logodan üretilen uygulama ikonu. */
 export const EWATT_APP_ICON_SRC = withBase('icon-192.png');
 

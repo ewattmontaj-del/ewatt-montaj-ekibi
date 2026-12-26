@@ -1,7 +1,6 @@
 import React from 'react';
 import { ActiveTab, AppUser, UserTheme } from '../types';
 import { BrandLogo } from './BrandLogo';
-import { UserAvatar } from './UserAvatar';
 import { NotificationBell } from './NotificationBell';
 import { Wrench, Plus, Package, ShieldCheck, Sun, Moon, History, Boxes, Bell, CircuitBoard, TrendingUp } from 'lucide-react';
 import { isDizgiRole, roleLabel } from '../lib/roles';
@@ -107,19 +106,20 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="w-full px-3 lg:px-5">
         {/* En üstteki EWatt logolu kart */}
         <div className="neon-glow-card relative rounded-2xl px-3 lg:px-5 py-2.5 my-2 flex items-center justify-between gap-2 sm:gap-3 flex-wrap md:flex-nowrap">
-          <div className="shrink min-w-0">
+          <div className="min-w-0">
             <BrandLogo size="md" showSubtitle={true} />
           </div>
 
-          {/* Right Area: New Device Record + Güneş/Ay Butonu + User Profile */}
-          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0 ml-auto">
+          {/* Right Area: New Device Record + Güneş/Ay Butonu + EW Monogram */}
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0 ml-auto">
             {isTeknikServis && (
               <button
                 onClick={onOpenNewRecordModal}
                 className="flex items-center gap-1 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 sm:py-2.5 min-h-11 sm:min-h-0 bg-[#5EBE2F] hover:bg-[#4fa327] active:bg-[#438e21] text-white font-black text-xs sm:text-sm rounded-xl transition-all cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5 sm:w-5 sm:h-5 stroke-[2.5]" />
-                <span className="whitespace-nowrap">Yeni Servis Kaydı</span>
+                <span className="whitespace-nowrap sm:hidden">Yeni</span>
+                <span className="whitespace-nowrap hidden sm:inline">Yeni Servis Kaydı</span>
               </button>
             )}
 
@@ -158,13 +158,12 @@ export const Header: React.FC<HeaderProps> = ({
               title="Profilimi Görüntüle / Düzenle"
             >
               <div className="relative shrink-0">
-                <UserAvatar
-                  avatar={currentUser.avatar}
-                  name={currentUser.fullName}
-                  email={currentUser.email}
-                  className="w-7 h-7 sm:w-9 sm:h-9 rounded-full border-2 border-[#2ED9A0] group-hover:scale-105 transition-transform"
-                  textClassName="text-[10px] sm:text-xs"
-                />
+                <div
+                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-gradient-to-br from-[#2ED9A0] to-[#2D9CDB] text-[#0B132B] flex items-center justify-center font-black text-[11px] sm:text-xs tracking-tight border-2 border-[#2ED9A0] group-hover:scale-105 transition-transform select-none"
+                  aria-label="EW Monogram"
+                >
+                  EW
+                </div>
                 <span className="absolute bottom-0 right-0 w-2 h-2 sm:w-2.5 sm:h-2.5 bg-[#2ED9A0] border border-[#13233F] rounded-full"></span>
               </div>
               <div className="hidden sm:block leading-tight">

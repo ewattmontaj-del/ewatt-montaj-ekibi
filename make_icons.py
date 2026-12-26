@@ -13,7 +13,7 @@ import struct
 
 from PIL import Image
 
-SRC = "public/ewatt-logo.png"
+SRC = "public/ewatt-symbol.png"
 OUT = "public"
 
 if not os.path.isfile(SRC):

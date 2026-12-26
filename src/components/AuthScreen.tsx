@@ -6,7 +6,7 @@ import {
   requestPasswordReset,
 } from '../authSupabase';
 import { validateAvatarFile } from '../lib/avatar';
-import { EWATT_LOGO_SRC } from '../lib/brand';
+import { EWATT_SYMBOL_SRC } from '../lib/brand';
 import { UserAvatar } from './UserAvatar';
 import { CorporateTitle } from './BrandLogo';
 import { 
@@ -172,20 +172,15 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess }) => {
 
       {/* Main Login/Register Card with glowing border (neon-glow-card) */}
       <div className="w-full max-w-md neon-glow-card rounded-3xl overflow-visible relative z-10 transition-all">
-        {/* Brand Header with neon frame & pulsing wave rings */}
-        <div className="bg-[#0e1b33] p-6 sm:p-7 text-center relative border-b border-[#2D9CDB]/30 overflow-visible rounded-t-3xl">
-          {/* Logo - Giriş ekranı ortada büyük, beyaz zeminli kurumsal çerçeveli */}
-          <div className="flex justify-center mb-3 pt-2 pb-2">
-            <div className="logo-pulse-ring bg-white p-3.5 sm:p-4 rounded-2xl shadow-lg ring-1 ring-slate-200/50 relative inline-flex items-center justify-center">
-              <img
-                src={EWATT_LOGO_SRC}
-                alt="EWatt Logo"
-                className="h-28 sm:h-36 w-auto max-w-full object-contain shrink-0"
-              />
-            </div>
-          </div>
+        {/* Tek marka bloğu: koyu/şeffaf zemin, beyaz kutu ve üst çubukta logo tekrarı yok */}
+        <div className="bg-[#0e1b33]/80 p-6 sm:p-7 text-center relative border-b border-[#2D9CDB]/30 rounded-t-3xl flex flex-col items-center gap-2.5">
+          <img
+            src={EWATT_SYMBOL_SRC}
+            alt="EWatt"
+            className="h-20 sm:h-24 w-auto max-w-full object-contain shrink-0"
+          />
           <CorporateTitle
-            className="items-center text-center relative z-10 mt-1.5 w-full"
+            className="items-center text-center relative z-10 w-full"
             variant="auth"
           />
         </div>
