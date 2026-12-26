@@ -484,8 +484,8 @@ export const TeknikServis: React.FC = () => {
                 aria-pressed={hizliDurum === secenek.value}
                 className={`px-3 py-1.5 rounded-lg text-xs font-black whitespace-nowrap transition-colors cursor-pointer ${
                   hizliDurum === secenek.value
-                    ? 'bg-[#2D9CDB] text-white shadow-md shadow-[#2D9CDB]/20'
-                    : 'text-gray-300 hover:text-white hover:bg-[#1a3158]'
+                    ? 'bg-[#2D9CDB] border border-transparent text-white shadow-md shadow-[#2D9CDB]/20'
+                    : 'appearance-none bg-transparent border border-slate-700/50 text-gray-300 hover:text-white hover:bg-[#1a3158]'
                 }`}
               >
                 {secenek.label}

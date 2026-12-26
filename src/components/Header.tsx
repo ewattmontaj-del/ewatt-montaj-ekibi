@@ -195,8 +195,8 @@ export const Header: React.FC<HeaderProps> = ({
                 onClick={() => onTabChange(tab.id)}
                 className={`flex items-center gap-2 px-3 sm:px-4 py-2 text-xs sm:text-sm font-bold rounded-xl transition-all whitespace-nowrap cursor-pointer shrink-0 ${
                   isActive
-                    ? 'bg-[#2ED9A0] text-slate-950 font-black'
-                    : 'text-gray-300 hover:text-white hover:bg-[#0e1b33]'
+                    ? 'bg-[#2ED9A0] border border-transparent text-slate-950 font-black'
+                    : 'appearance-none bg-transparent border border-slate-700/50 text-gray-300 hover:text-white hover:bg-[#0e1b33]'
                 }`}
               >
                 <span

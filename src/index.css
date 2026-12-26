@@ -4,6 +4,22 @@
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
+/* Android WebView / sistem tema ayarından bağımsız olarak koyu tema:
+   - color-scheme: dark -> UA stil sayfasının beyaz "ButtonFace" boyamasını engeller.
+   - appearance: none   -> WebView'in native button arka planını devre dışı bırakır.
+   Base katmanında olduğu için Tailwind utility sınıfları (bg-[#2ED9A0] vb.) üstün kalır. */
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  button {
+    -webkit-appearance: none;
+    appearance: none;
+    background-color: transparent;
+  }
+}
+
 /* Lacivert (Dark) Mod için Zemin & Yazı */
 body {
   font-family: var(--font-sans);
@@ -15,6 +31,7 @@ body {
 
 /* Beyaz (Light) Mod için palet — koyu tema (dark) kuralları değiştirilmez. */
 html[data-theme="light"] {
+  color-scheme: light;
   --lt-page-bg: #F8FAFC;
   --lt-card-bg: #FFFFFF;
   --lt-card-border: #CBD5E1;
@@ -227,6 +244,7 @@ html[data-theme="light"] .border-\[\#2D9CDB\]\/60,
 html[data-theme="light"] .border-\[\#2ED9A0\]\/40,
 html[data-theme="light"] .border-\[\#5EBE2F\]\/30,
 html[data-theme="light"] .border-slate-700,
+html[data-theme="light"] .border-slate-700\/50,
 html[data-theme="light"] .border-gray-700,
 html[data-theme="light"] .border-gray-800 {
   border-color: var(--lt-divider) !important;

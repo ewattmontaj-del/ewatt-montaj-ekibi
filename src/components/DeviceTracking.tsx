@@ -205,8 +205,8 @@ export const DeviceTracking: React.FC<DeviceTrackingProps> = ({
           onClick={() => setSelectedStatusTab('all')}
           className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all whitespace-nowrap cursor-pointer ${
             selectedStatusTab === 'all'
-              ? 'bg-[#2ED9A0] text-slate-950 shadow-md'
-              : 'bg-transparent text-gray-300 hover:bg-[#0e1b33]'
+              ? 'bg-[#2ED9A0] border border-transparent text-slate-950 shadow-md'
+              : 'appearance-none bg-transparent border border-slate-700/50 text-gray-300 hover:bg-[#0e1b33]'
           }`}
         >
           Tümü ({devices.length})

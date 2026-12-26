@@ -395,8 +395,8 @@ export const AuditLog: React.FC = () => {
               onClick={() => setModuleFilter(module)}
               className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer shrink-0 ${
                 isActive
-                  ? 'bg-[#2ED9A0] text-slate-950 font-black shadow-md'
-                  : 'text-gray-300 hover:text-white hover:bg-[#0e1b33]'
+                  ? 'bg-[#2ED9A0] border border-transparent text-slate-950 font-black shadow-md'
+                  : 'appearance-none bg-transparent border border-slate-700/50 text-gray-300 hover:text-white hover:bg-[#0e1b33]'
               }`}
             >
               {module}
