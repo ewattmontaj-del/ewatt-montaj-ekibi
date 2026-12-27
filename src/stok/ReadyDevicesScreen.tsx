@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Boxes,
   CheckCircle2,
@@ -125,7 +125,26 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
   const isStokAdmin = isStokAdminUser(currentUser);
   const [exitOpen, setExitOpen] = useState(false);
   const [productionOpen, setProductionOpen] = useState(false);
-  const [productionResult, setProductionResult] = useState<BulkProductionResult | null>(null);
+  /** Üretim sonucu kutusu; sekme geçişi ve sayfa yenilemesinde kalması için sessionStorage ile senkronize tutulur. */
+  const PRODUCTION_RESULT_STORAGE_KEY = 'ewatt_ready_devices_production_result';
+
+  const [productionResult, setProductionResult] = useState<BulkProductionResult | null>(() => {
+    try {
+      const raw = sessionStorage.getItem(PRODUCTION_RESULT_STORAGE_KEY);
+      return raw ? (JSON.parse(raw) as BulkProductionResult) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  useEffect(() => {
+    if (productionResult) {
+      sessionStorage.setItem(PRODUCTION_RESULT_STORAGE_KEY, JSON.stringify(productionResult));
+    } else {
+      sessionStorage.removeItem(PRODUCTION_RESULT_STORAGE_KEY);
+    }
+  }, [productionResult, PRODUCTION_RESULT_STORAGE_KEY]);
+
   /** Üretim kaydından etiketlere taşınan model ve üretim tarihi. */
   const [productionLabelInfo, setProductionLabelInfo] = useState<ProductionLabelInfo | null>(null);
 
