@@ -970,8 +970,6 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
             <>
               <button
                 onClick={() => {
-                  setProductionResult(null);
-                  setProductionLabelInfo(null);
                   setProductionOpen(true);
                 }}
                 className={btnPrimary}
