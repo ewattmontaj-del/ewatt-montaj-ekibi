@@ -1,4 +1,4 @@
-﻿const { app, BrowserWindow, dialog, shell } = require('electron');
+﻿const { app, BrowserWindow, dialog, shell, session } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -188,6 +188,14 @@ if (!hasSingleInstanceLock) {
   });
 
   app.whenReady().then(async () => {
+    // Windows Masaüstü (EXE / Electron): Bildirim iznini otomatik onaylar
+    session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
+      if (permission === 'notifications') {
+        return callback(true);
+      }
+      callback(true);
+    });
+
     createWindow();
     await loadApp();
   }).catch((error) => {
