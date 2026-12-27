@@ -67,10 +67,10 @@ export async function buildLabelPrintHtml(devices: LabelInput[]): Promise<string
     .map((device) => `<div class="label">${buildLabelSvg(device, logoHref)}</div>`)
     .join('');
 
-  return `<!doctype html>
+  return `\uFEFF<!doctype html>
 <html lang="tr">
 <head>
-  <meta charset="utf-8" />
+  <meta charset="UTF-8" />
   <title>EWatt - 30x15 mm Ürün Etiketleri</title>
   <style>
     *, *::before, *::after {

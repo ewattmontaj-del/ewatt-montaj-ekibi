@@ -63,10 +63,10 @@ export async function printDeviceLabels60x40(devices: PrintableDevice[]): Promis
     .join('');
 
   try {
-    win.document.write(`<!doctype html>
+    win.document.write(`\uFEFF<!doctype html>
 <html lang="tr">
 <head>
-  <meta charset="utf-8" />
+  <meta charset="UTF-8" />
   <title>EWatt · Koli Etiketleri 60x40 mm (${list.length})</title>
   <style>${deviceLabel60Css()}</style>
 </head>
