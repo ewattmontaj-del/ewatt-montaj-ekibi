@@ -61,13 +61,7 @@ export const PendingApprovalScreen: React.FC<PendingApprovalScreenProps> = ({
         {/* Header Banner */}
         <div className="bg-[#0e1b33] text-white p-6 sm:p-7 relative border-b border-[#2D9CDB]/30">
           <div className="flex justify-center mb-3 pt-2 pb-2">
-            <div className="relative inline-flex items-center justify-center">
-              <div className="logo-wave-ring-1" />
-              <div className="logo-wave-ring-2" />
-              <div className="relative z-10 p-3 rounded-2xl bg-[#13233F] neon-glow-card shadow-2xl">
-                <BrandLogo size="lg" showSubtitle={true} />
-              </div>
-            </div>
+            <BrandLogo size="lg" showSubtitle={true} />
           </div>
           <p className="text-xs text-[#2ED9A0] mt-2 font-bold tracking-wide">
             Güvenlik ve Yetkilendirme Kapısı

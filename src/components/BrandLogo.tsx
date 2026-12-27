@@ -151,15 +151,12 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   if (variant === 'full') {
     return (
       <div className={`flex flex-col items-center text-center select-none ${className}`}>
-        {/* Logo - beyaz zeminli, kurumsal çerçeveli */}
-        <div className="logo-pulse-ring relative bg-white p-3 rounded-2xl shadow-sm ring-1 ring-slate-200/50 inline-flex items-center justify-center">
-          <img
-            src={logoSrc}
-            alt="EWatt Logo"
-            className={`${imgHeightClass} w-auto object-contain shrink-0`}
-            onError={() => setHasError(true)}
-          />
-        </div>
+        <img
+          src={logoSrc}
+          alt="EWatt Logo"
+          className={`${imgHeightClass} w-auto object-contain shrink-0`}
+          onError={() => setHasError(true)}
+        />
       </div>
     );
   }
@@ -168,15 +165,12 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
     <div className={`flex items-center gap-2 sm:gap-3 select-none min-w-0 ${className}`}>
       {!hasError ? (
         <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-          {/* Header Sol Üst - beyaz zeminli kurumsal logo çerçevesi */}
-          <div className="logo-pulse-ring relative bg-white p-1 sm:p-1.5 rounded-xl shadow-sm ring-1 ring-slate-200/50 shrink-0 inline-flex items-center justify-center">
-            <img
-              src={logoSrc}
-              alt="EWatt Logo"
-              className={`${imgHeightClass} w-auto object-contain shrink-0`}
-              onError={() => setHasError(true)}
-            />
-          </div>
+          <img
+            src={logoSrc}
+            alt="EWatt Logo"
+            className={`${imgHeightClass} w-auto object-contain shrink-0`}
+            onError={() => setHasError(true)}
+          />
 
           {showSubtitle && <CorporateTitle className="ml-0.5 sm:ml-1 min-w-0 flex-1" />}
         </div>
