@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "772790338743",
+    "project_id": "ewatt-46bed",
+    "storage_bucket": "ewatt-46bed.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:772790338743:android:34b4802f545c76b45b7932",
+        "android_client_info": {
+          "package_name": "com.ewatt.portal"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA4Padl9wmiQTG-Q6n-sgzWWe0PuizTQQE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
