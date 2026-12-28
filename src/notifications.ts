@@ -20,6 +20,8 @@
  * ============================================================================
  */
 import { isDizgiRole, notificationUnit } from './lib/roles';
+import { Capacitor } from '@capacitor/core';
+import OneSignal from 'onesignal-cordova-plugin';
 
 export interface PushResult {
   ok: boolean;
@@ -46,6 +48,7 @@ type OneSignalSdk = {
   login: (externalId: string) => Promise<void>;
   logout: () => Promise<void>;
   Notifications: {
+    /** Web v16: boolean | Native v5: hasPermission() ile güncellenen özellik. */
     permission: boolean;
     isPushSupported?: () => boolean;
     requestPermission: () => Promise<boolean>;
@@ -111,8 +114,45 @@ export function isPushConfigured(): boolean {
 /* --------------------------------------------------------------------------
  * ZİL SESİ
  * Dosya gerektirmez (WebAudio ile üretilir). Bildirimi ALAN cihazda çalar.
+ * Android WebView'de AudioContext ilk kullanıcı dokunuşuna kadar askıda
+ * kalır; ilk dokunuşta açılır ve sonraki realtime bildirimlerinde ses çıkar.
  * ------------------------------------------------------------------------ */
 let lastSoundAt = 0;
+let audioCtx: AudioContext | null = null;
+let audioUnlockInstalled = false;
+
+function ensureAudioContext(): AudioContext | null {
+  try {
+    const AudioContextClass =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioContextClass) return null;
+    if (!audioCtx) audioCtx = new AudioContextClass();
+    if (audioCtx.state === 'suspended') void audioCtx.resume();
+    return audioCtx;
+  } catch {
+    return null;
+  }
+}
+
+/** İlk dokunuşta WebAudio'yu açar (Android APK / iOS WebView için gerekli). */
+export function setupNotificationAudioUnlock(): void {
+  if (audioUnlockInstalled || typeof window === 'undefined') return;
+  audioUnlockInstalled = true;
+  const unlock = () => {
+    const ctx = ensureAudioContext();
+    if (ctx && ctx.state === 'running') {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('touchstart', unlock);
+      window.removeEventListener('keydown', unlock);
+    }
+  };
+  window.addEventListener('pointerdown', unlock, { passive: true });
+  window.addEventListener('touchstart', unlock, { passive: true });
+  window.addEventListener('keydown', unlock);
+}
+
+setupNotificationAudioUnlock();
 
 export function playNotificationSound(): void {
   // Aynı olay hem Supabase Realtime hem OneSignal foreground olayıyla
@@ -121,38 +161,33 @@ export function playNotificationSound(): void {
   if (now - lastSoundAt < 1500) return;
   lastSoundAt = now;
   try {
-    const AudioContextClass =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioContextClass) return;
-
-    const ctx = new AudioContextClass();
-    if (ctx.state === 'suspended') void ctx.resume();
-    const now = ctx.currentTime;
+    const ctx = ensureAudioContext();
+    if (!ctx) return;
+    const t = ctx.currentTime;
 
     // 1. yüksek ping (E5)
     const osc1 = ctx.createOscillator();
     const gain1 = ctx.createGain();
     osc1.type = 'sine';
-    osc1.frequency.setValueAtTime(659.25, now);
-    gain1.gain.setValueAtTime(0.2, now);
-    gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+    osc1.frequency.setValueAtTime(659.25, t);
+    gain1.gain.setValueAtTime(0.2, t);
+    gain1.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
     osc1.connect(gain1);
     gain1.connect(ctx.destination);
-    osc1.start(now);
-    osc1.stop(now + 0.35);
+    osc1.start(t);
+    osc1.stop(t + 0.35);
 
     // 2. çan sesi (B5)
     const osc2 = ctx.createOscillator();
     const gain2 = ctx.createGain();
     osc2.type = 'sine';
-    osc2.frequency.setValueAtTime(987.77, now + 0.12);
-    gain2.gain.setValueAtTime(0.25, now + 0.12);
-    gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
+    osc2.frequency.setValueAtTime(987.77, t + 0.12);
+    gain2.gain.setValueAtTime(0.25, t + 0.12);
+    gain2.gain.exponentialRampToValueAtTime(0.001, t + 0.7);
     osc2.connect(gain2);
     gain2.connect(ctx.destination);
-    osc2.start(now + 0.12);
-    osc2.stop(now + 0.7);
+    osc2.start(t + 0.12);
+    osc2.stop(t + 0.7);
   } catch {
     // Ses çalınamazsa uygulama çalışmaya devam eder.
   }
@@ -163,6 +198,67 @@ export function playNotificationSound(): void {
  * ------------------------------------------------------------------------ */
 /** Init sonrası sessiz opt-in'in yalnızca bir kez planlanmasını sağlar. */
 let autoOptInScheduled = false;
+/** Native OneSignal.initialize yalnızca bir kez çağrılır. */
+let nativeInitDone = false;
+
+/** Capacitor Android/iOS APK mı? (Web Push API yerine OneSignal Cordova v5 kullanılır.) */
+export function isNativePushPlatform(): boolean {
+  return typeof window !== 'undefined' && Capacitor.isNativePlatform();
+}
+
+/**
+ * OneSignal Cordova v5 (Capacitor Android) başlatma.
+ * v5 API: OneSignal.initialize(appId) → void,
+ *         OneSignal.Notifications.requestPermission(fallbackToSettings) → Promise<boolean>,
+ *         OneSignal.Notifications.getPermissionAsync() → Promise<boolean>,
+ *         OneSignal.login(externalId) → void.
+ */
+export function initNativeOneSignal(): boolean {
+  if (!isNativePushPlatform() || !isPushConfigured()) return false;
+  if (nativeInitDone) return true;
+  if (!('cordova' in window)) {
+    console.warn('[OneSignal Native] Cordova köprüsü henüz yüklenmedi.');
+    return false;
+  }
+
+  OneSignal.initialize(APP_ID);
+  nativeInitDone = true;
+
+  // Uygulama AÇIKKEN bildirim gelirse uygulama içi zil sesi çalar.
+  // preventDefault() ÇAĞRILMAZ: OneSignal/Android kanalı kendi sesi ve
+  // titreşimiyle sistem bildirimini göstermeye devam eder.
+  OneSignal.Notifications.addEventListener('foregroundWillDisplay', () => {
+    playNotificationSound();
+  });
+
+  // İzin değiştiğinde ProfileModal / Panel arayüzünü güncelle.
+  // İlk izin isteği kullanıcı dokunuşuyla ("Telefon Bildirimlerini Aç")
+  // yapılır; Android 13+ sistem penceresi uygulama açılışında çift çıkmasın.
+  OneSignal.Notifications.addEventListener('permissionChange', () => {
+    window.dispatchEvent(new Event('ewatt:push-permission'));
+  });
+
+  return true;
+}
+
+/**
+ * Android APK'da "Telefon Bildirimlerini Aç" tek tık akışı:
+ * OneSignal.Notifications.requestPermission(true) + OneSignal.login(user.id).
+ * null = OneSignal App ID eksik / köprü hazır değil.
+ */
+export async function enableNativePush(userId: string): Promise<boolean | null> {
+  if (!isNativePushPlatform() || !initNativeOneSignal()) return null;
+  try {
+    const accepted = await OneSignal.Notifications.requestPermission(true);
+    OneSignal.login(userId);
+    // App.tsx'teki ewatt:push-permission dinleyicisi etiketleri yeniden yazar.
+    window.dispatchEvent(new Event('ewatt:push-permission'));
+    return accepted;
+  } catch (err) {
+    console.warn('[OneSignal Native] İzin/login hatası:', err);
+    return false;
+  }
+}
 
 function loadSdk(): Promise<OneSignalSdk | null> {
   if (typeof window === 'undefined' || !isPushConfigured()) {
@@ -171,6 +267,58 @@ function loadSdk(): Promise<OneSignalSdk | null> {
   if (window.__ewattOneSignal) return window.__ewattOneSignal;
 
   window.__ewattOneSignal = new Promise<OneSignalSdk | null>((resolve) => {
+    if (isNativePushPlatform()) {
+      if (!initNativeOneSignal()) {
+        resolve(null);
+        return;
+      }
+
+      const nativeSdkAdapter: OneSignalSdk = {
+        init: async () => {},
+        login: async (externalId: string) => {
+          OneSignal.login(externalId);
+        },
+        logout: async () => {
+          OneSignal.logout();
+        },
+        Notifications: {
+          get permission() {
+            return OneSignal.Notifications.hasPermission();
+          },
+          isPushSupported: () => true,
+          requestPermission: async () => OneSignal.Notifications.requestPermission(true),
+          addEventListener: (event: string, listener: (event: unknown) => void) => {
+            OneSignal.Notifications.addEventListener(event as any, listener as any);
+          },
+        },
+        User: {
+          addTags: async (tags: Record<string, string>) => {
+            OneSignal.User.addTags(tags);
+          },
+          PushSubscription: {
+            get id() {
+              return OneSignal.User.pushSubscription.id ?? null;
+            },
+            get token() {
+              return OneSignal.User.pushSubscription.token ?? null;
+            },
+            get optedIn() {
+              return OneSignal.User.pushSubscription.optedIn;
+            },
+            optIn: async () => {
+              OneSignal.User.pushSubscription.optIn();
+            },
+            optOut: async () => {
+              OneSignal.User.pushSubscription.optOut();
+            },
+          },
+        },
+      };
+
+      resolve(nativeSdkAdapter);
+      return;
+    }
+
     window.OneSignalDeferred = window.OneSignalDeferred || [];
 
     window.OneSignalDeferred.push(async (oneSignal) => {
@@ -292,11 +440,41 @@ export type PushPermissionState =
   | 'unsupported'
   | 'unconfigured';
 
-/** Mevcut bildirim izin durumu (arayüzde göstermek için). */
+/** Mevcut bildirim izin durumu (arayüzde göstermek için, senkron). */
 export function getPushPermissionState(): PushPermissionState {
   if (!isPushConfigured()) return 'unconfigured';
+  if (isNativePushPlatform()) {
+    // Native tarafta Web Notification API'si değil OneSignal v5 izni esastır.
+    // Cordova köprüsü hazırsa hasPermission(), değilse getPushPermissionStateAsync().
+    if ('cordova' in window && OneSignal.Notifications?.hasPermission) {
+      return OneSignal.Notifications.hasPermission() ? 'granted' : 'default';
+    }
+    return 'default';
+  }
   if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
   return Notification.permission as 'granted' | 'denied' | 'default';
+}
+
+/**
+ * Platform-farkındaki gerçek izin durumu.
+ * Android APK'da OneSignal.Notifications.getPermissionAsync() (v5) kullanılır;
+ * böylece modal açıldığında "desteklemiyor" hatası yerine gerçek izin görünür.
+ */
+export async function getPushPermissionStateAsync(): Promise<PushPermissionState> {
+  if (!isPushConfigured()) return 'unconfigured';
+  if (isNativePushPlatform()) {
+    if (!initNativeOneSignal()) return 'default';
+    try {
+      const granted = await OneSignal.Notifications.getPermissionAsync();
+      if (granted) return 'granted';
+      const canAsk = await OneSignal.Notifications.canRequestPermission();
+      return canAsk ? 'default' : 'denied';
+    } catch (err) {
+      console.warn('[OneSignal Native] İzin durumu okunamadı:', err);
+      return 'default';
+    }
+  }
+  return getPushPermissionState();
 }
 
 /**
@@ -306,7 +484,9 @@ export function getPushPermissionState(): PushPermissionState {
 export function onPushPermissionChange(
   callback: (state: PushPermissionState) => void
 ): () => void {
-  const handler = () => callback(getPushPermissionState());
+  const handler = () => {
+    void getPushPermissionStateAsync().then(callback);
+  };
   window.addEventListener('ewatt:push-permission', handler);
   return () => window.removeEventListener('ewatt:push-permission', handler);
 }
@@ -321,6 +501,12 @@ export async function requestPushPermission(): Promise<boolean | null> {
   if (!oneSignal) return null;
 
   try {
+    if (isNativePushPlatform()) {
+      // v5'te requestPermission(true) Promise<boolean> döner (callback yok).
+      const accepted = await OneSignal.Notifications.requestPermission(true);
+      window.dispatchEvent(new Event('ewatt:push-permission'));
+      return accepted;
+    }
     if (oneSignal.Notifications.isPushSupported && !oneSignal.Notifications.isPushSupported()) {
       return false;
     }
@@ -351,7 +537,7 @@ export interface TestPushPreparation {
  * Kimlik henüz atanmadıysa sunucu aktif abonelere yedek gönderim yapar.
  */
 export async function preparePushForTest(): Promise<TestPushPreparation> {
-  const permission = getPushPermissionState();
+  const permission = await getPushPermissionStateAsync();
   const base: TestPushPreparation = {
     configured: permission !== 'unconfigured',
     supported: false,
@@ -359,6 +545,18 @@ export async function preparePushForTest(): Promise<TestPushPreparation> {
     subscriptionId: null,
   };
   if (permission === 'unconfigured') return base;
+
+  // Android/iOS APK: Web Push API'si yerine OneSignal native aboneliği.
+  if (isNativePushPlatform()) {
+    if (!initNativeOneSignal()) return { ...base, configured: false };
+    await requestPushPermission();
+    return {
+      configured: true,
+      supported: true,
+      permission: await getPushPermissionStateAsync(),
+      subscriptionId: OneSignal.User.pushSubscription.id ?? null,
+    };
+  }
 
   // iPhone/iPad'de Safari sekmesinde web push çalışmaz.
   if (isIOS() && !isStandalonePWA()) return base;
@@ -386,7 +584,7 @@ export async function preparePushForTest(): Promise<TestPushPreparation> {
   return {
     configured: true,
     supported: true,
-    permission: getPushPermissionState(),
+    permission: await getPushPermissionStateAsync(),
     subscriptionId: oneSignal.User?.PushSubscription?.id || null,
   };
 }
@@ -407,6 +605,9 @@ let autoPromptStarted = false;
 export function setupAutoPermissionPrompt(): void {
   if (autoPromptStarted || !isPushConfigured()) return;
   autoPromptStarted = true;
+
+  // Android APK'da izni OneSignal native SDK yönetir (Web Notification penceresi açılmaz).
+  if (isNativePushPlatform()) return;
 
   // Mobil ve iOS'ta otomatik istemeyiz: buton/Slidedown akışı kullanılır.
   if (isMobileDevice() || isIOS()) return;
@@ -444,6 +645,12 @@ export type PushPromptResult =
  */
 export async function promptPushSlidedown(): Promise<PushPromptResult> {
   if (!isPushConfigured()) return { status: 'unconfigured' };
+  if (isNativePushPlatform()) {
+    if (!initNativeOneSignal()) return { status: 'unsupported' };
+    const accepted = await requestPushPermission();
+    if (accepted === null) return { status: 'unconfigured' };
+    return accepted ? { status: 'granted' } : { status: 'denied' };
+  }
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return { status: 'unsupported' };
   }

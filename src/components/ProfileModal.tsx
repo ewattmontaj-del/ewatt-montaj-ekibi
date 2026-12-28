@@ -1,7 +1,14 @@
 import React, { useState, useEffect } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { AppUser } from '../types';
 import { saveOwnProfileFields, changeOwnPassword, refreshOwnProfile } from '../authSupabase';
-import { requestPushPermission, getPushPermissionState } from '../notifications';
+import {
+  requestPushPermission,
+  getPushPermissionState,
+  getPushPermissionStateAsync,
+  enableNativePush,
+  type PushPermissionState,
+} from '../notifications';
 import { isUploadedAvatar, validateAvatarFile } from '../lib/avatar';
 import { UserAvatar } from './UserAvatar';
 import { X, Camera, User, Mail, Briefcase, Lock, LogOut, Check, Save, Bell } from 'lucide-react';
@@ -30,11 +37,23 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const [avatar, setAvatar] = useState(isUploadedAvatar(user.avatar) ? user.avatar : '');
   const [newPassword, setNewPassword] = useState('');
   const [isSaving, setIsSaving] = useState(false);
-  const [pushPermission, setPushPermission] = useState(getPushPermissionState());
+  const [pushPermission, setPushPermission] = useState<PushPermissionState>(getPushPermissionState());
+  // Capacitor Android APK: Web Push ('serviceWorker' in navigator) yerine
+  // OneSignal Cordova v5 native bildirimleri kullanılır.
+  const isNative = Capacitor.isNativePlatform();
 
   // Modal her açıldığında güncel bildirim izin durumunu yansıt.
+  // Native tarafta OneSignal.Notifications.getPermissionAsync() esastır.
   useEffect(() => {
-    if (isOpen) setPushPermission(getPushPermissionState());
+    if (!isOpen) return;
+    let alive = true;
+    setPushPermission(getPushPermissionState());
+    void getPushPermissionStateAsync().then((state) => {
+      if (alive) setPushPermission(state);
+    });
+    return () => {
+      alive = false;
+    };
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -107,8 +126,22 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   };
 
   const handleEnablePush = async () => {
+    if (isNative) {
+      // Tek tık: OneSignal.Notifications.requestPermission(true) + OneSignal.login(user.id)
+      const result = await enableNativePush(user.id);
+      setPushPermission(await getPushPermissionStateAsync());
+      if (result === null) {
+        onShowToast('Telefon bildirimleri yapılandırılmamış (OneSignal App ID eksik).', 'error');
+      } else if (result) {
+        onShowToast('Telefon bildirimleri açıldı! Yeni siparişlerde sesli bildirim alacaksınız.', 'success');
+      } else {
+        onShowToast('Bildirim izni verilmedi. Telefon ayarlarından EWATT bildirimlerine izin verebilirsiniz.', 'info');
+      }
+      return;
+    }
+
     const result = await requestPushPermission();
-    setPushPermission(getPushPermissionState());
+    setPushPermission(await getPushPermissionStateAsync());
     if (result === null) {
       onShowToast('Push bildirimleri yapılandırılmamış (OneSignal App ID eksik).', 'error');
     } else if (result) {
@@ -243,7 +276,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             />
           </div>
 
-          {/* Bildirimler (OneSignal Web Push) */}
+          {/* Bildirimler (Android APK: OneSignal native v5 / Web: OneSignal Web Push) */}
           <div>
             <label className="block text-xs font-bold text-gray-300 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
               <Bell className="w-4 h-4 text-[#2ED9A0]" />
@@ -251,18 +284,36 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             </label>
             <div className="px-4 py-3 rounded-xl border border-gray-700 bg-[#0e1b33] space-y-2">
               <p className="text-[11px] text-gray-400 leading-relaxed">
-                Yeni sipariş eklendiğinde telefonunuza / bilgisayarınıza anlık bildirim gelsin.
+                {isNative
+                  ? 'Yeni sipariş ve üretim bildirimleri telefonunuza sesli ve titreşimli olarak gelsin.'
+                  : 'Yeni sipariş eklendiğinde telefonunuza / bilgisayarınıza anlık bildirim gelsin.'}
               </p>
 
               {pushPermission === 'granted' ? (
                 <div className="flex items-center gap-2 text-[#2ED9A0] text-xs font-bold">
                   <Check className="w-4 h-4" />
-                  <span>Bildirimler açık</span>
+                  <span>{isNative ? 'Telefon bildirimleri açık (sesli + titreşimli)' : 'Bildirimler açık'}</span>
                 </div>
               ) : pushPermission === 'unconfigured' ? (
                 <p className="text-[11px] text-amber-400 font-semibold">
                   Bildirim sistemi henüz yapılandırılmadı (OneSignal App ID eksik).
                 </p>
+              ) : isNative ? (
+                <>
+                  {pushPermission === 'denied' && (
+                    <p className="text-[11px] text-amber-300 leading-relaxed">
+                      Bildirim izni kapalı. Butona dokunarak izni açabilir veya telefon ayarlarından EWATT bildirimlerini etkinleştirebilirsiniz.
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleEnablePush}
+                    className="w-full py-2.5 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-2"
+                  >
+                    <Bell className="w-4 h-4" />
+                    <span>Telefon Bildirimlerini Aç</span>
+                  </button>
+                </>
               ) : pushPermission === 'unsupported' ? (
                 <p className="text-[11px] text-amber-400 font-semibold">
                   Bu tarayıcı push bildirimlerini desteklemiyor.

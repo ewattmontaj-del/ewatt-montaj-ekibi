@@ -4,6 +4,6 @@
     <string name="title_activity_main">EWATT</string>
     <string name="package_name">com.ewatt.portal</string>
     <string name="custom_url_scheme">com.ewatt.portal</string>
-    <!-- OneSignal App ID (Gerçek değer GitHub Secrets'tan VITE_ONESIGNAL_APP_ID olarak gelir) -->
-    <string name="onesignal_app_id">YOUR_ONESIGNAL_APP_ID</string>
+    <!-- OneSignal App ID (herkese açıktır; .env.local / GitHub Secrets ile aynı değer) -->
+    <string name="onesignal_app_id">f782da87-d906-498f-a748-6e1d7091ac8c</string>
 </resources>
