@@ -21,7 +21,7 @@
  */
 import { isDizgiRole, notificationUnit } from './lib/roles';
 import { Capacitor } from '@capacitor/core';
-import OneSignal from 'onesignal-cordova-plugin';
+import * as OneSignalModule from 'onesignal-cordova-plugin';
 
 export interface PushResult {
   ok: boolean;
@@ -243,6 +243,43 @@ function waitForCordovaBridge(timeoutMs = 10000): Promise<boolean> {
     window.addEventListener('deviceready', onReady);
   });
 }
+
+/**
+ * Gerçek native OneSignal (Cordova v5) nesnesini çözer.
+ *
+ * Vite, CommonJS 'onesignal-cordova-plugin' modülünü ES-modül olarak
+ * sarmalayarak `import OneSignal from '...'` sonucunda `uo.default.initialize`
+ * şeklinde "is not a function" hatası verebilen bir default-sarmalama üretebilir.
+ *
+ * Çözüm sırası:
+ *   1) Cordova WebView'de native eklenti zaten `window.plugins.OneSignal` olarak
+ *      yayımlanır (öncelik).
+ *   2) Aksi halde Vite ES-modül sarmalaması: `OneSignalModule.default`
+ *      (varsa ve `initialize` fonksiyonu içeriyorsa), aksi halde
+ *      `OneSignalModule` doğrudan kullanılır.
+ *   3) Sonuç `typeof sdk?.initialize === 'function'` ile doğrulanır.
+ */
+function resolveOneSignalNative(): any {
+  // 1) Cordova köprüsüsü: native eklenti window.plugins altında bulunur.
+  const plugin = (window as any)?.plugins?.OneSignal;
+  if (plugin && typeof plugin.initialize === 'function') {
+    return plugin;
+  }
+
+  // 2) Vite ES-modül default sarmalama çözümü.
+  const sdk =
+    (OneSignalModule as any)?.default?.initialize
+      ? (OneSignalModule as any).default
+      : OneSignalModule;
+  if (sdk && typeof sdk.initialize === 'function') {
+    return sdk;
+  }
+
+  return null;
+}
+
+/** Native OneSignal nesnesi (modül yüklendiğinde bir kez çözümlenir). */
+let OneSignal: any = resolveOneSignalNative();
 
 /**
  * OneSignal Cordova v5 (Capacitor Android) başlatma.
