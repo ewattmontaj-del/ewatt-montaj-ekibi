@@ -198,12 +198,50 @@ export function playNotificationSound(): void {
  * ------------------------------------------------------------------------ */
 /** Init sonrası sessiz opt-in'in yalnızca bir kez planlanmasını sağlar. */
 let autoOptInScheduled = false;
-/** Native OneSignal.initialize yalnızca bir kez çağrılır. */
-let nativeInitDone = false;
+/** Native OneSignal.initialize yalnızca bir kez çağrılır; tamamlanma promise'i. */
+let nativeInitPromise: Promise<boolean> | null = null;
+/** Son native başlatma/izin hatası (kullanıcıya göstermek için). */
+let nativeLastError: string | null = null;
 
 /** Capacitor Android/iOS APK mı? (Web Push API yerine OneSignal Cordova v5 kullanılır.) */
 export function isNativePushPlatform(): boolean {
   return typeof window !== 'undefined' && Capacitor.isNativePlatform();
+}
+
+interface CordovaWindow {
+  cordova?: {
+    exec: (
+      success: (value: unknown) => void,
+      failure: (error: unknown) => void,
+      service: string,
+      action: string,
+      args: unknown[]
+    ) => void;
+  };
+}
+
+/** cordova.js / native eklenti köprüsünün yüklenmesini bekler. */
+function waitForCordovaBridge(timeoutMs = 10000): Promise<boolean> {
+  return new Promise((resolve) => {
+    const hasBridge = () =>
+      typeof (window as unknown as CordovaWindow).cordova?.exec === 'function';
+    if (hasBridge()) {
+      resolve(true);
+      return;
+    }
+    const startedAt = Date.now();
+    const finish = (ok: boolean) => {
+      window.clearInterval(interval);
+      window.removeEventListener('deviceready', onReady);
+      resolve(ok);
+    };
+    const onReady = () => finish(hasBridge());
+    const interval = window.setInterval(() => {
+      if (hasBridge()) finish(true);
+      else if (Date.now() - startedAt >= timeoutMs) finish(false);
+    }, 100);
+    window.addEventListener('deviceready', onReady);
+  });
 }
 
 /**
@@ -212,51 +250,138 @@ export function isNativePushPlatform(): boolean {
  *         OneSignal.Notifications.requestPermission(fallbackToSettings) → Promise<boolean>,
  *         OneSignal.Notifications.getPermissionAsync() → Promise<boolean>,
  *         OneSignal.login(externalId) → void.
+ *
+ * `initialize()` void döndüğü için, native `init` işleminin gerçekten bittiği
+ * aynı Cordova komut kuyruğuna eklenen bir exec ile doğrulanır. Aksi halde
+ * `requestPermission(true)` erken çağrılır ve izin penceresi açılmaz.
  */
 export function initNativeOneSignal(): boolean {
   if (!isNativePushPlatform() || !isPushConfigured()) return false;
-  if (nativeInitDone) return true;
-  if (!('cordova' in window)) {
-    console.warn('[OneSignal Native] Cordova köprüsü henüz yüklenmedi.');
+  if (typeof (window as unknown as CordovaWindow).cordova?.exec !== 'function') {
+    nativeLastError =
+      'Cordova native köprüsü (cordova.js) yüklenmedi. APK uzak URL yerine yerel dist/ ile derlenmeli.';
+    console.error('[OneSignal Native]', nativeLastError);
     return false;
   }
+  if (nativeInitPromise) return true;
 
-  OneSignal.initialize(APP_ID);
-  nativeInitDone = true;
+  nativeInitPromise = (async () => {
+    try {
+      OneSignal.initialize(APP_ID);
 
-  // Uygulama AÇIKKEN bildirim gelirse uygulama içi zil sesi çalar.
-  // preventDefault() ÇAĞRILMAZ: OneSignal/Android kanalı kendi sesi ve
-  // titreşimiyle sistem bildirimini göstermeye devam eder.
-  OneSignal.Notifications.addEventListener('foregroundWillDisplay', () => {
-    playNotificationSound();
-  });
+      // Cordova komutları sırayla işlenir; bu çağrı ancak native `init`
+      // (OneSignal.initWithContext) tamamlandıktan sonra sonuç döndürür.
+      await new Promise<void>((resolve, reject) => {
+        (window as unknown as CordovaWindow).cordova!.exec(
+          () => resolve(),
+          (err: unknown) => reject(err),
+          'OneSignalPush',
+          'getPermissionInternal',
+          []
+        );
+      });
 
-  // İzin değiştiğinde ProfileModal / Panel arayüzünü güncelle.
-  // İlk izin isteği kullanıcı dokunuşuyla ("Telefon Bildirimlerini Aç")
-  // yapılır; Android 13+ sistem penceresi uygulama açılışında çift çıkmasın.
-  OneSignal.Notifications.addEventListener('permissionChange', () => {
-    window.dispatchEvent(new Event('ewatt:push-permission'));
-  });
+      // Uygulama AÇIKKEN bildirim gelirse uygulama içi zil sesi çalar.
+      // preventDefault() ÇAĞRILMAZ: OneSignal/Android kanalı kendi sesi ve
+      // titreşimiyle sistem bildirimini göstermeye devam eder.
+      OneSignal.Notifications.addEventListener('foregroundWillDisplay', () => {
+        playNotificationSound();
+      });
+
+      // İzin değiştiğinde ProfileModal / Panel arayüzünü güncelle.
+      OneSignal.Notifications.addEventListener('permissionChange', () => {
+        window.dispatchEvent(new Event('ewatt:push-permission'));
+      });
+
+      nativeLastError = null;
+      return true;
+    } catch (err) {
+      nativeLastError = `OneSignal başlatılamadı: ${err instanceof Error ? err.message : String(err)}`;
+      console.error('[OneSignal Native]', nativeLastError, err);
+      nativeInitPromise = null; // Sonraki deneme için sıfırla
+      return false;
+    }
+  })();
 
   return true;
 }
 
+/** OneSignal.initialize dahil native SDK'nın tamamen hazır olduğunu garanti eder. */
+export async function ensureNativeOneSignalReady(): Promise<{ ok: boolean; error?: string }> {
+  if (!isNativePushPlatform()) {
+    return { ok: false, error: 'Bu ortam native Android/iOS uygulaması değil.' };
+  }
+  if (!isPushConfigured()) {
+    return { ok: false, error: 'OneSignal App ID yapılandırılmamış (VITE_ONESIGNAL_APP_ID eksik).' };
+  }
+  if (!(await waitForCordovaBridge())) {
+    nativeLastError =
+      'Cordova native köprüsü (cordova.js) yüklenemedi; APK uzak URL yerine yerel dist/ ile açılmalı.';
+    console.error('[OneSignal Native]', nativeLastError);
+    return { ok: false, error: nativeLastError };
+  }
+  if (!initNativeOneSignal()) {
+    return { ok: false, error: nativeLastError || 'OneSignal başlatılamadı.' };
+  }
+  const ok = await nativeInitPromise;
+  return ok
+    ? { ok: true }
+    : { ok: false, error: nativeLastError || 'OneSignal native başlatma tamamlanamadı.' };
+}
+
+export interface NativePushResult {
+  ok: boolean;
+  /** Başarısızlıkta ekranda gösterilecek gerçek hata / ayar yönlendirmesi. */
+  error?: string;
+  /** Kullanıcı daha önce reddettiyse ayarlardan açılması gerekir. */
+  needsSettings?: boolean;
+}
+
+export const ANDROID_PUSH_SETTINGS_HINT =
+  'Telefon Ayarları → Uygulamalar → EWATT → Bildirimler kısmından izin verin.';
+
 /**
  * Android APK'da "Telefon Bildirimlerini Aç" tek tık akışı:
- * OneSignal.Notifications.requestPermission(true) + OneSignal.login(user.id).
- * null = OneSignal App ID eksik / köprü hazır değil.
+ * initialize tamamlanmasını bekle → await requestPermission(true) →
+ * izin hâlâ false ise gerçek nedeni / ayar yönlendirmesini döndür (yutma).
  */
-export async function enableNativePush(userId: string): Promise<boolean | null> {
-  if (!isNativePushPlatform() || !initNativeOneSignal()) return null;
+export async function enableNativePush(userId: string): Promise<NativePushResult> {
+  const ready = await ensureNativeOneSignalReady();
+  if (!ready.ok) {
+    return { ok: false, needsSettings: true, error: ready.error };
+  }
+
   try {
     const accepted = await OneSignal.Notifications.requestPermission(true);
+    let granted = accepted;
+    if (!granted) {
+      // Bazı Android sürümlerinde izin penceresi kapanmadan false dönebilir.
+      granted = await OneSignal.Notifications.getPermissionAsync();
+    }
+    if (!granted) {
+      let canAsk = false;
+      try {
+        canAsk = await OneSignal.Notifications.canRequestPermission();
+      } catch {
+        canAsk = false;
+      }
+      const error = canAsk
+        ? `Bildirim izni verilmedi. Lütfen tekrar deneyin veya ${ANDROID_PUSH_SETTINGS_HINT}`
+        : `Bildirim izni reddedilmiş veya kapalı. ${ANDROID_PUSH_SETTINGS_HINT}`;
+      console.warn('[OneSignal Native]', error);
+      window.dispatchEvent(new Event('ewatt:push-permission'));
+      return { ok: false, needsSettings: !canAsk, error };
+    }
+
     OneSignal.login(userId);
     // App.tsx'teki ewatt:push-permission dinleyicisi etiketleri yeniden yazar.
     window.dispatchEvent(new Event('ewatt:push-permission'));
-    return accepted;
+    return { ok: true };
   } catch (err) {
-    console.warn('[OneSignal Native] İzin/login hatası:', err);
-    return false;
+    const message = err instanceof Error ? err.message : String(err);
+    const error = `Bildirim izni istenirken hata oluştu: ${message}. ${ANDROID_PUSH_SETTINGS_HINT}`;
+    console.error('[OneSignal Native] İzin/login hatası:', err);
+    return { ok: false, needsSettings: true, error };
   }
 }
 
@@ -268,54 +393,58 @@ function loadSdk(): Promise<OneSignalSdk | null> {
 
   window.__ewattOneSignal = new Promise<OneSignalSdk | null>((resolve) => {
     if (isNativePushPlatform()) {
-      if (!initNativeOneSignal()) {
-        resolve(null);
-        return;
-      }
+      void ensureNativeOneSignalReady().then((ready) => {
+        if (!ready.ok) {
+          console.error('[OneSignal Native]', ready.error);
+          window.__ewattOneSignal = undefined; // Sonraki çağrıda tekrar denenebilsin
+          resolve(null);
+          return;
+        }
 
-      const nativeSdkAdapter: OneSignalSdk = {
-        init: async () => {},
-        login: async (externalId: string) => {
-          OneSignal.login(externalId);
-        },
-        logout: async () => {
-          OneSignal.logout();
-        },
-        Notifications: {
-          get permission() {
-            return OneSignal.Notifications.hasPermission();
+        const nativeSdkAdapter: OneSignalSdk = {
+          init: async () => {},
+          login: async (externalId: string) => {
+            OneSignal.login(externalId);
           },
-          isPushSupported: () => true,
-          requestPermission: async () => OneSignal.Notifications.requestPermission(true),
-          addEventListener: (event: string, listener: (event: unknown) => void) => {
-            OneSignal.Notifications.addEventListener(event as any, listener as any);
+          logout: async () => {
+            OneSignal.logout();
           },
-        },
-        User: {
-          addTags: async (tags: Record<string, string>) => {
-            OneSignal.User.addTags(tags);
-          },
-          PushSubscription: {
-            get id() {
-              return OneSignal.User.pushSubscription.id ?? null;
+          Notifications: {
+            get permission() {
+              return OneSignal.Notifications.hasPermission();
             },
-            get token() {
-              return OneSignal.User.pushSubscription.token ?? null;
-            },
-            get optedIn() {
-              return OneSignal.User.pushSubscription.optedIn;
-            },
-            optIn: async () => {
-              OneSignal.User.pushSubscription.optIn();
-            },
-            optOut: async () => {
-              OneSignal.User.pushSubscription.optOut();
+            isPushSupported: () => true,
+            requestPermission: async () => OneSignal.Notifications.requestPermission(true),
+            addEventListener: (event: string, listener: (event: unknown) => void) => {
+              OneSignal.Notifications.addEventListener(event as any, listener as any);
             },
           },
-        },
-      };
+          User: {
+            addTags: async (tags: Record<string, string>) => {
+              OneSignal.User.addTags(tags);
+            },
+            PushSubscription: {
+              get id() {
+                return OneSignal.User.pushSubscription.id ?? null;
+              },
+              get token() {
+                return OneSignal.User.pushSubscription.token ?? null;
+              },
+              get optedIn() {
+                return OneSignal.User.pushSubscription.optedIn;
+              },
+              optIn: async () => {
+                OneSignal.User.pushSubscription.optIn();
+              },
+              optOut: async () => {
+                OneSignal.User.pushSubscription.optOut();
+              },
+            },
+          },
+        };
 
-      resolve(nativeSdkAdapter);
+        resolve(nativeSdkAdapter);
+      });
       return;
     }
 
@@ -463,14 +592,15 @@ export function getPushPermissionState(): PushPermissionState {
 export async function getPushPermissionStateAsync(): Promise<PushPermissionState> {
   if (!isPushConfigured()) return 'unconfigured';
   if (isNativePushPlatform()) {
-    if (!initNativeOneSignal()) return 'default';
+    const ready = await ensureNativeOneSignalReady();
+    if (!ready.ok) return 'default';
     try {
       const granted = await OneSignal.Notifications.getPermissionAsync();
       if (granted) return 'granted';
       const canAsk = await OneSignal.Notifications.canRequestPermission();
       return canAsk ? 'default' : 'denied';
     } catch (err) {
-      console.warn('[OneSignal Native] İzin durumu okunamadı:', err);
+      console.error('[OneSignal Native] İzin durumu okunamadı:', err);
       return 'default';
     }
   }
@@ -502,10 +632,15 @@ export async function requestPushPermission(): Promise<boolean | null> {
 
   try {
     if (isNativePushPlatform()) {
+      const ready = await ensureNativeOneSignalReady();
+      if (!ready.ok) {
+        console.error('[OneSignal Native]', ready.error);
+        return false;
+      }
       // v5'te requestPermission(true) Promise<boolean> döner (callback yok).
       const accepted = await OneSignal.Notifications.requestPermission(true);
       window.dispatchEvent(new Event('ewatt:push-permission'));
-      return accepted;
+      return accepted || (await OneSignal.Notifications.getPermissionAsync());
     }
     if (oneSignal.Notifications.isPushSupported && !oneSignal.Notifications.isPushSupported()) {
       return false;
@@ -548,7 +683,8 @@ export async function preparePushForTest(): Promise<TestPushPreparation> {
 
   // Android/iOS APK: Web Push API'si yerine OneSignal native aboneliği.
   if (isNativePushPlatform()) {
-    if (!initNativeOneSignal()) return { ...base, configured: false };
+    const ready = await ensureNativeOneSignalReady();
+    if (!ready.ok) return { ...base, configured: false };
     await requestPushPermission();
     return {
       configured: true,
@@ -646,7 +782,8 @@ export type PushPromptResult =
 export async function promptPushSlidedown(): Promise<PushPromptResult> {
   if (!isPushConfigured()) return { status: 'unconfigured' };
   if (isNativePushPlatform()) {
-    if (!initNativeOneSignal()) return { status: 'unsupported' };
+    const ready = await ensureNativeOneSignalReady();
+    if (!ready.ok) return { status: 'error', error: ready.error || 'OneSignal başlatılamadı.' };
     const accepted = await requestPushPermission();
     if (accepted === null) return { status: 'unconfigured' };
     return accepted ? { status: 'granted' } : { status: 'denied' };

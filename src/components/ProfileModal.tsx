@@ -7,6 +7,7 @@ import {
   getPushPermissionState,
   getPushPermissionStateAsync,
   enableNativePush,
+  ANDROID_PUSH_SETTINGS_HINT,
   type PushPermissionState,
 } from '../notifications';
 import { isUploadedAvatar, validateAvatarFile } from '../lib/avatar';
@@ -38,6 +39,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const [newPassword, setNewPassword] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [pushPermission, setPushPermission] = useState<PushPermissionState>(getPushPermissionState());
+  // İzin isteği başarısız olursa gerçek nedeni ekranda kalıcı göster (sessizce yutma).
+  const [pushError, setPushError] = useState<string | null>(null);
+  const [isEnablingPush, setIsEnablingPush] = useState(false);
   // Capacitor Android APK: Web Push ('serviceWorker' in navigator) yerine
   // OneSignal Cordova v5 native bildirimleri kullanılır.
   const isNative = Capacitor.isNativePlatform();
@@ -126,28 +130,41 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   };
 
   const handleEnablePush = async () => {
-    if (isNative) {
-      // Tek tık: OneSignal.Notifications.requestPermission(true) + OneSignal.login(user.id)
-      const result = await enableNativePush(user.id);
+    if (isEnablingPush) return;
+    setPushError(null);
+    setIsEnablingPush(true);
+    try {
+      if (isNative) {
+        // initialize tamamlanması beklenir → await requestPermission(true) →
+        // izin false dönerse gerçek hata / ayar yönlendirmesi gösterilir.
+        const result = await enableNativePush(user.id);
+        setPushPermission(await getPushPermissionStateAsync());
+        if (result.ok) {
+          onShowToast('Telefon bildirimleri açıldı! Yeni siparişlerde sesli bildirim alacaksınız.', 'success');
+          return;
+        }
+        const message = result.error || `Bildirim izni açılamadı. ${ANDROID_PUSH_SETTINGS_HINT}`;
+        console.error('[EWATT] Telefon bildirim izni:', message);
+        setPushError(message);
+        onShowToast(message, 'error');
+        return;
+      }
+
+      const result = await requestPushPermission();
       setPushPermission(await getPushPermissionStateAsync());
       if (result === null) {
-        onShowToast('Telefon bildirimleri yapılandırılmamış (OneSignal App ID eksik).', 'error');
+        const message = 'Push bildirimleri yapılandırılmamış (OneSignal App ID eksik).';
+        setPushError(message);
+        onShowToast(message, 'error');
       } else if (result) {
-        onShowToast('Telefon bildirimleri açıldı! Yeni siparişlerde sesli bildirim alacaksınız.', 'success');
+        onShowToast('Bildirim izni verildi! Yeni siparişlerde haber alacaksınız.', 'success');
       } else {
-        onShowToast('Bildirim izni verilmedi. Telefon ayarlarından EWATT bildirimlerine izin verebilirsiniz.', 'info');
+        const message = 'Bildirim izni verilmedi. Tarayıcı/telefon ayarlarından izin verebilirsiniz.';
+        setPushError(message);
+        onShowToast(message, 'info');
       }
-      return;
-    }
-
-    const result = await requestPushPermission();
-    setPushPermission(await getPushPermissionStateAsync());
-    if (result === null) {
-      onShowToast('Push bildirimleri yapılandırılmamış (OneSignal App ID eksik).', 'error');
-    } else if (result) {
-      onShowToast('Bildirim izni verildi! Yeni siparişlerde haber alacaksınız.', 'success');
-    } else {
-      onShowToast('Bildirim izni verilmedi. Tarayıcı/telefon ayarlarından izin verebilirsiniz.', 'info');
+    } finally {
+      setIsEnablingPush(false);
     }
   };
 
@@ -288,6 +305,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   ? 'Yeni sipariş ve üretim bildirimleri telefonunuza sesli ve titreşimli olarak gelsin.'
                   : 'Yeni sipariş eklendiğinde telefonunuza / bilgisayarınıza anlık bildirim gelsin.'}
               </p>
+              {pushError && (
+                <p
+                  role="alert"
+                  className="text-[11px] text-red-300 leading-relaxed font-semibold bg-red-950/40 border border-red-500/40 rounded-lg px-3 py-2"
+                >
+                  {pushError}
+                </p>
+              )}
 
               {pushPermission === 'granted' ? (
                 <div className="flex items-center gap-2 text-[#2ED9A0] text-xs font-bold">
@@ -302,16 +327,17 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 <>
                   {pushPermission === 'denied' && (
                     <p className="text-[11px] text-amber-300 leading-relaxed">
-                      Bildirim izni kapalı. Butona dokunarak izni açabilir veya telefon ayarlarından EWATT bildirimlerini etkinleştirebilirsiniz.
+                      Bildirim izni kapalı. Butona dokunarak izni açabilir veya {ANDROID_PUSH_SETTINGS_HINT.toLowerCase()}
                     </p>
                   )}
                   <button
                     type="button"
                     onClick={handleEnablePush}
-                    className="w-full py-2.5 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-2"
+                    disabled={isEnablingPush}
+                    className="w-full py-2.5 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-wait"
                   >
                     <Bell className="w-4 h-4" />
-                    <span>Telefon Bildirimlerini Aç</span>
+                    <span>{isEnablingPush ? 'İzin penceresi açılıyor...' : 'Telefon Bildirimlerini Aç'}</span>
                   </button>
                 </>
               ) : pushPermission === 'unsupported' ? (
@@ -326,10 +352,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 <button
                   type="button"
                   onClick={handleEnablePush}
-                  className="w-full py-2.5 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-2"
+                  disabled={isEnablingPush}
+                  className="w-full py-2.5 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-wait"
                 >
                   <Bell className="w-4 h-4" />
-                  <span>Bildirimlere İzin Ver</span>
+                  <span>{isEnablingPush ? 'İzin isteniyor...' : 'Bildirimlere İzin Ver'}</span>
                 </button>
               )}
             </div>

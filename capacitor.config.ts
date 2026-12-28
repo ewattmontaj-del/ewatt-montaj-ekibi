@@ -4,8 +4,13 @@ const config: CapacitorConfig = {
   appId: 'com.ewatt.portal',
   appName: 'EWATT',
   webDir: 'dist',
+  // ÖNEMLİ: server.url tanımlanmamalıdır!
+  // Uzak URL yüklendiğinde APK, paket içindeki dist/ klasörünü ve cordova.js
+  // köprüsünü kullanmaz; onesignal-cordova-plugin yüklenmez ve Android bildirim
+  // izin penceresi hiç açılmaz. Yerel dist/ kullanıldığında Cordova/OneSignal
+  // native köprüsü açık olur ve POST_NOTIFICATIONS izni istenebilir.
   server: {
-    url: 'https://ewattmontaj-del.github.io/ewatt-montaj-ekibi/',
+    androidScheme: 'https',
     cleartext: false,
   },
   android: {
