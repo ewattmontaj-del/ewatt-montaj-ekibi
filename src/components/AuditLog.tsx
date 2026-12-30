@@ -4,6 +4,10 @@ import {
   type ActivityModule,
   type UnifiedActivity,
 } from '../lib/activityHistory';
+import {
+  BekleyenMusteriRozeti,
+  MusteriAdiGirModal,
+} from '../stok/BekleyenMusteriAdiUi';
 import { formatDateTR, formatDateTimeTR, formatTimeTR } from '../utils/dateFormat';
 import { normalizeSerialSearch } from '../utils/serialNormalize';
 import {
@@ -249,6 +253,7 @@ export const AuditLog: React.FC = () => {
   const [moduleFilter, setModuleFilter] = useState<ModuleFilter>('Hepsi');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [musteriGirHedefi, setMusteriGirHedefi] = useState<UnifiedActivity['bekleyenMusteri'] | null>(null);
   const [lastChecked, setLastChecked] = useState<string>(() =>
     formatTimeTR()
   );
@@ -488,6 +493,11 @@ export const AuditLog: React.FC = () => {
                           {activity.reference}
                         </span>
                       )}
+                      {activity.bekleyenMusteri && (
+                        <BekleyenMusteriRozeti
+                          onEditle={() => setMusteriGirHedefi(activity.bekleyenMusteri ?? null)}
+                        />
+                      )}
                     </div>
 
                     <p className="text-xs sm:text-sm text-gray-300 mt-1.5 break-words">
@@ -554,6 +564,15 @@ export const AuditLog: React.FC = () => {
           })}
         </div>
       )}
+
+      <MusteriAdiGirModal
+        open={Boolean(musteriGirHedefi)}
+        islemId={musteriGirHedefi?.islemId}
+        faturaNo={musteriGirHedefi?.faturaNo}
+        mevcutAd={musteriGirHedefi?.mevcutAd}
+        onClose={() => setMusteriGirHedefi(null)}
+        onSaved={loadActivities}
+      />
     </div>
   );
 };

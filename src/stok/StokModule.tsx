@@ -356,6 +356,7 @@ export const StokModule: React.FC<Props> = ({ currentUser, onShowToast }) => {
               devices={devices}
               movements={movements}
               onShowToast={onShowToast}
+              onReload={reload}
             />
           )}
         </>

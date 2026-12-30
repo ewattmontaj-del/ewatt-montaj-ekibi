@@ -37,6 +37,12 @@ import {
   saveFisImzalar,
   serialAssignAndExit,
 } from './stokApi';
+import { BEKLEYEN_MUSTERI_ADI, isBekleyenMusteriAdi } from './musteriAdiBekleniyor';
+import {
+  BekleyenMusteriRozeti,
+  MusteriAdiGirModal,
+  MusteriAdiSonradanCheckbox,
+} from './BekleyenMusteriAdiUi';
 import { parcaSecimEtiketi } from './parcaKodu';
 import { normalizeSerialText } from '../utils/serialNormalize';
 import { FisData, printFis } from './fisYazdir';
@@ -162,6 +168,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
   const [generatingSerials, setGeneratingSerials] = useState(false);
   const [seriInput, setSeriInput] = useState('');
   const [musteriAdi, setMusteriAdi] = useState('');
+  const [musteriBekleniyor, setMusteriBekleniyor] = useState(false);
   const [notMetni, setNotMetni] = useState('');
   /** Cihaz çıkışında teslim eden; parça çıkışındaki gibi oturum kullanıcısıyla başlar. */
   const defaultTeslimEden = () => currentUser.fullName || currentUser.email || '';
@@ -186,6 +193,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
   const nextSaleRowKey = () => saleRowKey.current++;
   const [saleOpen, setSaleOpen] = useState(false);
   const [saleMusteri, setSaleMusteri] = useState('');
+  const [saleMusteriBekleniyor, setSaleMusteriBekleniyor] = useState(false);
   const [saleTeslimEden, setSaleTeslimEden] = useState('');
   const [saleNot, setSaleNot] = useState('');
   const [saleRows, setSaleRows] = useState<PartSaleRow[]>([]);
@@ -194,7 +202,25 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
   const [saleResult, setSaleResult] = useState<PartSaleResult | null>(null);
   const [saleFis, setSaleFis] = useState<FisData | null>(null);
   const [imzaHedefi, setImzaHedefi] = useState<ImzaHedefi | null>(null);
+  const [musteriGirHedefi, setMusteriGirHedefi] = useState<{
+    islemId: string;
+    faturaNo: string | null;
+    mevcutAd: string | null;
+    tur: 'sale' | 'exit';
+  } | null>(null);
   const [previewImg, setPreviewImg] = useState<{ src: string; title: string } | null>(null);
+
+  /** "Müşteri adı sonradan girilecek" seçimi: alanı yer tutucuyla doldurur. */
+  const setBekleniyorSecimi = (
+    checked: boolean,
+    setChecked: (value: boolean) => void,
+    setAd: (value: string) => void,
+    mevcutAd: string
+  ) => {
+    setChecked(checked);
+    if (checked) setAd(BEKLEYEN_MUSTERI_ADI);
+    else if (isBekleyenMusteriAdi(mevcutAd)) setAd('');
+  };
 
   const parsedAdet = Number(adet);
   const deviceCount = Number.isInteger(parsedAdet) && parsedAdet >= 1 ? parsedAdet : 1;
@@ -297,6 +323,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
   const resetForm = () => {
     setAdet('1');
     setMusteriAdi('');
+    setMusteriBekleniyor(false);
     setNotMetni('');
     setTeslimEden(defaultTeslimEden());
     setSeriInput('');
@@ -424,6 +451,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
 
   const resetSaleForm = () => {
     setSaleMusteri('');
+    setSaleMusteriBekleniyor(false);
     setSaleTeslimEden(saleDefaultTeslimEden());
     setSaleNot('');
     setSaleRows([{ key: nextSaleRowKey(), partId: '', miktar: '1' }]);
@@ -501,6 +529,17 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
     if (!ok) {
       onShowToast('Yazdırma penceresi engellendi. Popup iznini kontrol edin.', 'error');
     }
+  };
+
+  /** Çıkış sonrası "Müşteri Adı Gir" ile güncellenen adı açık fiş önizlemesine yansıtır. */
+  const handleMusteriGirSaved = async (yeniAd: string) => {
+    if (musteriGirHedefi?.tur === 'sale') {
+      setSaleFis((prev) => (prev ? { ...prev, musteriAdi: yeniAd } : prev));
+    } else {
+      setLastFis((prev) => (prev ? { ...prev, musteriAdi: yeniAd } : prev));
+    }
+    onShowToast(`Müşteri adı "${yeniAd}" olarak güncellendi.`, 'success');
+    await onReload();
   };
 
   const handleSaleSubmit = () => {
@@ -1409,8 +1448,22 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
             </div>
 
             <div className="text-xs text-gray-300 space-y-1">
-              <div>
-                Müşteri: <b className="text-white">{saleFis.musteriAdi}</b>
+              <div className="flex flex-wrap items-center gap-2">
+                <span>
+                  Müşteri: <b className="text-white">{saleFis.musteriAdi}</b>
+                </span>
+                {isBekleyenMusteriAdi(saleFis.musteriAdi) && (
+                  <BekleyenMusteriRozeti
+                    onEditle={() =>
+                      setMusteriGirHedefi({
+                        islemId: saleResult?.islem_id || '',
+                        faturaNo: saleFis.fisNo || null,
+                        mevcutAd: saleFis.musteriAdi,
+                        tur: 'sale',
+                      })
+                    }
+                  />
+                )}
               </div>
               <div>
                 Teslim eden: <b className="text-white">{saleFis.teslimEden}</b>
@@ -1492,14 +1545,32 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
         ) : (
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field label="Müşteri adı" required>
-                <input
-                  value={saleMusteri}
-                  onChange={(e) => setSaleMusteri(e.target.value)}
-                  placeholder="Müşteri adı..."
-                  className={inputCls}
+              <div className="space-y-1.5">
+                <Field label="Müşteri adı" required>
+                  <input
+                    value={saleMusteri}
+                    onChange={(e) => setSaleMusteri(e.target.value)}
+                    placeholder="Müşteri adı..."
+                    readOnly={saleMusteriBekleniyor}
+                    className={`${inputCls} ${
+                      saleMusteriBekleniyor
+                        ? 'border-orange-500/40 text-orange-300 bg-orange-950/20'
+                        : ''
+                    }`}
+                  />
+                </Field>
+                <MusteriAdiSonradanCheckbox
+                  checked={saleMusteriBekleniyor}
+                  onChange={(checked) =>
+                    setBekleniyorSecimi(
+                      checked,
+                      setSaleMusteriBekleniyor,
+                      setSaleMusteri,
+                      saleMusteri
+                    )
+                  }
                 />
-              </Field>
+              </div>
               <Field
                 label="Teslim eden"
                 required
@@ -1670,9 +1741,24 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
                 Model: <b className="text-white">{resultModel}</b>
               </div>
               <div>
+                Müşteri: <b className="text-white">{lastFis.musteriAdi}</b>
+              </div>
+              <div>
                 Fiş no: <b className="font-mono text-white">{lastFis.fisNo || '—'}</b>
                 {lastFis.tarih ? ` · ${formatDate(lastFis.tarih)}` : ''}
               </div>
+              {isBekleyenMusteriAdi(lastFis.musteriAdi) && (
+                <BekleyenMusteriRozeti
+                  onEditle={() =>
+                    setMusteriGirHedefi({
+                      islemId: result?.islem_id || '',
+                      faturaNo: lastFis.fisNo || null,
+                      mevcutAd: lastFis.musteriAdi,
+                      tur: 'exit',
+                    })
+                  }
+                />
+              )}
             </div>
 
             {result.seri_nolar.length > 0 ? (
@@ -2023,14 +2109,32 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
               </>
             ) : null}
 
-            <Field label="Müşteri adı" required>
-              <input
-                value={musteriAdi}
-                onChange={(e) => setMusteriAdi(e.target.value)}
-                placeholder="Müşteri / firma adı"
-                className={inputCls}
+            <div className="space-y-1.5">
+              <Field label="Müşteri adı" required>
+                <input
+                  value={musteriAdi}
+                  onChange={(e) => setMusteriAdi(e.target.value)}
+                  placeholder="Müşteri / firma adı"
+                  readOnly={musteriBekleniyor}
+                  className={`${inputCls} ${
+                    musteriBekleniyor
+                      ? 'border-orange-500/40 text-orange-300 bg-orange-950/20'
+                      : ''
+                  }`}
+                />
+              </Field>
+              <MusteriAdiSonradanCheckbox
+                checked={musteriBekleniyor}
+                onChange={(checked) =>
+                  setBekleniyorSecimi(
+                    checked,
+                    setMusteriBekleniyor,
+                    setMusteriAdi,
+                    musteriAdi
+                  )
+                }
               />
-            </Field>
+            </div>
 
             <Field
               label="Teslim eden"
@@ -2079,6 +2183,16 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
         initialSignatures={fisToImzaVerisi(imzaHedefi?.fis)}
         onClose={() => setImzaHedefi(null)}
         onConfirm={handleImzaOnay}
+      />
+
+      <MusteriAdiGirModal
+        open={Boolean(musteriGirHedefi)}
+        islemId={musteriGirHedefi?.islemId}
+        faturaNo={musteriGirHedefi?.faturaNo}
+        mevcutAd={musteriGirHedefi?.mevcutAd}
+        onClose={() => setMusteriGirHedefi(null)}
+        onSaved={handleMusteriGirSaved}
+        zIndexClass="z-[70]"
       />
     </div>
   );

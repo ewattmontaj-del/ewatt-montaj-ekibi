@@ -4,6 +4,8 @@ import { FisData, formatFisDate, printFis } from './fisYazdir';
 import { islemToFisData } from './fisMapper';
 import type { FisImzaVerisi } from './fisImza';
 import { getFisImzalar, saveFisImzalar } from './stokApi';
+import { isBekleyenMusteriAdi } from './musteriAdiBekleniyor';
+import { BekleyenMusteriRozeti, MusteriAdiGirModal } from './BekleyenMusteriAdiUi';
 import { SignatureCaptureSheet } from './SignatureCaptureSheet';
 import { StokCihaz, StokHareket, StokIslem } from './types';
 import { btnGhost, cardCls, EmptyState, inputCls } from './ui';
@@ -13,6 +15,7 @@ interface Props {
   devices: StokCihaz[];
   movements: StokHareket[];
   onShowToast: (message: string, type?: 'success' | 'error' | 'info') => void;
+  onReload: () => Promise<void> | void;
 }
 
 interface ImzaHedefi {
@@ -44,9 +47,11 @@ export const FislerScreen: React.FC<Props> = ({
   devices,
   movements,
   onShowToast,
+  onReload,
 }) => {
   const [arama, setArama] = useState('');
   const [imzaHedefi, setImzaHedefi] = useState<ImzaHedefi | null>(null);
+  const [musteriGirHedefi, setMusteriGirHedefi] = useState<StokIslem | null>(null);
 
   const fisler = useMemo(() => {
     const q = arama.trim().toLocaleLowerCase('tr-TR');
@@ -174,8 +179,18 @@ export const FislerScreen: React.FC<Props> = ({
                       <td className="px-4 py-3 text-gray-300 whitespace-nowrap">
                         {formatFisDate(islem.fatura_tarihi || islem.created_at)}
                       </td>
-                      <td className="px-4 py-3 text-white font-semibold max-w-[14rem] truncate" title={islem.musteri_adi || '—'}>
-                        {islem.musteri_adi || '—'}
+                      <td className="px-4 py-3">
+                        <div className="space-y-1">
+                          <div
+                            className="text-white font-semibold max-w-[14rem] truncate"
+                            title={islem.musteri_adi || '—'}
+                          >
+                            {islem.musteri_adi || '—'}
+                          </div>
+                          {isBekleyenMusteriAdi(islem.musteri_adi) && (
+                            <BekleyenMusteriRozeti onEditle={() => setMusteriGirHedefi(islem)} />
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3 text-gray-300 max-w-[12rem] truncate" title={islem.teslim_eden || '—'}>
                         {islem.teslim_eden || '—'}
@@ -360,6 +375,18 @@ export const FislerScreen: React.FC<Props> = ({
         }
         onClose={() => setImzaHedefi(null)}
         onConfirm={handleImzaOnay}
+      />
+
+      <MusteriAdiGirModal
+        open={Boolean(musteriGirHedefi)}
+        islemId={musteriGirHedefi?.id}
+        faturaNo={musteriGirHedefi?.fatura_no}
+        mevcutAd={musteriGirHedefi?.musteri_adi}
+        onClose={() => setMusteriGirHedefi(null)}
+        onSaved={async (yeniAd) => {
+          onShowToast(`Müşteri adı "${yeniAd}" olarak güncellendi.`, 'success');
+          await onReload();
+        }}
       />
     </div>
   );

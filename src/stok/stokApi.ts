@@ -49,6 +49,7 @@ import {
   normalizeEwattSerial,
   serialLookupCandidates,
 } from './serial';
+import { BEKLEYEN_MUSTERI_ADI, isBekleyenMusteriAdi } from './musteriAdiBekleniyor';
 import { normalizeParcaKodu } from './parcaKodu';
 import { kabloAdiOlustur, parseKabloTipi } from './kablo';
 import { DIZGI_FASON_VARSAYILAN, dizgiFirmaAdi } from './dizgi';
@@ -1076,6 +1077,89 @@ export async function sellParts(payload: PartSalePayload): Promise<PartSaleResul
     toplam_adet: result.toplam_adet ?? kalemler.reduce((sum, item) => sum + item.miktar, 0),
     fatura_no: fisNoFromResult(result.fatura_no),
   };
+}
+
+/**
+ * "Müşteri Adı Bekleniyor" ile oluşturulan çıkışın gerçek müşteri adını girer.
+ * Fiş (`stok_islemler`) ve seri takipli çıkışta ilgili cihaz kayıtları
+ * (`stok_cihazlar`) güncellenir. `stok_hareketler` müşteri adını kendi kolonunda
+ * tutmaz; `islem_id` üzerinden `stok_islemler` kaydını okuduğu için fiş
+ * güncellendiğinde işlem geçmişindeki stok hareketleri de yeni adı gösterir.
+ * Sonradan yazdırılan fişte de aynı güncel ad çıkar.
+ */
+export async function updateBekleyenMusteriAdi(payload: {
+  islemId?: string | null;
+  faturaNo?: string | null;
+  yeniMusteriAdi: string;
+}): Promise<void> {
+  requireStokAdmin();
+  const yeniAd = String(payload.yeniMusteriAdi ?? '').trim();
+  if (!yeniAd) throw new Error('Müşteri adı boş olamaz.');
+  if (isBekleyenMusteriAdi(yeniAd)) throw new Error('Lütfen gerçek müşteri adını girin.');
+
+  const islemId = String(payload.islemId ?? '').trim() || null;
+  const faturaNo = String(payload.faturaNo ?? '').trim() || null;
+  if (!islemId && !faturaNo) throw new Error('Güncellenecek fiş kaydı bulunamadı.');
+
+  let hedefFaturaNo = faturaNo;
+  let seriNolar: string[] = [];
+
+  if (islemId) {
+    const { data: islem, error: selectError } = await supabase
+      .from('stok_islemler')
+      .select('id, fatura_no, musteri_adi, seri_nolar')
+      .eq('id', islemId)
+      .maybeSingle();
+    if (selectError) fail(selectError, 'Fiş kaydı okunamadı.');
+    if (!islem) throw new Error('Fiş kaydı bulunamadı.');
+
+    hedefFaturaNo = String(islem.fatura_no ?? '').trim() || hedefFaturaNo;
+    seriNolar = Array.isArray(islem.seri_nolar)
+      ? (islem.seri_nolar as unknown[]).filter((x): x is string => typeof x === 'string' && !!x.trim())
+      : [];
+
+    const { data: updated, error } = await supabase
+      .from('stok_islemler')
+      .update({ musteri_adi: yeniAd })
+      .eq('id', islemId)
+      .eq('musteri_adi', BEKLEYEN_MUSTERI_ADI)
+      .select('id')
+      .maybeSingle();
+    if (error) fail(error, 'Fişteki müşteri adı güncellenemedi.');
+    if (!updated) {
+      if (!isBekleyenMusteriAdi(islem.musteri_adi)) {
+        throw new Error(`Bu fişin müşteri adı zaten girilmiş: ${islem.musteri_adi}`);
+      }
+      throw new Error('Fişteki müşteri adı güncellenemedi.');
+    }
+  } else if (faturaNo) {
+    const { data: updated, error } = await supabase
+      .from('stok_islemler')
+      .update({ musteri_adi: yeniAd })
+      .eq('fatura_no', faturaNo)
+      .eq('musteri_adi', BEKLEYEN_MUSTERI_ADI)
+      .select('id')
+      .maybeSingle();
+    if (error) fail(error, 'Fişteki müşteri adı güncellenemedi.');
+    if (!updated) throw new Error('Güncellenecek "İsim Bekleniyor" fişi bulunamadı.');
+  }
+
+  // Seri takipli hazır cihaz çıkışında cihaz sicilinde de müşteri adı tutulur.
+  if (hedefFaturaNo) {
+    const { error } = await supabase
+      .from('stok_cihazlar')
+      .update({ musteri_adi: yeniAd })
+      .eq('fatura_no', hedefFaturaNo)
+      .eq('musteri_adi', BEKLEYEN_MUSTERI_ADI);
+    if (error) fail(error, 'Cihaz kayıtlarındaki müşteri adı güncellenemedi.');
+  } else if (seriNolar.length > 0) {
+    const { error } = await supabase
+      .from('stok_cihazlar')
+      .update({ musteri_adi: yeniAd })
+      .in('seri_no', seriNolar)
+      .eq('musteri_adi', BEKLEYEN_MUSTERI_ADI);
+    if (error) fail(error, 'Cihaz kayıtlarındaki müşteri adı güncellenemedi.');
+  }
 }
 
 // ---------------------------------------------------------------- CİHAZLAR / HAREKETLER

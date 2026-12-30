@@ -11,6 +11,7 @@
  * devam eder; hata mesajları ayrıca döndürülür.
  */
 import { getAuditLogs, type AuditLog as AuditLogRow } from './access';
+import { isBekleyenMusteriAdi } from '../stok/musteriAdiBekleniyor';
 import { fetchDevices, fetchMovements, fetchTransactions } from '../stok/stokApi';
 import type { StokCihaz, StokHareket, StokIslem } from '../stok/types';
 
@@ -35,6 +36,12 @@ export interface UnifiedActivity {
   source: 'audit' | 'stok_hareket' | 'stok_islem' | 'stok_cihaz';
   /** Detayda eski/yeni değişim gösterilebilen audit_logs satırları. */
   audit?: AuditLogRow;
+  /** "Müşteri Adı Bekleniyor" ile oluşturulmuş kayıtların gerçek ad giriş hedefi. */
+  bekleyenMusteri?: {
+    islemId?: string | null;
+    faturaNo?: string | null;
+    mevcutAd?: string | null;
+  };
 }
 
 export interface ActivityLoadResult {
@@ -263,6 +270,14 @@ const fromStokHareket = (hareket: StokHareket, islem: StokIslem | null): Unified
       (islem?.seri_nolar?.[0] ?? null) ||
       (hareket.islem_id ? `İşlem: ${hareket.islem_id}` : null),
     source: 'stok_hareket',
+    bekleyenMusteri:
+      islem && isBekleyenMusteriAdi(islem.musteri_adi)
+        ? {
+            islemId: islem.id,
+            faturaNo: islem.fatura_no,
+            mevcutAd: islem.musteri_adi,
+          }
+        : undefined,
   };
 };
 
@@ -310,6 +325,13 @@ const fromStokIslem = (islem: StokIslem): UnifiedActivity => {
     user: text(islem.olusturan) || 'Sistem',
     reference: islem.fatura_no || islem.seri_nolar?.[0] || `İşlem: ${islem.id}`,
     source: 'stok_islem',
+    bekleyenMusteri: isBekleyenMusteriAdi(islem.musteri_adi)
+      ? {
+          islemId: islem.id,
+          faturaNo: islem.fatura_no,
+          mevcutAd: islem.musteri_adi,
+        }
+      : undefined,
   };
 };
 
@@ -345,6 +367,12 @@ const fromStokCihaz = (cihaz: StokCihaz): UnifiedActivity => {
     user: text(cihaz.olusturan) || 'Sistem',
     reference: cihaz.seri_no || cihaz.fatura_no || `Cihaz: ${cihaz.id}`,
     source: 'stok_cihaz',
+    bekleyenMusteri: isBekleyenMusteriAdi(cihaz.musteri_adi)
+      ? {
+          faturaNo: cihaz.fatura_no,
+          mevcutAd: cihaz.musteri_adi,
+        }
+      : undefined,
   };
 };
 
