@@ -8,8 +8,8 @@ const https = require('node:https');
 app.setAppUserModelId('com.ewatt.portal');
 
 const APP_TITLE = 'EWATT';
-const REMOTE_URL = 'https://ewattmontaj-del.github.io/ewatt-montaj-ekibi/';
-const GHPAGES_ORIGIN = 'https://ewattmontaj-del.github.io';
+const REMOTE_URL = 'https://ewatt-stk-mfg-srv.vercel.app';
+const REMOTE_ORIGIN = new URL(REMOTE_URL).origin;
 
 let mainWindow = null;
 
@@ -113,7 +113,7 @@ function createWindow() {
     if (!url || url === 'about:blank' || url.startsWith('data:')) {
       return { action: 'allow', overrideBrowserWindowOptions: popupWindowOptions };
     }
-    if (url.startsWith(GHPAGES_ORIGIN) || url.startsWith('file://')) {
+    if (url.startsWith(REMOTE_ORIGIN) || url.startsWith('file://')) {
       return { action: 'allow', overrideBrowserWindowOptions: popupWindowOptions };
     }
     if (/^https?:/i.test(url)) {
@@ -126,12 +126,11 @@ function createWindow() {
 
   const isAllowedNavigation = (url) => {
     if (typeof url !== 'string') return false;
-    if (url.startsWith(GHPAGES_ORIGIN)) return true;
+    if (url.startsWith(REMOTE_ORIGIN)) return true;
     if (url.startsWith('file://')) return true;
     // Yerel fallback sırasında izin ver
     const localIndex = resolveLocalIndex();
     if (localIndex) {
-      const localFileUrl = `file:///${localIndex.replace(/\\/g, '/')}`;
       if (url.startsWith('file:///') && url.toLowerCase().includes('dist/index.html'.toLowerCase())) return true;
     }
     return false;
