@@ -14,6 +14,7 @@
     "clean": "rm -rf dist server.js server.cjs",
     "lint": "tsc --noEmit",
     "desktop:prepare": "node scripts/build-desktop-server.mjs",
+    "android:sync": "cap sync android && node scripts/ensure-android-cordova.mjs",
     "desktop:dev": "npm run build && npm run desktop:prepare && electron .",
     "desktop:build": "npm run build && npm run desktop:prepare && electron-builder --win nsis --x64",
     "desktop:publish": "npm run build && npm run desktop:prepare && electron-builder --win nsis --x64 --publish always"
@@ -46,7 +47,7 @@
     "web-push": "^4.0.0"
   },
   "devDependencies": {
-    "@capacitor/cli": "^9.2.1",
+    "@capacitor/cli": "^7.6.11",
     "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/qrcode": "^1.5.6",
@@ -58,7 +59,7 @@
     "esbuild": "^0.28.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
-    "typescript": "^7.0.2"
+    "typescript": "^5.9.3"
   },
   "build": {
     "appId": "com.ewatt.portal",
