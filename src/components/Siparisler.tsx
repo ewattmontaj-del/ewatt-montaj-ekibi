@@ -409,7 +409,7 @@ export const Siparisler: React.FC<SiparislerProps> = ({
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
               statusFilter === tab.key
                 ? 'bg-[#2D9CDB] text-[#0B132B]'
-                : 'bg-[#13233F] text-gray-300 hover:bg-[#1a3158]'
+                : 'ewatt-tab-inactive bg-slate-800/90 border border-slate-700 text-slate-100 font-semibold hover:bg-slate-700 hover:text-white'
             }`}
           >
             {tab.label}

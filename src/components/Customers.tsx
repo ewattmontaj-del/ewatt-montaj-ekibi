@@ -225,7 +225,7 @@ export const Customers: React.FC<CustomersProps> = ({
                 className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all whitespace-nowrap cursor-pointer border ${
                   isSelected
                     ? 'bg-[#2ED9A0] text-slate-950 border-[#2ED9A0] shadow-xs'
-                    : 'bg-[#0e1b33] hover:bg-[#152a4e] text-gray-300 border-slate-700'
+                    : 'ewatt-tab-inactive bg-slate-800/90 border border-slate-700 text-slate-100 font-semibold hover:bg-slate-700 hover:text-white'
                 }`}
               >
                 {tab.label}

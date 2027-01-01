@@ -917,11 +917,15 @@ export default function App() {
 
   // 5. ONAYLANMIŞ ANA UYGULAMA (TEKNİK SERVİS + SİPARİŞLER, STOK, ONAYLAR vb.)
   return (
-    <div 
+    <div
       data-theme={userTheme}
       className={`min-h-screen flex flex-col font-sans transition-colors duration-200 overflow-x-clip ${
         userTheme === 'light' ? 'theme-light bg-[#F1F5F9] text-slate-900' : 'theme-dark bg-[#0B132B] text-slate-100'
       }`}
+      style={{
+        paddingTop: 'max(env(safe-area-inset-top, 0px), 28px)',
+        paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 24px)',
+      }}
     >
       <Header
         activeTab={visibleTab}
@@ -968,7 +972,7 @@ export default function App() {
                     className={`flex items-center gap-2 px-3 sm:px-4 py-2 text-xs sm:text-sm font-bold rounded-xl transition-all whitespace-nowrap cursor-pointer shrink-0 ${
                       isActive
                         ? 'bg-[#2ED9A0] text-slate-950 font-black shadow-md'
-                        : 'text-gray-300 hover:text-white hover:bg-[#0e1b33]'
+                        : 'ewatt-tab-inactive bg-slate-800/90 border border-slate-700 text-slate-100 font-semibold hover:bg-slate-700 hover:text-white'
                     }`}
                   >
                     {section.label}

@@ -485,7 +485,7 @@ export const TeknikServis: React.FC = () => {
                 className={`px-3 py-1.5 rounded-lg text-xs font-black whitespace-nowrap transition-colors cursor-pointer ${
                   hizliDurum === secenek.value
                     ? 'bg-[#2D9CDB] text-white shadow-md shadow-[#2D9CDB]/20'
-                    : 'text-gray-300 hover:text-white hover:bg-[#1a3158]'
+                    : 'ewatt-tab-inactive bg-slate-800/90 border border-slate-700 text-slate-100 font-semibold hover:bg-slate-700 hover:text-white'
                 }`}
               >
                 {secenek.label}

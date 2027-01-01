@@ -925,3 +925,25 @@ html[data-theme="dark"] .servis-badge-red {
     line-height: 1.25rem;
   }
 }
+
+/* Koyu temada okunurluk: pasif sekmeler koyu zemin + net açık yazı */
+html[data-theme="dark"] .ewatt-tab-inactive {
+  background-color: rgba(30, 41, 59, 0.92) !important; /* slate-800 */
+  border-color: #475569 !important;
+  color: #F1F5F9 !important; /* slate-100 */
+}
+html[data-theme="dark"] .ewatt-tab-inactive:hover {
+  background-color: #334155 !important;
+  color: #FFFFFF !important;
+}
+
+/* Açık temada pasif sekmeler */
+html[data-theme="light"] .ewatt-tab-inactive {
+  background-color: #E2E8F0 !important;
+  border-color: #CBD5E1 !important;
+  color: #1E293B !important;
+}
+html[data-theme="light"] .ewatt-tab-inactive:hover {
+  background-color: #CBD5E1 !important;
+  color: #0F172A !important;
+}
