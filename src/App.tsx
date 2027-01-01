@@ -243,6 +243,26 @@ export default function App() {
     document.documentElement.setAttribute('data-theme', userTheme);
   }, [userTheme]);
 
+  useEffect(() => {
+    const syncStatusBar = async () => {
+      try {
+        const { Capacitor } = await import('@capacitor/core');
+        if (!Capacitor.isNativePlatform()) return;
+        const { StatusBar, Style } = await import('@capacitor/status-bar');
+        if (userTheme === 'light') {
+          await StatusBar.setStyle({ style: Style.Light });
+          await StatusBar.setBackgroundColor({ color: '#F1F5F9' });
+        } else {
+          await StatusBar.setStyle({ style: Style.Dark }); // dark background => light/white icons
+          await StatusBar.setBackgroundColor({ color: '#0e1b33' });
+        }
+      } catch {
+        // StatusBar plugin not available (web/desktop) - ignore
+      }
+    };
+    void syncStatusBar();
+  }, [userTheme]);
+
   // OneSignal push: giriş yapan kullanıcıyı bu cihaza bağla; çıkışta bağı kaldır.
   // (OneSignal yapılandırılmamışsa yardımcılar sessizce hiçbir şey yapmaz.)
   // OneSignal hedefleme etiketleri (user_id / email / role / approved) girişte

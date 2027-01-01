@@ -440,7 +440,7 @@ export const GunlukDuaModal: React.FC<GunlukDuaModalProps> = ({ userName, theme 
               className={`inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border font-semibold text-[13px] transition-colors cursor-pointer ${
                 isLight
                   ? 'border-slate-300 text-slate-700 hover:bg-slate-50'
-                  : 'border-[#D4AF37]/30 text-[#F3ECD2] hover:bg-white/5'
+                  : 'bg-slate-800/90 border-slate-700 text-slate-100 hover:bg-slate-700/90'
               }`}
               title="Başka bir dua göster"
             >
