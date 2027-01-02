@@ -313,7 +313,7 @@ export const SatisPerformansi: React.FC = () => {
                 className={`min-h-10 shrink-0 rounded-xl px-3 py-2 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
                   active
                     ? 'bg-[#2ED9A0] text-slate-950 font-black'
-                    : 'bg-[#0e1b33] text-gray-300 border border-[#2D9CDB]/30 hover:bg-[#152a4e]'
+                    : 'bg-slate-800/90 border border-slate-700 text-slate-100 font-semibold hover:bg-slate-700 hover:text-white'
                 }`}
               >
                 {option.label}

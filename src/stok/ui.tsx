@@ -14,7 +14,7 @@ export const btnSecondary =
   'inline-flex min-h-11 sm:min-h-0 items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#0e1b33] hover:bg-[#152a4e] border border-[#2D9CDB]/40 text-gray-200 font-bold text-sm transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
 
 export const btnGhost =
-  'inline-flex min-h-10 sm:min-h-0 items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0e1b33] hover:bg-[#152a4e] border border-[#2D9CDB]/30 text-gray-300 font-bold text-xs transition-colors cursor-pointer disabled:opacity-50';
+  'inline-flex min-h-10 sm:min-h-0 items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-100 font-semibold text-xs transition-colors cursor-pointer disabled:opacity-50';
 
 export const btnDanger =
   'inline-flex min-h-10 sm:min-h-0 items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-red-950/50 hover:bg-red-900/60 border border-red-500/40 text-red-300 font-bold text-xs transition-colors cursor-pointer';

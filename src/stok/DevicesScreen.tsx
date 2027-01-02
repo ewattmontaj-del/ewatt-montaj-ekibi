@@ -130,7 +130,7 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
           className={
             view === 'cihazlar'
               ? 'px-3 py-2 rounded-xl bg-[#2ED9A0] text-slate-950 text-xs font-black cursor-pointer'
-              : btnGhost
+              : 'px-3 py-2 rounded-xl bg-slate-800/90 border border-slate-700 text-slate-100 font-semibold hover:bg-slate-700 hover:text-white text-xs cursor-pointer transition-colors'
           }
         >
           <PackageCheck className="w-3.5 h-3.5 inline mr-1" /> Cihazlar ({devices.length})
@@ -140,7 +140,7 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
           className={
             view === 'hareketler'
               ? 'px-3 py-2 rounded-xl bg-[#2ED9A0] text-slate-950 text-xs font-black cursor-pointer'
-              : btnGhost
+              : 'px-3 py-2 rounded-xl bg-slate-800/90 border border-slate-700 text-slate-100 font-semibold hover:bg-slate-700 hover:text-white text-xs cursor-pointer transition-colors'
           }
         >
           <History className="w-3.5 h-3.5 inline mr-1" /> Stok Hareketleri ({movements.length})
@@ -150,7 +150,7 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
           className={
             view === 'islemler'
               ? 'px-3 py-2 rounded-xl bg-[#2ED9A0] text-slate-950 text-xs font-black cursor-pointer'
-              : btnGhost
+              : 'px-3 py-2 rounded-xl bg-slate-800/90 border border-slate-700 text-slate-100 font-semibold hover:bg-slate-700 hover:text-white text-xs cursor-pointer transition-colors'
           }
         >
           <ArrowDownCircle className="w-3.5 h-3.5 inline mr-1" /> Üretim / Çıkış ({islemler.length})
@@ -160,7 +160,7 @@ export const DevicesScreen: React.FC<Props> = ({ devices, movements, transaction
           className={
             view === 'test'
               ? 'px-3 py-2 rounded-xl bg-[#2ED9A0] text-slate-950 text-xs font-black cursor-pointer'
-              : btnGhost
+              : 'px-3 py-2 rounded-xl bg-slate-800/90 border border-slate-700 text-slate-100 font-semibold hover:bg-slate-700 hover:text-white text-xs cursor-pointer transition-colors'
           }
         >
           <ClipboardCheck className="w-3.5 h-3.5 inline mr-1" /> Barkodla Test Raporu

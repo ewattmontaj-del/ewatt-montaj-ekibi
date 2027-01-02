@@ -943,7 +943,7 @@ export default function App() {
         userTheme === 'light' ? 'theme-light bg-[#F1F5F9] text-slate-900' : 'theme-dark bg-[#0B132B] text-slate-100'
       }`}
       style={{
-        paddingTop: 'max(env(safe-area-inset-top, 0px), 28px)',
+        paddingTop: 'max(env(safe-area-inset-top, 0px), 40px)',
         paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 24px)',
       }}
     >

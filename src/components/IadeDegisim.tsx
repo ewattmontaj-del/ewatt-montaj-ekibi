@@ -469,7 +469,7 @@ export const IadeDegisim: React.FC<Props> = ({ currentUserName }) => {
                 key={opt.v}
                 type="button"
                 onClick={() => setDurumFilter(opt.v as any)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-black whitespace-nowrap transition-colors cursor-pointer ${durumFilter === opt.v ? 'bg-[#2D9CDB] text-white shadow-md shadow-[#2D9CDB]/20' : 'text-gray-300 hover:text-white hover:bg-[#1a3158]'}`}
+                className={`px-3 py-1.5 rounded-lg text-xs font-black whitespace-nowrap transition-colors cursor-pointer ${durumFilter === opt.v ? 'bg-[#2D9CDB] text-white shadow-md shadow-[#2D9CDB]/20' : 'bg-slate-800/90 border border-slate-700 text-slate-100 font-semibold hover:bg-slate-700 hover:text-white'}`}
               >
                 {opt.l}
               </button>
