@@ -277,6 +277,23 @@ export const AuditLog: React.FC = () => {
     loadActivities();
   }, [loadActivities]);
 
+  /** Aynı fiş / referansa ait başka bir kayıtta işlemi yapan ad varsa "Sistem" yerine onu kullanır. */
+  const actorByReference = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const activity of activities) {
+      const reference = activity.reference?.trim();
+      const user = activity.user?.trim();
+      if (!reference || !user || user === 'Sistem') continue;
+      if (!map.has(reference)) map.set(reference, user);
+    }
+    return map;
+  }, [activities]);
+
+  const actorFor = (activity: UnifiedActivity): string =>
+    activity.user === 'Sistem' && activity.reference
+      ? actorByReference.get(activity.reference.trim()) || activity.user
+      : activity.user;
+
   const filteredActivities = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase('tr-TR');
     return activities.filter((activity) => {
@@ -286,7 +303,7 @@ export const AuditLog: React.FC = () => {
         activity.actionType,
         activity.module,
         activity.description,
-        activity.user,
+        actorFor(activity),
         activity.reference ?? '',
         activity.audit?.actor_email ?? '',
         activity.audit?.table_name ?? '',
@@ -295,7 +312,7 @@ export const AuditLog: React.FC = () => {
         .toLocaleLowerCase('tr-TR');
       return haystack.includes(query);
     });
-  }, [activities, moduleFilter, searchQuery]);
+  }, [activities, moduleFilter, searchQuery, actorByReference]);
 
   const todayCount = useMemo(() => {
     const today = new Date().toDateString();
@@ -507,7 +524,7 @@ export const AuditLog: React.FC = () => {
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-xs text-gray-400">
                       <span className="flex items-center gap-1.5 min-w-0">
                         <UserIcon className="w-3.5 h-3.5 text-[#2ED9A0] shrink-0" />
-                        <span className="font-bold text-gray-200 truncate">{activity.user}</span>
+                        <span className="font-bold text-gray-200 truncate">{actorFor(activity)}</span>
                       </span>
                       <span className="flex items-center gap-1.5">
                         <Clock className="w-3.5 h-3.5 text-[#2D9CDB]" />

@@ -123,6 +123,19 @@ const changedValue = (
   return { old: text(oldRecord[key]), next: text(newRecord[key]) };
 };
 
+/**
+ * Stok kayıtlarında işlemi yapan kullanıcı adı.
+ * `stok_hareketler` / `stok_cihazlar` satırında `olusturan` boş kaldığında
+ * ilişkili fişin (`stok_islemler`) düzenleyen / teslim eden bilgisine düşer.
+ */
+const stokActor = (...kaynaklar: (string | null | undefined)[]): string => {
+  for (const kaynak of kaynaklar) {
+    const ad = text(kaynak).trim();
+    if (ad) return ad;
+  }
+  return 'Sistem';
+};
+
 const pickReference = (...records: (Record<string, unknown> | null)[]): string | null => {
   for (const record of records) {
     const value = firstText(record, [
@@ -263,7 +276,7 @@ const fromStokHareket = (hareket: StokHareket, islem: StokIslem | null): Unified
     module,
     actionType,
     description,
-    user: text(hareket.olusturan) || 'Sistem',
+    user: stokActor(hareket.olusturan, islem?.olusturan, islem?.teslim_eden),
     reference:
       islem?.fatura_no ||
       firstText(asRecord(islem), ['fatura_no']) ||
@@ -322,7 +335,7 @@ const fromStokIslem = (islem: StokIslem): UnifiedActivity => {
     module,
     actionType,
     description,
-    user: text(islem.olusturan) || 'Sistem',
+    user: stokActor(islem.olusturan, islem.teslim_eden),
     reference: islem.fatura_no || islem.seri_nolar?.[0] || `İşlem: ${islem.id}`,
     source: 'stok_islem',
     bekleyenMusteri: isBekleyenMusteriAdi(islem.musteri_adi)
@@ -335,7 +348,7 @@ const fromStokIslem = (islem: StokIslem): UnifiedActivity => {
   };
 };
 
-const fromStokCihaz = (cihaz: StokCihaz): UnifiedActivity => {
+const fromStokCihaz = (cihaz: StokCihaz, islem: StokIslem | null = null): UnifiedActivity => {
   const durum = (cihaz.durum || '').toLocaleLowerCase('tr-TR');
   const modelName = cihaz.stok_models?.tam_ad || cihaz.stok_models?.kisa_ad || 'Cihaz';
   const musteriyeCikti = durum === 'musteride' || !!cihaz.musteri_adi;
@@ -364,7 +377,7 @@ const fromStokCihaz = (cihaz: StokCihaz): UnifiedActivity => {
     module,
     actionType,
     description,
-    user: text(cihaz.olusturan) || 'Sistem',
+    user: stokActor(cihaz.olusturan, islem?.olusturan, islem?.teslim_eden),
     reference: cihaz.seri_no || cihaz.fatura_no || `Cihaz: ${cihaz.id}`,
     source: 'stok_cihaz',
     bekleyenMusteri: isBekleyenMusteriAdi(cihaz.musteri_adi)
@@ -410,21 +423,39 @@ export async function loadUnifiedActivities(): Promise<ActivityLoadResult> {
   }
 
   if (cihazResult.status === 'fulfilled') {
-    activities.push(...cihazResult.value.map(fromStokCihaz));
+    activities.push(...cihazResult.value.map((cihaz) => fromStokCihaz(cihaz)));
   } else {
     errors.push('Seri no kayıtları (stok_cihazlar) yüklenemedi.');
   }
 
-  // Hareketleri kendi işlemiyle eşleştirip müşteri / fiş bilgisini zenginleştir.
-  if (islemler.length && hareketler.length) {
+  // Stok hareketlerini ve cihaz kayıtlarını kendi fişleriyle eşleştirip
+  // müşteri, fiş ve işlemi yapan kullanıcı bilgisini zenginleştir.
+  if (islemler.length) {
     const islemById = new Map(islemler.map((islem) => [islem.id, islem]));
+    const islemByFaturaNo = new Map<string, StokIslem>();
+    const islemBySeriNo = new Map<string, StokIslem>();
+    for (const islem of islemler) {
+      if (islem.fatura_no) islemByFaturaNo.set(islem.fatura_no, islem);
+      for (const seri of islem.seri_nolar || []) islemBySeriNo.set(seri, islem);
+    }
+    const hareketById = new Map(hareketler.map((hareket) => [hareket.id, hareket]));
+    const cihazlar = cihazResult.status === 'fulfilled' ? cihazResult.value : [];
+    const cihazById = new Map(cihazlar.map((cihaz) => [cihaz.id, cihaz]));
+
     for (const activity of activities) {
-      if (activity.source !== 'stok_hareket') continue;
-      const hareket = hareketler.find((item) => `stok-hareket-${item.id}` === activity.id);
-      const islem = hareket?.islem_id ? islemById.get(hareket.islem_id) ?? null : null;
-      if (islem) {
-        const zengin = fromStokHareket(hareket!, islem);
-        Object.assign(activity, zengin);
+      if (activity.source === 'stok_hareket') {
+        const hareket = hareketById.get(activity.id.replace('stok-hareket-', ''));
+        if (!hareket) continue;
+        const islem = hareket.islem_id ? islemById.get(hareket.islem_id) ?? null : null;
+        if (islem) Object.assign(activity, fromStokHareket(hareket, islem));
+      } else if (activity.source === 'stok_cihaz' && activity.user === 'Sistem') {
+        const cihaz = cihazById.get(activity.id.replace('stok-cihaz-', ''));
+        if (!cihaz) continue;
+        const islem =
+          (cihaz.fatura_no ? islemByFaturaNo.get(cihaz.fatura_no) : undefined) ??
+          islemBySeriNo.get(cihaz.seri_no) ??
+          null;
+        if (islem) activity.user = fromStokCihaz(cihaz, islem).user;
       }
     }
   }

@@ -170,8 +170,10 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
   const [musteriAdi, setMusteriAdi] = useState('');
   const [musteriBekleniyor, setMusteriBekleniyor] = useState(false);
   const [notMetni, setNotMetni] = useState('');
+  /** İşlemi yapan oturum kullanıcısının adı (ad soyad, yoksa e-posta). */
+  const currentUserLabel = () => currentUser.fullName || currentUser.email || '';
   /** Cihaz çıkışında teslim eden; parça çıkışındaki gibi oturum kullanıcısıyla başlar. */
-  const defaultTeslimEden = () => currentUser.fullName || currentUser.email || '';
+  const defaultTeslimEden = currentUserLabel;
   const [teslimEden, setTeslimEden] = useState(defaultTeslimEden);
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<BulkDeviceExitResult | null>(null);
@@ -428,7 +430,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
     }
   };
 
-  const saleDefaultTeslimEden = () => currentUser.fullName || currentUser.email || '';
+  const saleDefaultTeslimEden = currentUserLabel;
 
   const saleFilledRows = saleRows.filter((row) => row.partId);
   const saleTotalAdet = saleFilledRows.reduce((sum, row) => {
@@ -598,6 +600,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
         musteriAdi: saleMusteri,
         teslimEden: saleTeslimEden,
         notMetni: saleNot,
+        olusturan: currentUserLabel(),
         kalemler: rows.map((row) => ({ part_id: row.partId, miktar: Number(row.miktar) })),
       });
 
@@ -775,7 +778,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
       musteriAdi: musteriAdi.trim(),
       notMetni,
       teslimEden: teslimEden.trim() || '—',
-      olusturan: defaultTeslimEden() || '—',
+      olusturan: currentUserLabel() || '—',
       fisTuru: 'Çıkış Fişi',
       items: seriTakip
         ? saved.seri_nolar.map((seriNo) => {
@@ -953,7 +956,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
             musteriAdi,
             notMetni,
             teslimEden: teslimEden.trim(),
-            olusturan: defaultTeslimEden(),
+            olusturan: currentUserLabel(),
           })
         : await readyDeviceBulkOutput({
             modelId: seriTakip ? null : model.id,
@@ -962,7 +965,7 @@ export const ReadyDevicesScreen: React.FC<Props> = ({
             musteriAdi,
             notMetni,
             teslimEden: teslimEden.trim(),
-            olusturan: defaultTeslimEden(),
+            olusturan: currentUserLabel(),
           });
       await finishExit(saved, model, kullanilanYeniSeriler, labelSecenekleri);
     } catch (err: any) {

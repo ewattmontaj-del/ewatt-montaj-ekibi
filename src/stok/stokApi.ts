@@ -132,6 +132,8 @@ export interface ReadyDeviceOutputPayload {
   seriNo?: string | null;
   musteriAdi: string;
   notMetni?: string;
+  /** Çıkışı yapan oturum kullanıcısı; verilmezse oturumdan alınır. */
+  olusturan?: string;
 }
 
 export interface BulkDeviceExitPayload {
@@ -164,6 +166,8 @@ export interface PartSalePayload {
   musteriAdi: string;
   teslimEden: string;
   notMetni?: string;
+  /** Çıkışı yapan oturum kullanıcısı; verilmezse oturumdan alınır. */
+  olusturan?: string;
   /** Renk bilgisi kullanılmaz; her satır parça + miktar. */
   kalemler: { part_id: string; miktar: number }[];
 }
@@ -226,6 +230,48 @@ function requireSmdStepAccess(): void {
 function requireDipStepAccess(): void {
   const user = getCurrentUser();
   if (user) assertDipExecutionAccess(user);
+}
+
+/** O an giriş yapmış kullanıcının görünen adı (ad soyad, yoksa e-posta). */
+function currentActorName(): string | null {
+  const user = getCurrentUser();
+  return (user?.fullName || user?.email || '').trim() || null;
+}
+
+/**
+ * Fiş (`stok_islemler`) ve stok hareketlerine (`stok_hareketler`) işlemi yapan
+ * kullanıcı adını yazar. Bazı eski RPC sürümleri `olusturan` kolonunu doldurmadığı
+ * için işlem sonrası garanti edilir; yalnızca boş alanlar güncellenir.
+ * Stok işlemi zaten başarıyla tamamlandığından, bu alan yazılamazsa ana işlem
+ * hata gibi gösterilmez.
+ */
+async function ensureIslemOlusturan(
+  islemId: string | null | undefined,
+  olusturan: string | null | undefined
+): Promise<void> {
+  const ad = String(olusturan ?? '').trim();
+  if (!ad || !islemId) return;
+
+  const sonuclar = await Promise.allSettled([
+    supabase
+      .from('stok_islemler')
+      .update({ olusturan: ad })
+      .eq('id', islemId)
+      .is('olusturan', null),
+    supabase
+      .from('stok_hareketler')
+      .update({ olusturan: ad })
+      .eq('islem_id', islemId)
+      .is('olusturan', null),
+  ]);
+
+  for (const sonuc of sonuclar) {
+    if (sonuc.status === 'rejected') {
+      console.warn('İşlemi yapan kullanıcı bilgisi kaydedilemedi:', sonuc.reason);
+    } else if (sonuc.value?.error) {
+      console.warn('İşlemi yapan kullanıcı bilgisi kaydedilemedi:', sonuc.value.error.message);
+    }
+  }
 }
 
 /**
@@ -833,12 +879,29 @@ export async function readyDeviceOutput(
   payload: ReadyDeviceOutputPayload
 ): Promise<ProductionResult> {
   requireStokAdmin();
-  const { data, error } = await supabase.rpc('stok_hazir_cihaz_cikis', {
+  const olusturan = payload.olusturan?.trim() || currentActorName();
+  const temelArgumanlar = {
     p_model_id: payload.seriNo?.trim() ? null : payload.modelId || null,
     p_seri_no: payload.seriNo?.trim() || null,
     p_musteri_adi: payload.musteriAdi.trim(),
     p_not: payload.notMetni?.trim() || null,
+  };
+  let { data, error } = await supabase.rpc('stok_hazir_cihaz_cikis', {
+    ...temelArgumanlar,
+    ...(olusturan ? { p_olusturan: olusturan } : {}),
   });
+  // Eski 4 parametreli şemada p_olusturan yoksa çıkışı bozmadan tekrar dene.
+  if (
+    error &&
+    olusturan &&
+    /could not find the function|function .* does not exist|unexpected named parameter|unknown parameter/i.test(
+      error.message || ''
+    )
+  ) {
+    const retry = await supabase.rpc('stok_hazir_cihaz_cikis', temelArgumanlar);
+    data = retry.data;
+    error = retry.error;
+  }
   if (error) {
     if (/could not find the function|function .* does not exist/i.test(error.message || '')) {
       throw new Error(
@@ -848,6 +911,7 @@ export async function readyDeviceOutput(
     fail(error, 'Hazır cihaz çıkışı kaydedilemedi.');
   }
   const result = (data || {}) as Partial<ProductionResult>;
+  await ensureIslemOlusturan(result.islem_id, olusturan);
   return {
     ...result,
     fatura_no: fisNoFromResult(result.fatura_no),
@@ -868,6 +932,7 @@ export async function readyDeviceBulkOutput(
     payload.seriNolar && payload.seriNolar.length > 0
       ? payload.seriNolar.map((seri) => seri.trim()).filter(Boolean)
       : null;
+  const olusturan = payload.olusturan?.trim() || currentActorName();
 
   const { data, error } = await supabase.rpc('stok_hazir_cihaz_toplu_cikis', {
     p_model_id: seriNolar ? null : payload.modelId || null,
@@ -876,7 +941,7 @@ export async function readyDeviceBulkOutput(
     p_musteri_adi: payload.musteriAdi.trim(),
     p_not: payload.notMetni?.trim() || null,
     p_teslim_eden: payload.teslimEden?.trim() || null,
-    p_olusturan: payload.olusturan?.trim() || null,
+    p_olusturan: olusturan,
   });
 
   if (error) {
@@ -889,6 +954,7 @@ export async function readyDeviceBulkOutput(
   }
 
   const result = (data || {}) as Partial<BulkDeviceExitResult>;
+  await ensureIslemOlusturan(result.islem_id, olusturan);
   return {
     islem_id: result.islem_id || '',
     adet: result.adet ?? adet,
@@ -915,6 +981,7 @@ export async function serialAssignAndExit(
   const mevcutSeriNolar = (payload.mevcutSeriNolar || [])
     .map((seri) => seri.trim())
     .filter(Boolean);
+  const olusturan = payload.olusturan?.trim() || currentActorName();
 
   const { data, error } = await supabase.rpc('stok_seri_ata_ve_cikis', {
     p_model_id: payload.modelId,
@@ -924,7 +991,7 @@ export async function serialAssignAndExit(
     p_musteri_adi: payload.musteriAdi.trim(),
     p_not: payload.notMetni?.trim() || null,
     p_teslim_eden: payload.teslimEden?.trim() || null,
-    p_olusturan: payload.olusturan?.trim() || null,
+    p_olusturan: olusturan,
   });
 
   if (error) {
@@ -937,6 +1004,7 @@ export async function serialAssignAndExit(
   }
 
   const result = (data || {}) as Partial<BulkDeviceExitResult>;
+  await ensureIslemOlusturan(result.islem_id, olusturan);
   return {
     islem_id: result.islem_id || '',
     adet: result.adet ?? adet,
@@ -986,13 +1054,14 @@ export async function generateReadyDeviceSerials(
     seriNolar.push(seri);
   }
 
+  const olusturan = currentActorName();
   const rows = seriNolar.map((seri_no) => ({
     seri_no,
     model_id: payload.modelId,
     renk: null,
     durum: 'hazir_stok',
     musteri_adi: null,
-    olusturan: null,
+    olusturan,
   }));
 
   const { data: created, error: insertError } = await supabase
@@ -1053,13 +1122,30 @@ export async function sellParts(payload: PartSalePayload): Promise<PartSaleResul
   const kalemler = payload.kalemler
     .map((item) => ({ part_id: item.part_id, miktar: Math.floor(item.miktar || 0) }))
     .filter((item) => item.part_id && item.miktar >= 1);
+  const olusturan = payload.olusturan?.trim() || currentActorName();
 
-  const { data, error } = await supabase.rpc('stok_parca_satis_kaydet', {
+  const temelArgumanlar = {
     p_musteri_adi: payload.musteriAdi.trim(),
     p_teslim_eden: payload.teslimEden.trim(),
     p_not: payload.notMetni?.trim() || null,
     p_kalemler: kalemler,
+  };
+  let { data, error } = await supabase.rpc('stok_parca_satis_kaydet', {
+    ...temelArgumanlar,
+    ...(olusturan ? { p_olusturan: olusturan } : {}),
   });
+  // Eski 4 parametreli şemada p_olusturan yoksa çıkışı bozmadan tekrar dene.
+  if (
+    error &&
+    olusturan &&
+    /could not find the function|function .* does not exist|unexpected named parameter|unknown parameter/i.test(
+      error.message || ''
+    )
+  ) {
+    const retry = await supabase.rpc('stok_parca_satis_kaydet', temelArgumanlar);
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (error) {
     if (/could not find the function|function .* does not exist/i.test(error.message || '')) {
@@ -1071,6 +1157,7 @@ export async function sellParts(payload: PartSalePayload): Promise<PartSaleResul
   }
 
   const result = (data || {}) as Partial<PartSaleResult>;
+  await ensureIslemOlusturan(result.islem_id, olusturan);
   return {
     islem_id: result.islem_id || '',
     kalem_sayisi: result.kalem_sayisi ?? kalemler.length,
