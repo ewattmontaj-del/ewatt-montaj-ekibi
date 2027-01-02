@@ -241,7 +241,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   } else if (test) {
     // Cihaz kimliği yoksa yalnızca gerçekten abone (subscribed) cihazlara git;
     // "Total Subscriptions" abone olmayan kayıtları da kapsadığı için kullanılmaz.
-    targeting = { included_segments: ['Subscribed Users'] };
+    targeting = { included_segments: ['Subscribed Users'], target_channel: 'push' };
     targetingMode = 'segment';
   } else {
     targeting = { filters };
@@ -263,6 +263,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     priority: 10,
     ttl: 259200,
     web_push_topic: `ewatt-${tip}-${Date.now()}`,
+    // Hem Web Push hem Android (FCM) native push abonelerine gonder.
+    target_channel: 'push',
     // Web'de OS varsayılan sesi çalar; ses/titreşim tercihi data ile
     // istemciye de iletilir (foregroundWillDisplay).
     android_sound: 'default',
@@ -313,6 +315,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       const retry = await sendNotification({
         ...basePayload,
         included_segments: ['Subscribed Users'],
+        target_channel: 'push',
       });
       if (retry.response.ok && errorList(retry.data).length === 0) {
         response = retry.response;

@@ -223,6 +223,13 @@ export async function disablePushForUser(): Promise<void> {
 
 /** Sekme aÃ§Ä±kken anlÄ±k tarayÄ±cÄ± bildirimi. */
 export function showBrowserNotification(title: string, body: string): void {
+  // Windows EXE: ana süreç üzerinden gerçek Windows yerel bildirimi göster
+  // (pencere tepside gizliyken de çalışır).
+  const desktop = (window as unknown as { ewattDesktop?: { notify?: (p: { title: string; body: string }) => Promise<unknown> } }).ewattDesktop;
+  if (desktop?.notify) {
+    void Promise.resolve(desktop.notify({ title, body })).catch(() => undefined);
+    return;
+  }
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   try {
     const notification = new Notification(title, {

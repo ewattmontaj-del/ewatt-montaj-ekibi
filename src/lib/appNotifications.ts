@@ -223,11 +223,18 @@ export function notifyApp(input: NotifyInput): void {
     target: entry.target,
   });
 
-  // Dizgi iş paketi / DIP ara stok bildirimleri OneSignal'da hedef birime gider
-  // (`smd`, `dip`, `kk`); hedef yoksa eski davranış korunur (api/notify.ts).
-  if (entry.category === 'dizgi') {
-    void bildirimGonder('dizgi', entry.body, {
-      ...(entry.target && entry.target !== 'all' ? { target: entry.target } : {}),
+  // OneSignal REST API üzerinden native Android (FCM) + Web Push abonelerine
+  // gönder. Bu, uygulama kapalıyken/arka plandayken bildirim alınmasını sağlar.
+  // (Web Push VAPID /api/push ayrı olarak da denenir; çift teslim OneSignal
+  // tarafında ID/subscription bazında yönetilir.)
+  {
+    const tip = entry.category === 'dizgi' ? 'dizgi' : 'onay';
+    void bildirimGonder(tip, entry.body, {
+      title: entry.title,
+      ...(entry.category === 'dizgi' && entry.target && entry.target !== 'all'
+        ? { target: entry.target }
+        : {}),
+      ...(entry.category === 'dizgi' ? { category: 'dizgi' } : {}),
     });
   }
 

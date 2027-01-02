@@ -1,4 +1,4 @@
-﻿const { app, BrowserWindow, dialog, shell, session } = require('electron');
+﻿const { app, BrowserWindow, dialog, shell, session, Tray, Menu, nativeImage, Notification, ipcMain } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -12,6 +12,8 @@ const REMOTE_URL = 'https://ewatt-stk-mfg-srv.vercel.app';
 const REMOTE_ORIGIN = new URL(REMOTE_URL).origin;
 
 let mainWindow = null;
+let tray = null;
+let isQuitting = false;
 
 function log(...args) {
   const line = `[${new Date().toISOString()}] ${args.map((v) => (typeof v === 'string' ? v : JSON.stringify(v))).join(' ')}`;
@@ -90,6 +92,9 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true,
       spellcheck: false,
+      // Gizli/arka plandayken Supabase Realtime ve OneSignal Web Push
+      // zamanlayıcılarının kısıtlanmasını engeller.
+      backgroundThrottling: false,
     },
   });
 
@@ -142,9 +147,86 @@ function createWindow() {
     if (/^https?:/i.test(url)) shell.openExternal(url).catch(() => undefined);
   });
 
+  // Pencere kapatılınca (X) uygulama kapanmaz; sistem tepsisine küçülür.
+  // Böylece arka planda bildirimler (OneSignal/Web Push) alınmaya devam eder.
+  mainWindow.on('close', (event) => {
+    if (!isQuitting) {
+      event.preventDefault();
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.hide();
+      }
+      return false;
+    }
+    return true;
+  });
+
   mainWindow.on('closed', () => { mainWindow = null; });
 }
 
+
+
+// Renderer'dan (OneSignal / Supabase / uygulama içi olay) gelen bildirimleri
+// Windows yerel bildirimi olarak göster; tıklanınca pencereyi öne getir.
+ipcMain.handle('ewatt:notify', (_event, payload) => {
+  const title = String(payload?.title || APP_TITLE).slice(0, 120);
+  const body = String(payload?.body || '').slice(0, 500);
+  if (!body) return { ok: false };
+  try {
+    const notification = new Notification({
+      title,
+      body,
+      icon: resolveIcon(),
+      silent: false,
+    });
+    notification.on('click', () => showMainWindow());
+    notification.show();
+    return { ok: true };
+  } catch (err) {
+    log('Windows bildirimi gösterilemedi:', err && err.message ? err.message : err);
+    return { ok: false };
+  }
+});
+
+function showMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+    void loadApp();
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function createTray() {
+  if (tray) return tray;
+  const iconPath = resolveIcon();
+  let trayIcon = iconPath ? nativeImage.createFromPath(iconPath) : nativeImage.createEmpty();
+  if (!trayIcon.isEmpty()) {
+    // Tray için uygun boyut
+    trayIcon = trayIcon.resize({ width: 16, height: 16 });
+  }
+  tray = new Tray(trayIcon);
+  tray.setToolTip(APP_TITLE + ' - arka planda çalışıyor');
+  const contextMenu = Menu.buildFromTemplate([
+    {
+      label: 'EWATT\'ı Göster',
+      click: () => showMainWindow(),
+    },
+    { type: 'separator' },
+    {
+      label: 'Çıkış',
+      click: () => {
+        isQuitting = true;
+        app.quit();
+      },
+    },
+  ]);
+  tray.setContextMenu(contextMenu);
+  tray.on('double-click', () => showMainWindow());
+  tray.on('click', () => showMainWindow());
+  return tray;
+}
 async function loadApp() {
   const localIndex = resolveLocalIndex();
   const remoteReachable = await canReachRemote(REMOTE_URL, 6000);
@@ -181,9 +263,7 @@ if (!hasSingleInstanceLock) {
   app.setName(APP_TITLE);
 
   app.on('second-instance', () => {
-    if (!mainWindow) return;
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.focus();
+    showMainWindow();
   });
 
   app.whenReady().then(async () => {
@@ -208,10 +288,22 @@ if (!hasSingleInstanceLock) {
     if (BrowserWindow.getAllWindows().length === 0) {
       createWindow();
       loadApp().catch(() => undefined);
+    } else {
+      showMainWindow();
     }
   });
 
+
+  app.on('before-quit', () => {
+    isQuitting = true;
+  });
   app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin') app.quit();
+    // Tepsi modu: pencere gizlendiğinde uygulama çalışmaya devam eder.
+    // Sadece gerçek çıkışta (isQuitting) veya tray yoksa kapanır.
+    if (isQuitting) {
+      app.quit();
+      return;
+    }
+    if (process.platform !== 'darwin' && !tray) app.quit();
   });
 }

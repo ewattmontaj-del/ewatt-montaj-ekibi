@@ -4,15 +4,15 @@ const config: CapacitorConfig = {
   appId: 'com.ewatt.portal',
   appName: 'EWATT',
   webDir: 'dist',
-  // Canlı Vercel adresi: uygulama açıldığında güncel web içeriği yüklenir.
-  // Böylece web tarafındaki güncellemeler için yeni APK indirmek gerekmez.
-  // Capacitor native köprüsü (OneSignal/Cordova pluginleri dahil) remote URL ile de çalışır;
-  // allowNavigation ile bu domain içi gezinmeler native shell içinde kalır.
+  // NOT: server.url (uzak URL) kaldırıldı.
+  // Uzak URL ile açıldığında cordova.js / OneSignal native plugin köprüsü
+  // güvenilir şekilde yüklenemeyebiliyor ve Android FCM token kaydı yapılmadığı
+  // için uygulama kapalıyken push bildirimleri düşmüyordu.
+  // Yerel dist/ paketi kullanılarak native OneSignal + FCM arka plan bildirimi
+  // garanti edilir. Web güncellemeleri için yeni APK/EXE üretilmelidir.
   server: {
-    url: 'https://ewatt-stk-mfg-srv.vercel.app',
     androidScheme: 'https',
     cleartext: false,
-    allowNavigation: ['ewatt-stk-mfg-srv.vercel.app'],
   },
   android: {
     allowMixedContent: false,

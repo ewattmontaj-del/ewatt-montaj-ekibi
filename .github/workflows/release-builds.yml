@@ -187,7 +187,7 @@ jobs:
             - EWATT.apk (Android)
             - EWATT-Setup.exe (Windows)
 
-            Not: Uygulamalar canlı Vercel adresini yüklediği için içerik güncellemeleri için yeniden kurulum gerekmez. Yeni native paket gerektiğinde bu release güncellenir.
+            Not: Android APK yerel dist/ paketini kullanır (native OneSignal FCM / kapalıyken bildirim için). Windows EXE canlı siteden yüklenir ve tepside arka planda çalışır. Yeni sürüm için bu release güncellenir.
           prerelease: false
           make_latest: true
           overwrite_files: true
